@@ -128,6 +128,9 @@
     // Code assignment: title, language, Markdown description, starting code (with the
     // same highlighting editor the students get), and the reserved chatbot switch.
     var editors = [];
+    var codeTab = 'task';
+    var selected = 0;
+    var isCodeKind = !!document.querySelector('#add-type[value=code]');
     function codeEditor(q) {
         var wrap = el('div', { class: 'opts code-opts' });
 
@@ -163,64 +166,119 @@
         var chat = el('input', { type: 'checkbox', disabled: 'disabled' });
         chat.checked = !!q.chat;
 
-        wrap.appendChild(el('label', { class: 'inline-label' }, [document.createTextNode(t('code_language', 'Language')), lang]));
-        wrap.appendChild(el('label', {}, [document.createTextNode(t('code_description', 'Description (Markdown) – shown in the “Zadání” tab')), desc]));
-        wrap.appendChild(el('p', { class: 'muted', text: t('code_starter_hint', 'Starting code – shown in the “Kód” tab (optional).') }));
-        wrap.appendChild(holder);
+        var taskPanel = el('div', { class: 'code-panel' }, [
+            el('label', {}, [document.createTextNode(t('code_description', 'Description (Markdown) – shown in the “Zadání” tab')), desc])
+        ]);
+        var codePanel = el('div', { class: 'code-panel' }, [
+            el('label', { class: 'inline-label' }, [document.createTextNode(t('code_language', 'Language')), lang]),
+            el('p', { class: 'muted', text: t('code_starter_hint', 'Starting code – shown in the “Kód” tab (optional).') }),
+            holder
+        ]);
+        var mounted = false;
+        function showTab(name) {
+            codeTab = name;
+            var isCodeTab = name === 'code';
+            taskPanel.hidden = isCodeTab;
+            codePanel.hidden = !isCodeTab;
+            tabTask.classList.toggle('is-active', !isCodeTab);
+            tabCode.classList.toggle('is-active', isCodeTab);
+            if (isCodeTab && !mounted) { mounted = true; mount(); }
+        }
+        var tabTask = el('button', { type: 'button', class: 'code-tab' }); tabTask.textContent = 'Zadání';
+        var tabCode = el('button', { type: 'button', class: 'code-tab' }); tabCode.textContent = 'Kód';
+        tabTask.addEventListener('click', function () { showTab('task'); });
+        tabCode.addEventListener('click', function () { showTab('code'); });
+        wrap.appendChild(el('div', { class: 'code-tabs' }, [tabTask, tabCode]));
+        wrap.appendChild(taskPanel);
+        wrap.appendChild(codePanel);
         wrap.appendChild(el('label', { class: 'inline-label' }, [chat, document.createTextNode(' ' + t('code_chat', 'Chatbot assistant (coming soon)'))]));
-        mount();
+        showTab(codeTab);
         return wrap;
+    }
+
+    function cardFor(q, i) {
+        var isCode = q.type === 'code';
+        var isEssay = q.type === 'essay';
+        var text = isCode
+            ? el('input', { type: 'text', maxlength: '200', placeholder: t('code_title', 'Assignment title') })
+            : el('textarea', { rows: isEssay ? '5' : '2', placeholder: isEssay ? t('essay_prompt', 'Essay prompt (what the student should write about)') : t('question_text', 'Question text') });
+        text.value = q.text || '';
+        text.addEventListener('input', function () {
+            q.text = text.value;
+            var it = container.querySelector('[data-item="' + i + '"] .code-item-title');
+            if (it) { it.textContent = q.text || (t('type.code', 'Assignment') + ' ' + (i + 1)); }
+        });
+
+        var pts = el('input', { type: 'number', step: '0.5', min: '0', class: 'pts' });
+        pts.value = q.points;
+        pts.addEventListener('input', function () { q.points = parseFloat(pts.value) || 0; });
+
+        var body = null;
+        if (isCode) { body = codeEditor(q); }
+        else if (q.options) { body = optionsEditor(q); }
+        else if (q.accepted) { body = acceptedEditor(q); }
+        else if (q.pairs) { body = pairsEditor(q); }
+        else if (isEssay) { body = el('p', { class: 'muted', text: t('essay_hint', 'The student writes one long document on a single page. Scored by hand.') }); }
+        else { body = el('p', { class: 'muted', text: t('manual', 'Scored by hand.') }); }
+
+        return el('div', { class: 'qcard' }, [
+            el('div', { class: 'qcard-head' }, [
+                el('strong', { text: (i + 1) + '. ' + LABELS[q.type] }),
+                el('span', { class: 'spacer' }),
+                el('label', { class: 'inline-label' }, [document.createTextNode(t('points', 'Points')), pts]),
+                btn('↑', function () { if (i > 0) { selected = i - 1; } move(i, -1); }, 'button-secondary small'),
+                btn('↓', function () { if (i < questions.length - 1) { selected = i + 1; } move(i, 1); }, 'button-secondary small'),
+                btn(t('delete', 'Delete'), function () {
+                    if (confirm(t('confirm_delete', 'Delete this question?'))) { questions.splice(i, 1); render(); }
+                }, 'danger small')
+            ]),
+            text,
+            body
+        ]);
     }
 
     function render() {
         editors.forEach(function (e) { e.destroy(); });
         editors = [];
         container.innerHTML = '';
+        if (selected >= questions.length) { selected = Math.max(0, questions.length - 1); }
+        if (!isCodeKind) {
+            questions.forEach(function (q, i) { container.appendChild(cardFor(q, i)); });
+            syncAdd();
+            return;
+        }
+        // Code content: exam-page layout, assignment list on the left, one editor on the right.
+        container.className = 'code-exam code-exam-builder';
+        var list = el('ul', { class: 'code-list' });
         questions.forEach(function (q, i) {
-            var isCode = q.type === 'code';
-            var isEssay = q.type === 'essay';
-            var text = isCode
-                ? el('input', { type: 'text', maxlength: '200', placeholder: t('code_title', 'Assignment title') })
-                : el('textarea', { rows: isEssay ? '5' : '2', placeholder: isEssay ? t('essay_prompt', 'Essay prompt (what the student should write about)') : t('question_text', 'Question text') });
-            text.value = q.text || '';
-            text.addEventListener('input', function () { q.text = text.value; });
-
-            var pts = el('input', { type: 'number', step: '0.5', min: '0', class: 'pts' });
-            pts.value = q.points;
-            pts.addEventListener('input', function () { q.points = parseFloat(pts.value) || 0; });
-
-            var body = null;
-            if (isCode) { body = codeEditor(q); }
-            else if (q.options) { body = optionsEditor(q); }
-            else if (q.accepted) { body = acceptedEditor(q); }
-            else if (q.pairs) { body = pairsEditor(q); }
-            else if (isEssay) { body = el('p', { class: 'muted', text: t('essay_hint', 'The student writes one long document on a single page. Scored by hand.') }); }
-            else { body = el('p', { class: 'muted', text: t('manual', 'Scored by hand.') }); }
-
-            container.appendChild(el('div', { class: 'qcard' }, [
-                el('div', { class: 'qcard-head' }, [
-                    el('strong', { text: (i + 1) + '. ' + LABELS[q.type] }),
-                    el('span', { class: 'spacer' }),
-                    el('label', { class: 'inline-label' }, [document.createTextNode(t('points', 'Points')), pts]),
-                    btn('↑', function () { move(i, -1); }, 'button-secondary small'),
-                    btn('↓', function () { move(i, 1); }, 'button-secondary small'),
-                    btn(t('delete', 'Delete'), function () {
-                        if (confirm(t('confirm_delete', 'Delete this question?'))) { questions.splice(i, 1); render(); }
-                    }, 'danger small')
-                ]),
-                text,
-                body
-            ]));
+            var b = el('button', { type: 'button', class: 'code-item' + (i === selected ? ' is-active' : '') }, [
+                el('span', { class: 'code-item-num', text: String(i + 1) }),
+                el('span', { class: 'code-item-title', text: q.text || (t('type.code', 'Assignment') + ' ' + (i + 1)) })
+            ]);
+            b.addEventListener('click', function () { selected = i; render(); });
+            var li = el('li', {}, [b]);
+            li.setAttribute('data-item', String(i));
+            list.appendChild(li);
         });
-        syncAdd();
+        var foot = el('div', { class: 'code-side-foot' });
+        container.appendChild(el('aside', { class: 'code-side' }, [
+            el('p', { class: 'code-side-title', text: t('type.code', 'Assignment') + ' (' + questions.length + ')' }),
+            list, foot
+        ]));
+        foot.appendChild(addWrap);
+        var main = el('div', { class: 'code-main' });
+        if (questions.length) { main.appendChild(cardFor(questions[selected], selected)); }
+        container.appendChild(main);
     }
 
     var addButton = document.getElementById('add-question');
+    var addWrap = addButton.parentNode;
     // Essay content is one document: once it has its question there is nothing more to add.
     function syncAdd() { if (addButton.dataset.single) { addButton.style.display = questions.length > 0 ? 'none' : ''; } }
     addButton.addEventListener('click', function () {
         if (addButton.dataset.single && questions.length) { return; }
         questions.push(blank(document.getElementById('add-type').value));
+        selected = questions.length - 1;
         render();
         var cards = container.querySelectorAll('.qcard');
         if (cards.length) { cards[cards.length - 1].scrollIntoView({ block: 'center' }); }
