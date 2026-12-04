@@ -21,12 +21,15 @@
             <?php if (!$found): ?><option value="" selected disabled><?= View::tr('— choose a lesson —') ?></option><?php endif; ?>
         </select>
     </label>
-    <label><?= View::tr('Exam code') ?>
-        <input type="text" name="code" value="<?= View::e($exam['code'] ?? '') ?>" minlength="4" maxlength="40" required autocomplete="off">
+    <?php $multiV = count($exam['variantKeys']) > 1; ?>
+    <?php foreach ($exam['variantKeys'] as $vk): ?>
+    <label><?= $multiV ? View::tr('Exam code · variant {v}', ['v' => $vk]) : View::tr('Exam code') ?>
+        <input type="text" name="codes[<?= View::e($vk) ?>]" value="<?= View::e($exam['codes'][$vk] ?? '') ?>" minlength="4" maxlength="40" autocomplete="off">
     </label>
+    <?php endforeach; ?>
     <label class="check">
         <input type="checkbox" name="generate" value="1">
-        <?= View::tr('Generate a new random code when saving') ?>
+        <?= View::tr($multiV ? 'Generate new random codes when saving' : 'Generate a new random code when saving') ?>
     </label>
     <label><?= View::tr('Exam content') ?>
         <select name="content_id" <?= ($submissionCount > 0 && !empty($exam['contentId'])) ? 'disabled' : '' ?>>
@@ -41,7 +44,7 @@
         <p class="muted"><?= View::tr('The content is locked because this exam already has {n} submission(s).', ['n' => (int)$submissionCount]) ?></p>
     <?php endif; ?>
     <?php if (!empty($exam['contentId'])): ?>
-        <p class="muted"><?= View::tr('{n} questions', ['n' => count($exam['questions'])]) ?> &middot; <a href="/admin/exam-contents/<?= rawurlencode($exam['contentId']) ?>"><?= View::tr('Edit this content in the library') ?></a> <?= View::tr('(changes apply to every exam using it)') ?></p>
+        <p class="muted"><?= $multiV ? View::tr('{n} variants', ['n' => count($exam['variantKeys'])]) : View::tr('{n} questions', ['n' => count($exam['questions'])]) ?> &middot; <a href="/admin/exam-contents/<?= rawurlencode($exam['contentId']) ?>"><?= View::tr('Edit this content in the library') ?></a> <?= View::tr('(changes apply to every exam using it)') ?></p>
     <?php else: ?>
         <p class="muted"><?= View::tr('No content selected.') ?> <a href="/admin/exam-contents"><?= View::tr('Open the library to create one.') ?></a></p>
     <?php endif; ?>

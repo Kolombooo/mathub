@@ -34,11 +34,15 @@ if ($content === null) {
     notFound();
 }
 $contentBase = '/admin/exam-contents/' . rawurlencode($contentId);
+$variant = Exams::resolveVariant($content, (string)($_GET['v'] ?? $_POST['variant'] ?? ''));
+$variantBase = $contentBase . '?v=' . $variant;
 
 if (count($decoded) === 3 && $method === 'GET') {
     View::render('admin/exam_content_edit', [
         'title' => $content['title'],
         'content' => $content,
+        'variant' => $variant,
+        'questions' => Exams::variantQuestions($content, $variant),
         'usedBy' => Exams::contentUsage($contentId),
         'types' => Exams::typesForKind($content['kind']),
     ]);
@@ -49,12 +53,63 @@ if (count($decoded) === 4 && $decoded[3] === 'save' && $method === 'POST') {
     requireCsrf();
     $questions = json_decode((string)($_POST['questions'] ?? '[]'), true);
     try {
-        Exams::saveContent($contentId, (string)($_POST['title'] ?? ''), is_array($questions) ? $questions : []);
+        Exams::saveContent($contentId, (string)($_POST['title'] ?? ''), is_array($questions) ? $questions : [], $variant);
         flash('success', I18n::ui('Exam content saved.'));
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
     }
-    redirect($contentBase);
+    redirect($variantBase);
+}
+
+// Variants: add (blank or a copy of one), delete, JSON export / import.
+if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'add' && $method === 'POST') {
+    requireCsrf();
+    $from = (string)($_POST['copy_from'] ?? '');
+    try {
+        $new = Exams::addVariant($contentId, $from === '' ? null : $from);
+        flash('success', I18n::ui('Variant {v} added.', ['v' => $new]));
+        redirect($contentBase . '?v=' . $new);
+    } catch (StorageException $e) {
+        flash('error', $e->getMessage());
+        redirect($variantBase);
+    }
+}
+
+if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'delete' && $method === 'POST') {
+    requireCsrf();
+    try {
+        Exams::deleteVariant($contentId, $variant);
+        flash('success', I18n::ui('Variant {v} deleted.', ['v' => $variant]));
+        redirect($contentBase);
+    } catch (StorageException $e) {
+        flash('error', $e->getMessage());
+        redirect($variantBase);
+    }
+}
+
+if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'export' && $method === 'GET') {
+    $json = json_encode(Exams::exportVariant($content, $variant), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $contentId) . '-variant-' . $variant . '.json';
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $name . '"');
+    header('X-Content-Type-Options: nosniff');
+    echo $json;
+    exit;
+}
+
+if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'import' && $method === 'POST') {
+    requireCsrf();
+    try {
+        $f = $_FILES['file'] ?? null;
+        if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ($f['size'] ?? 0) > 5 * 1024 * 1024) {
+            throw new StorageException(I18n::ui('Choose a JSON file (up to 5 MB).'));
+        }
+        $n = Exams::importVariant($contentId, $variant, (string)file_get_contents($f['tmp_name']), ($_POST['mode'] ?? 'replace') !== 'append');
+        flash('success', I18n::ui('{n} question(s) imported into variant {v}.', ['n' => $n, 'v' => $variant]));
+    } catch (StorageException $e) {
+        flash('error', $e->getMessage());
+    }
+    redirect($variantBase);
 }
 
 if (count($decoded) === 4 && $decoded[3] === 'duplicate' && $method === 'POST') {
@@ -64,7 +119,7 @@ if (count($decoded) === 4 && $decoded[3] === 'duplicate' && $method === 'POST') 
         $newTitle = $content['title'] . ' (copy)';
     }
     try {
-        $copy = Exams::createContent(mb_substr($newTitle, 0, 200), $content['questions'], $content['kind']);
+        $copy = Exams::duplicateContent($content, mb_substr($newTitle, 0, 200));
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
         redirect($contentBase);

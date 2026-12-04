@@ -96,7 +96,7 @@ if (count($decoded) === 5 && $method === 'GET') {
 if (count($decoded) === 6 && $decoded[5] === 'save' && $method === 'POST') {
     requireCsrf();
     try {
-        $code = isset($_POST['generate']) ? Exams::generateCode() : (string)($_POST['code'] ?? '');
+        $codes = isset($_POST['generate']) || !is_array($_POST['codes'] ?? null) ? [] : array_map('strval', $_POST['codes']);
         Exams::saveExam(
             $classSlug,
             $examId,
@@ -105,7 +105,7 @@ if (count($decoded) === 6 && $decoded[5] === 'save' && $method === 'POST') {
             ['monitor' => !empty($_POST['monitor']), 'fullscreen' => !empty($_POST['fullscreen']), 'timeLimitMin' => (int)($_POST['time_limit'] ?? 0)],
             Exams::parseLesson($classSlug, (string)($_POST['lesson'] ?? '')),
             (string)($_POST['content_id'] ?? ''),
-            $code
+            $codes
         );
         flash('success', I18n::ui('Exam saved.'));
     } catch (StorageException $e) {
@@ -127,7 +127,7 @@ if (count($decoded) === 6 && $decoded[5] === 'submissions' && $method === 'GET')
         'classSlug' => $classSlug,
         'classTitle' => $classTitle,
         'exam' => $exam,
-        'maxScore' => Exams::maxScore($exam),
+        'maxScores' => array_map(fn($k) => Exams::maxScore(Exams::getExam($classSlug, $examId, $k)), array_combine($exam['variantKeys'], $exam['variantKeys'])),
         'submissions' => Exams::listSubmissions($classSlug, $examId),
     ]);
     exit;
@@ -141,6 +141,7 @@ if (count($decoded) >= 7 && $decoded[5] === 'submissions') {
         notFound();
     }
     $subBase = $examBase . '/submissions/' . rawurlencode($sid);
+    $exam = Exams::getExam($classSlug, $examId, $sub['variant'] ?? null); // the variant this student sat
 
     if (count($decoded) === 7 && $method === 'GET') {
         View::render('admin/submission', [

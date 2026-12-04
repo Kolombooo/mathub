@@ -33,6 +33,7 @@ $pairById = function (array $q, string $id): ?array {
     <span class="badge <?= ['working' => 'badge-blue', 'submitted' => 'badge-warn', 'marked' => 'badge-ok'][$sub['status']] ?? '' ?>"><?= View::tr(['working' => 'Still working', 'submitted' => 'To mark', 'marked' => 'Marked'][$sub['status']]) ?></span>
 </h1>
 <p class="muted">
+    <?php if (count($exam['variantKeys']) > 1): ?><?= View::tr('Variant') ?> <strong><?= View::e($exam['variant']) ?></strong> &middot; <?php endif; ?>
     <?= View::tr('Started') ?> <?= date('Y-m-d H:i:s', $sub['startedAt']) ?>
     <?php if (!$working): ?>
         &middot; <?= View::tr('submitted') ?> <?= date('H:i:s', (int)$sub['submittedAt']) ?>

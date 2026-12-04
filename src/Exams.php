@@ -104,9 +104,7 @@ final class Exams
         foreach (glob(self::contentsDir() . '/*.json') ?: [] as $file) {
             $c = self::readJson($file);
             if ($c !== null && isset($c['id'])) {
-                $c['questions'] = self::knownQuestions($c['questions'] ?? []);
-                $c['kind'] = self::kindOf($c);
-                $out[] = $c;
+                $out[] = self::normalizeContent($c);
             }
         }
         usort($out, fn($a, $b) => strcasecmp($a['title'] ?? '', $b['title'] ?? ''));
@@ -119,11 +117,62 @@ final class Exams
             return null;
         }
         $c = self::readJson(self::contentsDir() . '/' . $id . '.json');
-        if ($c !== null) {
-            $c['questions'] = self::knownQuestions($c['questions'] ?? []);
-            $c['kind'] = self::kindOf($c);
+        return $c === null ? null : self::normalizeContent($c);
+    }
+
+    /**
+     * Gives a stored content its in-memory shape. Variants live under `variants`
+     * as [{key: 'A', questions: [...]}, ...]; content written before variants
+     * existed has only `questions`, which becomes variant A. `questions` on the
+     * result always mirrors the first variant, so code that ignores variants
+     * keeps working.
+     */
+    private static function normalizeContent(array $c): array
+    {
+        $c['kind'] = self::kindOf($c);
+        $variants = [];
+        foreach ((array)($c['variants'] ?? []) as $v) {
+            $key = is_array($v) ? (string)($v['key'] ?? '') : '';
+            if (preg_match('/^[A-Z]$/', $key) && !isset($variants[$key])) {
+                $variants[$key] = ['key' => $key, 'questions' => self::knownQuestions($v['questions'] ?? [])];
+            }
         }
+        if (!$variants) {
+            $variants['A'] = ['key' => 'A', 'questions' => self::knownQuestions($c['questions'] ?? [])];
+        }
+        ksort($variants);
+        $c['variants'] = array_values($variants);
+        $c['questions'] = $c['variants'][0]['questions'];
         return $c;
+    }
+
+    /** Variant letters of a content, in order. */
+    public static function variantKeys(array $content): array
+    {
+        return array_map(fn($v) => $v['key'], $content['variants'] ?? [['key' => 'A']]);
+    }
+
+    /** Questions of one variant (the first variant when $key is unknown or null). */
+    public static function variantQuestions(array $content, ?string $key): array
+    {
+        foreach ($content['variants'] as $v) {
+            if ($v['key'] === $key) {
+                return $v['questions'];
+            }
+        }
+        return $content['variants'][0]['questions'];
+    }
+
+    public static function resolveVariant(array $content, ?string $key): string
+    {
+        $keys = self::variantKeys($content);
+        return in_array($key, $keys, true) ? $key : $keys[0];
+    }
+
+    private static function writeContent(array $c): void
+    {
+        $c['questions'] = $c['variants'][0]['questions']; // mirror for older readers
+        self::writeJson(self::contentsDir() . '/' . $c['id'] . '.json', $c);
     }
 
     /**
@@ -179,12 +228,34 @@ final class Exams
             'createdAt' => time(),
             'updatedAt' => time(),
             'kind' => $kind,
+            'variants' => [['key' => 'A', 'questions' => $questions]],
             'questions' => $questions,
         ]);
         return $id;
     }
 
-    public static function saveContent(string $id, string $title, array $rawQuestions): void
+    /** Cleans questions from the editor or an import for a content of this kind. */
+    public static function cleanQuestionsForKind(string $kind, array $rawQuestions): array
+    {
+        $allowed = self::typesForKind($kind);
+        $questions = array_values(array_filter(
+            self::normalizeQuestions($rawQuestions),
+            fn($q) => in_array($q['type'], $allowed, true)
+        ));
+        return $kind === 'essay' ? array_slice($questions, 0, 1) : $questions; // one document per exam
+    }
+
+    /** Copies a content with all its variants. */
+    public static function duplicateContent(array $content, string $title): string
+    {
+        $id = self::createContent($title, $content['questions'], $content['kind']);
+        $copy = self::getContent($id);
+        $copy['variants'] = $content['variants'];
+        self::writeContent($copy);
+        return $id;
+    }
+
+    public static function saveContent(string $id, string $title, array $rawQuestions, ?string $variant = null): void
     {
         $c = self::getContent($id);
         if ($c === null) {
@@ -195,16 +266,120 @@ final class Exams
             throw new StorageException(I18n::ui('Exam content title cannot be empty.'));
         }
         $c['title'] = mb_substr($title, 0, 200);
-        $allowed = self::typesForKind($c['kind']);
-        $c['questions'] = array_values(array_filter(
-            self::normalizeQuestions($rawQuestions),
-            fn($q) => in_array($q['type'], $allowed, true)
-        ));
-        if ($c['kind'] === 'essay') {
-            $c['questions'] = array_slice($c['questions'], 0, 1); // one document per exam
+        $variant = self::resolveVariant($c, $variant);
+        $questions = self::cleanQuestionsForKind($c['kind'], $rawQuestions);
+        foreach ($c['variants'] as &$v) {
+            if ($v['key'] === $variant) {
+                $v['questions'] = $questions;
+            }
         }
+        unset($v);
         $c['updatedAt'] = time();
-        self::writeJson(self::contentsDir() . '/' . $id . '.json', $c);
+        self::writeContent($c);
+    }
+
+    /**
+     * Adds the next free letter as a variant. $copyFrom = a variant letter to
+     * duplicate, or null to start empty. Every exam already using this content
+     * gets a code for the new variant. Returns the new letter.
+     */
+    public static function addVariant(string $id, ?string $copyFrom): string
+    {
+        $c = self::getContent($id);
+        if ($c === null) {
+            throw new StorageException(I18n::ui('Exam content not found.'));
+        }
+        $keys = self::variantKeys($c);
+        $new = null;
+        foreach (range('A', 'Z') as $letter) {
+            if (!in_array($letter, $keys, true)) {
+                $new = $letter;
+                break;
+            }
+        }
+        if ($new === null) {
+            throw new StorageException(I18n::ui('An exam content can have at most 26 variants.'));
+        }
+        $questions = [];
+        if ($copyFrom !== null && in_array($copyFrom, $keys, true)) {
+            $questions = self::variantQuestions($c, $copyFrom);
+        }
+        $c['variants'][] = ['key' => $new, 'questions' => $questions];
+        $c['updatedAt'] = time();
+        self::writeContent($c);
+        foreach (self::contentUsage($id) as $exam) {
+            self::assignCodes($exam['classSlug'], $exam['id']);
+        }
+        return $new;
+    }
+
+    public static function deleteVariant(string $id, string $key): void
+    {
+        $c = self::getContent($id);
+        if ($c === null || !in_array($key, self::variantKeys($c), true)) {
+            throw new StorageException(I18n::ui('Variant not found.'));
+        }
+        if (count($c['variants']) < 2) {
+            throw new StorageException(I18n::ui('The last variant cannot be deleted.'));
+        }
+        foreach (self::contentUsage($id) as $exam) {
+            foreach (self::listSubmissions($exam['classSlug'], $exam['id']) as $sub) {
+                if (self::resolveVariant($c, $sub['variant'] ?? null) === $key) {
+                    throw new StorageException(I18n::ui('Students already submitted this variant, so it cannot be deleted.'));
+                }
+            }
+        }
+        $c['variants'] = array_values(array_filter($c['variants'], fn($v) => $v['key'] !== $key));
+        $c['updatedAt'] = time();
+        self::writeContent($c);
+    }
+
+    /** Variant questions as a portable JSON document (ids are not exported). */
+    public static function exportVariant(array $content, string $key): array
+    {
+        $questions = array_map(function ($q) {
+            unset($q['id']);
+            foreach (['options', 'pairs'] as $list) {
+                if (isset($q[$list])) {
+                    $q[$list] = array_map(function ($x) { unset($x['id']); return $x; }, $q[$list]);
+                }
+            }
+            return $q;
+        }, self::variantQuestions($content, $key));
+        return ['format' => 'mathub-questions', 'version' => 1, 'kind' => $content['kind'], 'questions' => $questions];
+    }
+
+    /**
+     * Imports a JSON document into a variant: replaces its questions or appends.
+     * Accepts the export format or a bare list of questions. Returns the number
+     * of questions imported.
+     */
+    public static function importVariant(string $id, string $key, string $json, bool $replace): int
+    {
+        $c = self::getContent($id);
+        if ($c === null || !in_array($key, self::variantKeys($c), true)) {
+            throw new StorageException(I18n::ui('Variant not found.'));
+        }
+        $data = json_decode($json, true);
+        $list = is_array($data) && isset($data['questions']) ? $data['questions'] : $data;
+        if (!is_array($list) || !array_is_list($list)) {
+            throw new StorageException(I18n::ui('This is not a valid questions file.'));
+        }
+        $imported = self::cleanQuestionsForKind($c['kind'], $list);
+        if (!$imported) {
+            throw new StorageException(I18n::ui('No questions of this exam type were found in the file.'));
+        }
+        foreach ($c['variants'] as &$v) {
+            if ($v['key'] === $key) {
+                $merged = $replace ? $imported : array_merge($v['questions'], $imported);
+                // Re-run so appended questions never collide with existing ids.
+                $v['questions'] = self::cleanQuestionsForKind($c['kind'], $merged);
+            }
+        }
+        unset($v);
+        $c['updatedAt'] = time();
+        self::writeContent($c);
+        return count($imported);
     }
 
     /** Exams (any class) that use this content. */
@@ -248,18 +423,34 @@ final class Exams
      * $exam['questions']. Exams not yet migrated fall back to their own
      * embedded questions (read-only), so old data keeps working.
      */
-    private static function hydrate(array $exam, string $classSlug): array
+    private static function hydrate(array $exam, string $classSlug, ?string $variant = null): array
     {
         $exam['classSlug'] = $classSlug;
-        if (!empty($exam['contentId'])) {
-            $content = self::getContent((string)$exam['contentId']);
-            $exam['questions'] = $content['questions'] ?? [];
-            $exam['kind'] = $content !== null ? $content['kind'] : 'written';
-            $exam['contentTitle'] = $content['title'] ?? null;
+        $content = !empty($exam['contentId']) ? self::getContent((string)$exam['contentId']) : null;
+        if ($content !== null) {
+            $variant = self::resolveVariant($content, $variant);
+            $exam['questions'] = self::variantQuestions($content, $variant);
+            $exam['kind'] = $content['kind'];
+            $exam['contentTitle'] = $content['title'];
+            $exam['variantKeys'] = self::variantKeys($content);
         } else {
-            $exam['questions'] = self::knownQuestions($exam['questions'] ?? []);
+            $variant = 'A';
+            $exam['questions'] = !empty($exam['contentId']) ? [] : self::knownQuestions($exam['questions'] ?? []);
+            $exam['kind'] = $exam['kind'] ?? 'written';
             $exam['contentTitle'] = null;
+            $exam['variantKeys'] = ['A'];
         }
+        // One code per variant. Exams from before variants have a single `code`, which belongs to the first variant.
+        $codes = [];
+        foreach ($exam['variantKeys'] as $i => $key) {
+            $code = (string)($exam['codes'][$key] ?? ($i === 0 ? ($exam['code'] ?? '') : ''));
+            if ($code !== '') {
+                $codes[$key] = $code;
+            }
+        }
+        $exam['codes'] = $codes;
+        $exam['variant'] = $variant;
+        $exam['code'] = $codes[$variant] ?? '';
         return $exam;
     }
 
@@ -296,10 +487,41 @@ final class Exams
         return $out;
     }
 
-    public static function getExam(string $classSlug, string $examId): ?array
+    /** $variant: the variant letter whose questions to load (default: the first). */
+    public static function getExam(string $classSlug, string $examId, ?string $variant = null): ?array
     {
         $exam = self::rawExam($classSlug, $examId);
-        return $exam === null ? null : self::hydrate($exam, $classSlug);
+        return $exam === null ? null : self::hydrate($exam, $classSlug, $variant);
+    }
+
+    /** The exam as one student sees it: the variant their submission belongs to. */
+    public static function getExamForSubmission(string $classSlug, string $examId, string $sid): ?array
+    {
+        $sub = self::getSubmission($classSlug, $examId, $sid);
+        return self::getExam($classSlug, $examId, $sub['variant'] ?? null);
+    }
+
+    /** Gives every variant of the exam's content a code (existing codes are kept). */
+    public static function assignCodes(string $classSlug, string $examId): void
+    {
+        $raw = self::rawExam($classSlug, $examId);
+        if ($raw === null) {
+            return;
+        }
+        $exam = self::hydrate($raw, $classSlug);
+        $codes = $exam['codes'];
+        $changed = false;
+        foreach ($exam['variantKeys'] as $key) {
+            if (empty($codes[$key])) {
+                $codes[$key] = self::generateCode(array_values($codes));
+                $changed = true;
+            }
+        }
+        if ($changed || ($raw['codes'] ?? null) !== $codes) {
+            $raw['codes'] = $codes;
+            $raw['code'] = $codes[$exam['variantKeys'][0]];
+            self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $raw);
+        }
     }
 
     public static function normalizeCode(string $code): string
@@ -307,7 +529,8 @@ final class Exams
         return strtoupper(preg_replace('/\s+/', '', trim($code)));
     }
 
-    public static function generateCode(): string
+    /** @param list<string> $avoid codes picked but not saved yet */
+    public static function generateCode(array $avoid = []): string
     {
         // Unambiguous characters only (no 0/O, 1/I/L).
         $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -316,11 +539,11 @@ final class Exams
             for ($i = 0; $i < 6; $i++) {
                 $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
             }
-        } while (self::findByCode($code) !== null);
+        } while (self::findByCode($code) !== null || in_array($code, $avoid, true));
         return $code;
     }
 
-    /** Finds the exam a code belongs to (case-insensitive), whether published or not. */
+    /** Finds the exam a code belongs to (case-insensitive), whether published or not. The result is loaded for the variant the code belongs to. */
     public static function findByCode(string $code): ?array
     {
         $code = self::normalizeCode($code);
@@ -328,8 +551,10 @@ final class Exams
             return null;
         }
         foreach (self::allExams() as $exam) {
-            if (self::normalizeCode((string)($exam['code'] ?? '')) === $code) {
-                return $exam;
+            foreach ($exam['codes'] as $key => $c) {
+                if (self::normalizeCode((string)$c) === $code) {
+                    return self::getExam($exam['classSlug'], $exam['id'], (string)$key);
+                }
             }
         }
         return null;
@@ -383,6 +608,7 @@ final class Exams
             'code' => self::generateCode(),
             'settings' => new stdClass(),
         ]);
+        self::assignCodes($classSlug, $id);
         return $id;
     }
 
@@ -400,7 +626,7 @@ final class Exams
      * Updates an exam's own settings. Questions are NOT edited here: they
      * belong to the exam content.
      */
-    public static function saveExam(string $classSlug, string $examId, string $title, bool $published, array $settings, ?array $lesson, string $contentId, string $code): void
+    public static function saveExam(string $classSlug, string $examId, string $title, bool $published, array $settings, ?array $lesson, string $contentId, array $codes): void
     {
         $exam = self::rawExam($classSlug, $examId);
         if ($exam === null) {
@@ -413,16 +639,28 @@ final class Exams
         if ($lesson === null) {
             throw new StorageException(I18n::ui('Choose the lesson this exam belongs to.'));
         }
-        $code = self::normalizeCode($code);
-        if (mb_strlen($code) < 4 || mb_strlen($code) > 40) {
-            throw new StorageException(I18n::ui('The exam code must be 4 to 40 characters.'));
-        }
-        $owner = self::findByCode($code);
-        if ($owner !== null && !($owner['classSlug'] === $classSlug && $owner['id'] === $examId)) {
-            throw new StorageException(I18n::ui('That code is already used by another exam.'));
-        }
-        if ($contentId !== '' && self::getContent($contentId) === null) {
+        $content = $contentId !== '' ? self::getContent($contentId) : null;
+        if ($contentId !== '' && $content === null) {
             throw new StorageException(I18n::ui('Exam content not found.'));
+        }
+        $keys = $content !== null ? self::variantKeys($content) : ['A'];
+        $newCodes = [];
+        foreach ($keys as $key) {
+            $code = self::normalizeCode((string)($codes[$key] ?? ''));
+            if ($code === '') {
+                $code = self::generateCode(array_values($newCodes));
+            }
+            if (mb_strlen($code) < 4 || mb_strlen($code) > 40) {
+                throw new StorageException(I18n::ui('The exam code must be 4 to 40 characters.'));
+            }
+            if (in_array($code, $newCodes, true)) {
+                throw new StorageException(I18n::ui('Each variant needs its own code.'));
+            }
+            $owner = self::findByCode($code);
+            if ($owner !== null && !($owner['classSlug'] === $classSlug && $owner['id'] === $examId)) {
+                throw new StorageException(I18n::ui('That code is already used by another exam.'));
+            }
+            $newCodes[$key] = $code;
         }
         $newContent = $contentId !== '' ? $contentId : null;
         if ($newContent !== ($exam['contentId'] ?? null) && !empty($exam['contentId']) && self::submissionCount($classSlug, $examId) > 0) {
@@ -436,7 +674,8 @@ final class Exams
         $exam['topic'] = $lesson[0];
         $exam['material'] = $lesson[1];
         $exam['contentId'] = $newContent;
-        $exam['code'] = $code;
+        $exam['codes'] = $newCodes;
+        $exam['code'] = $newCodes[$keys[0]];
         $exam['settings'] = [
             'monitor' => !empty($settings['monitor']),
             'fullscreen' => !empty($settings['fullscreen']),
@@ -626,7 +865,7 @@ final class Exams
 
     // ---------- Submissions ----------
 
-    public static function createSubmission(string $classSlug, string $examId, string $first, string $last): string
+    public static function createSubmission(string $classSlug, string $examId, string $first, string $last, ?string $variant = null): string
     {
         $dir = self::examDir($classSlug, $examId);
         $first = mb_substr(trim($first), 0, 80);
@@ -639,6 +878,7 @@ final class Exams
             'id' => $sid,
             'firstName' => $first,
             'lastName' => $last,
+            'variant' => $variant,
             'status' => 'working',
             'startedAt' => time(),
             'submittedAt' => null,
@@ -760,7 +1000,7 @@ final class Exams
      */
     public static function submit(string $classSlug, string $examId, string $sid, array $payload, array $files): void
     {
-        $exam = self::getExam($classSlug, $examId);
+        $exam = self::getExamForSubmission($classSlug, $examId, $sid);
         if ($exam === null) {
             throw new StorageException(I18n::ui('Unknown submission.'));
         }
@@ -1072,7 +1312,7 @@ final class Exams
         if ($path === null || !is_file(dirname($path, 2) . '/submissions/' . $sid . '.json')) {
             return null;
         }
-        $exam = self::getExam($classSlug, $examId);
+        $exam = self::getExamForSubmission($classSlug, $examId, $sid);
         if ($exam === null || empty($exam['published'])) {
             return null;
         }

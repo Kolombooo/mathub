@@ -25,6 +25,7 @@
                 <span>
                     <a href="/admin/exam-contents/<?= rawurlencode($c['id']) ?>"><?= View::e($c['title']) ?></a>
                     <span class="badge <?= $c['kind'] === 'code' ? 'badge-blue' : '' ?>"><?= View::tr(['written' => 'Written', 'code' => 'Code', 'essay' => 'Essay'][$c['kind']]) ?></span>
+                    <?php if (count($c['variants']) > 1): ?><span class="badge"><?= View::tr('{n} variants', ['n' => count($c['variants'])]) ?></span><?php endif; ?>
                     <span class="item-meta"><?= View::tr('{n} questions · {pts} pts · used by {used} exam(s)', ['n' => count($c['questions']), 'pts' => round(Exams::contentMaxScore($c), 2), 'used' => (int)($usage[$c['id']] ?? 0)]) ?></span>
                 </span>
             </li>
