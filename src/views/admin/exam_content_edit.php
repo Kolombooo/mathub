@@ -31,18 +31,10 @@
             <button type="button" class="variant-tab variant-add" id="variant-open" title="<?= View::tr('Add variant') ?>" aria-label="<?= View::tr('Add variant') ?>">+</button>
         <?php endif; ?>
     </nav>
-    <p class="muted"><?= View::tr('Each variant is a separate set of questions with its own exam code in every exam that uses this content.') ?></p>
 
     <?php $isCode = $content['kind'] === 'code'; ?>
     <?php $isEssay = $content['kind'] === 'essay'; ?>
     <h2><?= View::tr($isCode ? 'Assignments' : ($isEssay ? 'Essay' : 'Questions')) ?></h2>
-    <?php if ($isCode): ?>
-        <p class="empty"><?= View::tr('Each assignment has a description written in Markdown (tab "Zadání"), a language and optional starting code (tab "Kód"). Code runs in the student\'s browser; there are no automatic tests, so you score the submitted code by hand. Students never see scores.') ?></p>
-    <?php elseif ($isEssay): ?>
-        <p class="empty"><?= View::tr('The student writes one long-form document on a single page, with basic formatting and fonts and a live word and letter count. Pasting text is limited to text copied from this site; pictures can be pasted. The essay is scored by hand. Students never see scores.') ?></p>
-    <?php else: ?>
-        <p class="empty"><?= View::tr('Correct answers are optional. Questions without one (and long text and drawing) are scored by hand. Students never see scores.') ?></p>
-    <?php endif; ?>
     <div id="questions"></div>
     <div class="builder-add">
         <?php if ($isCode || $isEssay): ?>
@@ -122,7 +114,6 @@
                 <?php endforeach; ?>
             </select>
         </label>
-        <p class="muted"><?= View::tr('Unsaved changes in the editor are not included.') ?></p>
         <div class="modal-actions">
             <button type="button" class="button-secondary" id="variant-cancel"><?= View::tr('Cancel') ?></button>
             <button type="submit"><?= View::tr('Add variant') ?></button>
@@ -141,7 +132,6 @@
                 <option value="append"><?= View::tr('Append to variant {v}', ['v' => $variant]) ?></option>
             </select>
         </label>
-        <p class="muted"><?= View::tr('Unsaved changes in the editor are lost.') ?></p>
         <div class="modal-actions">
             <button type="button" class="button-secondary" id="import-cancel"><?= View::tr('Cancel') ?></button>
             <button type="submit"><?= View::tr('Import') ?></button>

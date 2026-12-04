@@ -75,8 +75,6 @@
     function optionsEditor(q) {
         var multi = q.type === 'checkbox';
         var wrap = el('div', { class: 'opts' });
-        var hint = multi ? t('hint_multi', 'Tick every correct option (optional).') : t('hint_single', 'Tick the correct option; tick several to accept any of them (optional).');
-        wrap.appendChild(el('p', { class: 'muted', text: hint }));
         q.options.forEach(function (o, idx) {
             var cb = el('input', { type: 'checkbox' });
             cb.checked = !!o.correct;
@@ -93,7 +91,6 @@
 
     function acceptedEditor(q) {
         var wrap = el('div', { class: 'opts' });
-        wrap.appendChild(el('p', { class: 'muted', text: q.type === 'short_text' ? t('accepted_hint_text', 'Accepted correct answers (optional, any of them counts; case and extra spaces are ignored).') : t('accepted_hint', 'Accepted correct answers (optional, any of them counts).') }));
         q.accepted.forEach(function (a, idx) {
             wrap.appendChild(el('div', { class: 'opt-row' }, [
                 textInput(a, t('accepted_answer', 'Accepted answer'), function (v) { q.accepted[idx] = v; }),
@@ -112,7 +109,6 @@
 
     function pairsEditor(q) {
         var wrap = el('div', { class: 'opts' });
-        wrap.appendChild(el('p', { class: 'muted', text: t('pairs_hint', 'Enter the correct pairs. Students see both columns shuffled (differently for each student).') }));
         q.pairs.forEach(function (p, idx) {
             wrap.appendChild(el('div', { class: 'opt-row' }, [
                 textInput(p.left, 'A', function (v) { p.left = v; }),
@@ -171,7 +167,6 @@
         ]);
         var codePanel = el('div', { class: 'code-panel' }, [
             el('label', { class: 'inline-label' }, [document.createTextNode(t('code_language', 'Language')), lang]),
-            el('p', { class: 'muted', text: t('code_starter_hint', 'Starting code – shown in the “Kód” tab (optional).') }),
             holder
         ]);
         var mounted = false;
@@ -218,7 +213,7 @@
         else if (q.options) { body = optionsEditor(q); }
         else if (q.accepted) { body = acceptedEditor(q); }
         else if (q.pairs) { body = pairsEditor(q); }
-        else if (isEssay) { body = el('p', { class: 'muted', text: t('essay_hint', 'The student writes one long document on a single page. Scored by hand.') }); }
+        else if (isEssay) { body = el('div'); }
         else { body = el('p', { class: 'muted', text: t('manual', 'Scored by hand.') }); }
 
         return el('div', { class: 'qcard' }, [
