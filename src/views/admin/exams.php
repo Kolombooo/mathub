@@ -5,7 +5,6 @@
         <p class="page-sub"><?= View::e($classTitle) ?></p>
     </div>
 </div>
-<p class="empty"><?= View::tr('An exam belongs to one lesson, has its own code and uses one exam content from your library. Students enter the code on the home page or on the lesson page.') ?> <a href="/admin/exam-contents"><?= View::tr('Exam content library') ?></a></p>
 
 <div class="section-title"><h2><?= View::tr('New exam') ?></h2></div>
 <?php if (empty($lessons)): ?>

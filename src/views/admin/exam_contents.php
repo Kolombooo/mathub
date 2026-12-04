@@ -3,7 +3,6 @@
         <h1><?= View::tr('Exam content library') ?></h1>
     </div>
 </div>
-<p class="empty"><?= View::tr('An exam content is a series of questions. Build it once here, then pick it when you create an exam in a lesson. Each exam uses exactly one content; one content can be used by several exams.') ?></p>
 
 <form method="post" action="/admin/exam-contents" class="toolbar">
     <?= Csrf::field() ?>

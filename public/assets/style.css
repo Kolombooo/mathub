@@ -968,3 +968,13 @@ body.page-exam-essay .site-main { max-width: 900px; }
     color: var(--text-secondary); font-size: 14px; font-variant-numeric: tabular-nums;
 }
 @media (max-width: 600px) { .essay-paper { padding: 1.25rem 1rem; } .essay-sheet { padding: 0.5rem 0; } }
+
+/* ---------- Exam start: name form + info card ---------- */
+.exam-start { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 320px); gap: 2rem; align-items: start; }
+.exam-info { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); padding: 1rem 1.25rem; }
+.exam-info h2 { font-size: 1rem; margin: 0 0 0.6rem; }
+.exam-info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; }
+.exam-info dt { color: var(--muted); }
+.exam-info dd { margin: 0; font-weight: 600; text-align: right; }
+.exam-info .notice { margin: 0.9rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); }
+@media (max-width: 760px) { .exam-start { grid-template-columns: 1fr; } .exam-info { order: -1; } }
