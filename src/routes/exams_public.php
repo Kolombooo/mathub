@@ -22,12 +22,19 @@ function examsUnlocked(string $classSlug, string $examId): bool
     return !empty($_SESSION['exams_unlocked'][$classSlug . '/' . $examId]);
 }
 
+function unlockedVariant(string $classSlug, string $examId): ?string
+{
+    $v = $_SESSION['exams_unlocked'][$classSlug . '/' . $examId] ?? null;
+    return is_string($v) ? $v : null; // older sessions stored `true`
+}
+
 // Enter an exam code (from the home page or a lesson page).
 if ($method === 'POST' && $decoded === ['exams', 'enter']) {
     requireCsrf();
     $exam = Exams::findByCode((string)($_POST['code'] ?? ''));
     if ($exam !== null && !empty($exam['published'])) {
-        $_SESSION['exams_unlocked'][$exam['classSlug'] . '/' . $exam['id']] = true;
+        // The unlocked value is the variant letter the code belongs to.
+        $_SESSION['exams_unlocked'][$exam['classSlug'] . '/' . $exam['id']] = $exam['variant'];
         redirect('/exams/' . rawurlencode($exam['classSlug']) . '/' . rawurlencode($exam['id']));
     }
     usleep(500000); // cheap brake on code guessing
@@ -67,6 +74,7 @@ if ($method === 'GET' && count($decoded) === 3 && $decoded[0] === 'exams') {
     if (!examsUnlocked($classSlug, $examId)) {
         redirect('/');
     }
+    $exam = Exams::getExam($classSlug, $examId, unlockedVariant($classSlug, $examId));
     $lang = Storage::getClassLang($classSlug);
     if (($exam['kind'] ?? 'written') === 'code' && liveInputEnabled()) {
         // Cross-origin isolation gives the code runner SharedArrayBuffer, which lets input() /
@@ -102,16 +110,18 @@ if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $d
     if ($sub !== null && $sub['status'] === 'working') {
         // Resuming an unfinished attempt: its random id is the credential.
         $sid = $sub['id'];
+        $exam = Exams::getExam($classSlug, $examId, $sub['variant'] ?? null);
     } else {
         if (!examsUnlocked($classSlug, $examId)) {
             jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
         }
         try {
-            $sid = Exams::createSubmission($classSlug, $examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''));
+            $sid = Exams::createSubmission($classSlug, $examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''), unlockedVariant($classSlug, $examId));
         } catch (StorageException $e) {
             jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
         }
         $sub = Exams::getSubmission($classSlug, $examId, $sid);
+        $exam = Exams::getExam($classSlug, $examId, $sub['variant'] ?? null);
     }
     jsonResponse([
         'ok' => true,

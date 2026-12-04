@@ -1,4 +1,4 @@
-<?php $cb = '/admin/exam-contents/' . rawurlencode($content['id']); ?>
+<?php $cb = '/admin/exam-contents/' . rawurlencode($content['id']); $vq = '?v=' . rawurlencode($variant); $keys = Exams::variantKeys($content); ?>
 <p class="breadcrumbs">
     <a href="/admin"><?= View::tr('Admin') ?></a> &rsaquo;
     <a href="/admin/exam-contents"><?= View::tr('Exam content library') ?></a>
@@ -16,8 +16,20 @@
     </p>
 <?php endif; ?>
 
-<form method="post" action="<?= $cb ?>/save" id="exam-form">
+<nav class="variant-tabs" aria-label="<?= View::tr('Variants') ?>" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:1rem 0">
+    <strong><?= View::tr('Variants') ?>:</strong>
+    <?php foreach ($keys as $k): ?>
+        <a href="<?= $cb ?>?v=<?= $k ?>" class="<?= $k === $variant ? 'button' : 'button-secondary' ?>" <?= $k === $variant ? 'aria-current="page"' : '' ?>><?= $k ?></a>
+    <?php endforeach; ?>
+    <?php if (count($keys) < 26): ?>
+        <button type="button" class="button-secondary" id="variant-open" title="<?= View::tr('Add variant') ?>">+</button>
+    <?php endif; ?>
+</nav>
+<p class="muted"><?= View::tr('Each variant is a separate set of questions with its own exam code in every exam that uses this content.') ?></p>
+
+<form method="post" action="<?= $cb ?>/save<?= $vq ?>" id="exam-form">
     <?= Csrf::field() ?>
+    <input type="hidden" name="variant" value="<?= View::e($variant) ?>">
     <label><?= View::tr('Title') ?>
         <input type="text" name="title" value="<?= View::e($content['title']) ?>" required>
     </label>
@@ -65,6 +77,18 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
     </a>
     <span class="toolbar-spacer"></span>
+    <a href="<?= $cb ?>/variants/export<?= $vq ?>" class="icon-btn" title="<?= View::tr('Export variant {v} as JSON', ['v' => $variant]) ?>" aria-label="<?= View::tr('Export variant {v} as JSON', ['v' => $variant]) ?>">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </a>
+    <button type="button" class="icon-btn" id="import-open" title="<?= View::tr('Import questions from JSON into variant {v}', ['v' => $variant]) ?>" aria-label="<?= View::tr('Import questions from JSON into variant {v}', ['v' => $variant]) ?>">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </button>
+    <?php if (count($keys) > 1): ?>
+    <form method="post" action="<?= $cb ?>/variants/delete<?= $vq ?>" class="inline-form" onsubmit="return confirm(<?= View::jsq('Delete this variant?') ?>);">
+        <?= Csrf::field() ?>
+        <button type="submit" class="button-secondary danger"><?= View::tr('Delete variant {v}', ['v' => $variant]) ?></button>
+    </form>
+    <?php endif; ?>
     <button type="button" class="icon-btn" id="copy-open" title="<?= View::tr('Duplicate') ?>" aria-label="<?= View::tr('Duplicate') ?>">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
     </button>
@@ -88,8 +112,52 @@
         </div>
     </form>
 </dialog>
+<dialog id="variant-dialog" class="copy-dialog">
+    <form method="post" action="<?= $cb ?>/variants/add">
+        <?= Csrf::field() ?>
+        <label><?= View::tr('New variant') ?>
+            <select name="copy_from">
+                <option value=""><?= View::tr('Start from scratch') ?></option>
+                <?php foreach ($keys as $k): ?>
+                    <option value="<?= $k ?>" <?= $k === 'A' || $k === $keys[0] ? 'selected' : '' ?>><?= View::tr('Duplicate variant {v}', ['v' => $k]) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <p class="muted"><?= View::tr('Unsaved changes in the editor are not included.') ?></p>
+        <div class="modal-actions">
+            <button type="button" class="button-secondary" id="variant-cancel"><?= View::tr('Cancel') ?></button>
+            <button type="submit"><?= View::tr('Add variant') ?></button>
+        </div>
+    </form>
+</dialog>
+<dialog id="import-dialog" class="copy-dialog">
+    <form method="post" action="<?= $cb ?>/variants/import<?= $vq ?>" enctype="multipart/form-data">
+        <?= Csrf::field() ?>
+        <label><?= View::tr('JSON file') ?>
+            <input type="file" name="file" accept="application/json,.json" required>
+        </label>
+        <label><?= View::tr('Mode') ?>
+            <select name="mode">
+                <option value="replace"><?= View::tr('Replace the questions of variant {v}', ['v' => $variant]) ?></option>
+                <option value="append"><?= View::tr('Append to variant {v}', ['v' => $variant]) ?></option>
+            </select>
+        </label>
+        <p class="muted"><?= View::tr('Unsaved changes in the editor are lost.') ?></p>
+        <div class="modal-actions">
+            <button type="button" class="button-secondary" id="import-cancel"><?= View::tr('Cancel') ?></button>
+            <button type="submit"><?= View::tr('Import') ?></button>
+        </div>
+    </form>
+</dialog>
 <script>
 (function () {
+    [['variant', 'variant-dialog'], ['import', 'import-dialog']].forEach(function (p) {
+        var dlg = document.getElementById(p[1]), open = document.getElementById(p[0] + '-open');
+        if (!open) return;
+        open.addEventListener('click', function () { dlg.showModal(); });
+        document.getElementById(p[0] + '-cancel').addEventListener('click', function () { dlg.close(); });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    });
     var d = document.getElementById('copy-dialog');
     document.getElementById('copy-open').addEventListener('click', function () {
         d.showModal();
@@ -101,7 +169,7 @@
 })();
 </script>
 
-<script type="application/json" id="exam-data"><?= json_encode($content['questions'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="application/json" id="exam-data"><?= json_encode($questions, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="application/json" id="builder-i18n"><?= json_encode(I18n::group(I18n::defaultLang(), 'builder.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php if ($content['kind'] === 'code'): ?>
 <script src="<?= View::e(View::asset('/assets/vendor/codeeditor.min.js')) ?>"></script>

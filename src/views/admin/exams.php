@@ -50,7 +50,7 @@
                 <span>
                     <a href="<?= $examBase ?>"><?= View::e($exam['title']) ?></a>
                     <span class="badge <?= !empty($exam['published']) ? 'badge-ok' : '' ?>"><?= !empty($exam['published']) ? View::tr('Published') : View::tr('Draft') ?></span>
-                    <span class="item-meta"><?= View::tr('code') ?> <strong><?= View::e($exam['code'] ?? '–') ?></strong> &middot; <?= View::tr('lesson:') ?> <?= $lessonTitle !== null ? View::e($lessonTitle) : '–' ?> &middot; <?= View::tr('content:') ?> <?= View::e($exam['contentTitle'] ?? '–') ?></span>
+                    <span class="item-meta"><?= View::tr('code') ?> <strong><?= View::e($exam['codes'] ? implode(' · ', array_map(fn($k, $c) => count($exam['codes']) > 1 ? $k . ': ' . $c : $c, array_keys($exam['codes']), $exam['codes'])) : '–') ?></strong> &middot; <?= View::tr('lesson:') ?> <?= $lessonTitle !== null ? View::e($lessonTitle) : '–' ?> &middot; <?= View::tr('content:') ?> <?= View::e($exam['contentTitle'] ?? '–') ?></span>
                 </span>
                 <span class="actions">
                     <a href="<?= $examBase ?>/submissions" class="button-secondary small"><?= View::tr('Submissions') ?></a>
