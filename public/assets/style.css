@@ -899,6 +899,15 @@ button.code-tab.is-active { color: var(--blue); border-bottom-color: var(--blue)
     button.code-item { width: auto; flex: 0 0 auto; max-width: 14rem; }
 }
 
+/* Code content editor (teacher): same shell as the exam page */
+.code-exam-builder { margin: 1rem 0; grid-template-columns: 220px minmax(0, 1fr); }
+.code-exam-builder .code-side { top: 4.5rem; }
+.code-exam-builder .code-main > .qcard { margin: 0; }
+.code-exam-builder .code-tabs { margin-top: 0.25rem; }
+.code-exam-builder .builder-add { margin: 0; }
+.code-exam-builder .builder-add button { width: 100%; }
+.code-exam-builder .code-panel[hidden] { display: none; }
+
 /* Live console: the input field sits inline right after the program's prompt. */
 .code-console-input { display: inline-block; width: 24ch; max-width: 100%; field-sizing: content; min-width: 2ch; margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--blue); border-radius: 0; background: transparent; color: var(--text); font: inherit; outline: none; box-shadow: none; }
 .code-console-input:focus { border-bottom-color: var(--blue); box-shadow: none; }
