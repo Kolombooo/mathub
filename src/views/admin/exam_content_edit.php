@@ -16,23 +16,22 @@
     </p>
 <?php endif; ?>
 
-<nav class="variant-tabs" aria-label="<?= View::tr('Variants') ?>" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:1rem 0">
-    <strong><?= View::tr('Variants') ?>:</strong>
-    <?php foreach ($keys as $k): ?>
-        <a href="<?= $cb ?>?v=<?= $k ?>" class="<?= $k === $variant ? 'button' : 'button-secondary' ?>" <?= $k === $variant ? 'aria-current="page"' : '' ?>><?= $k ?></a>
-    <?php endforeach; ?>
-    <?php if (count($keys) < 26): ?>
-        <button type="button" class="button-secondary" id="variant-open" title="<?= View::tr('Add variant') ?>">+</button>
-    <?php endif; ?>
-</nav>
-<p class="muted"><?= View::tr('Each variant is a separate set of questions with its own exam code in every exam that uses this content.') ?></p>
-
 <form method="post" action="<?= $cb ?>/save<?= $vq ?>" id="exam-form">
     <?= Csrf::field() ?>
     <input type="hidden" name="variant" value="<?= View::e($variant) ?>">
     <label><?= View::tr('Title') ?>
         <input type="text" name="title" value="<?= View::e($content['title']) ?>" required>
     </label>
+
+    <nav class="variant-tabs" aria-label="<?= View::tr('Variants') ?>">
+        <?php foreach ($keys as $k): ?>
+            <a href="<?= $cb ?>?v=<?= $k ?>" class="variant-tab<?= $k === $variant ? ' is-active' : '' ?>" <?= $k === $variant ? 'aria-current="page"' : '' ?>><?= View::tr('Variant') ?> <?= $k ?></a>
+        <?php endforeach; ?>
+        <?php if (count($keys) < 26): ?>
+            <button type="button" class="variant-tab variant-add" id="variant-open" title="<?= View::tr('Add variant') ?>" aria-label="<?= View::tr('Add variant') ?>">+</button>
+        <?php endif; ?>
+    </nav>
+    <p class="muted"><?= View::tr('Each variant is a separate set of questions with its own exam code in every exam that uses this content.') ?></p>
 
     <?php $isCode = $content['kind'] === 'code'; ?>
     <?php $isEssay = $content['kind'] === 'essay'; ?>
