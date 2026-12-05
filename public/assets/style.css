@@ -1253,3 +1253,34 @@ body.page-exam-essay .site-main { max-width: 900px; }
     .mark-actions { grid-auto-flow: column; grid-column: 1 / -1; }
 }
 .q.review.mark-card { padding: 0; margin: 0; background: var(--surface); }
+
+/* Teacher panel: class outline, topic blocks, material rows */
+.toolbar .toolbar-input { margin: 0; width: min(100%, 320px); }
+.toolbar .toolbar-select { width: auto; margin: 0; }
+.toolbar .toolbar-file { width: auto; margin: 0; }
+.toolbar label { margin: 0; font-weight: 600; }
+.toolbar-quiet { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.topic-block { margin: 0 0 32px; }
+.topic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
+.topic-head h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.topic-head h2 a { color: var(--text); }
+.topic-head h2 a:hover { color: var(--blue); text-decoration: none; }
+.topic-head .actions { display: flex; align-items: center; gap: 8px; }
+.topic-block .manage-list { margin: 0; }
+.topic-empty { margin: 0; padding: 12px 16px; background: var(--surface); border: 1px dashed var(--input-border); border-radius: var(--radius-lg); }
+.material-list li, .class-list li { position: relative; }
+.material-list .row-link::after, .class-list .row-link::after { content: ""; position: absolute; inset: 0; }
+.mat-main { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.class-list .mat-main { display: block; }
+.mat-exams { position: relative; z-index: 1; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+.mat-exams:hover { color: var(--blue); }
+.material-list .actions, .class-list .actions { position: relative; z-index: 1; margin-left: auto; }
+.inline-form .icon-action:disabled { opacity: 0.3; cursor: default; }
+.icon-action:disabled:hover { background: transparent; border-color: transparent; color: var(--text-secondary); }
+.menu-panel .menu-link { display: flex; align-items: center; min-height: 36px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--text); font-size: 14px; font-weight: 500; }
+.menu-panel .menu-link:hover { background: var(--surface-muted); color: var(--blue); text-decoration: none; }
+.class-settings { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); }
+.class-settings h2 { font-size: 16px; margin: 0 0 8px; }
+.class-settings .toolbar { margin-bottom: 0; }
+.doc-crumbs a { color: inherit; }
+.doc-crumbs a:hover { color: var(--blue); }

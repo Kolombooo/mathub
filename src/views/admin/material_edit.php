@@ -8,7 +8,7 @@
         <a class="doc-back" href="<?= $topicUrl ?>" title="<?= View::tr('Back to {name}', ['name' => $topicTitle]) ?>" aria-label="<?= View::tr('Back') ?>"><?= AdminNav::icon('arrow_back') ?></a>
         <div class="doc-heading">
             <input type="text" name="title" id="material-title" class="doc-title" value="<?= View::e($materialTitle) ?>" placeholder="<?= View::tr('Untitled material') ?>" aria-label="<?= View::tr('Title') ?>" required>
-            <div class="doc-crumbs"><?= View::e($classTitle) ?> &rsaquo; <?= View::e($topicTitle) ?></div>
+            <div class="doc-crumbs"><a href="/admin/classes/<?= rawurlencode($classSlug) ?>"><?= View::e($classTitle) ?></a> &rsaquo; <a href="<?= $topicUrl ?>"><?= View::e($topicTitle) ?></a></div>
         </div>
         <div class="doc-actions">
             <button type="button" id="attach-file-btn" class="button-secondary"><?= AdminNav::icon('attach_file') ?><span><?= View::tr('Attach file') ?></span></button>

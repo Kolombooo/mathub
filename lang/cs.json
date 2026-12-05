@@ -507,5 +507,18 @@
     "scored": "ohodnoceno",
     "Save & mark, next": "Uložit, ohodnotit a další",
     "Full marks": "Plný počet",
-    "Zero": "Nula"
+    "Zero": "Nula",
+    "Topics and materials. Open a material to edit it; exams for this class are under Exams.": "Témata a materiály. Otevřením materiálu ho upravíte; testy této třídy najdete v sekci Testy.",
+    "Select a class to manage its topics and materials.": "Vyberte třídu a spravujte její témata a materiály.",
+    "{n} topics": "{n} témat",
+    "{n} materials": "{n} materiálů",
+    "{n} exam": "{n} test",
+    "{n} exams": "{n} testů",
+    "Material actions": "Akce s materiálem",
+    "View as student": "Zobrazit jako žák",
+    "Delete material": "Smazat materiál",
+    "Files and language": "Soubory a jazyk",
+    "Class settings": "Nastavení třídy",
+    "Move up": "Posunout nahoru",
+    "Move down": "Posunout dolů"
 }
