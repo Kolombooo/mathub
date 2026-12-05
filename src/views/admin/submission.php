@@ -1,6 +1,5 @@
 <?php
-$base = '/admin/classes/' . rawurlencode($classSlug);
-$examBase = $base . '/exams/' . rawurlencode($exam['id']);
+$examBase = '/admin/exams/' . rawurlencode($exam['id']);
 $subBase = $examBase . '/submissions/' . $sub['id'];
 $answers = (array)$sub['answers'];
 $scores = (array)$sub['scores'];

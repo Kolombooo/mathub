@@ -1,17 +1,16 @@
 <p class="breadcrumbs">
-    <a href="/"><?= View::e(I18n::t($lang, 'breadcrumb.classes')) ?></a> &rsaquo;
-    <a href="/class/<?= rawurlencode($classSlug) ?>"><?= View::e($classTitle) ?></a>
+    <a href="/"><?= View::e(I18n::t($lang, 'breadcrumb.classes')) ?></a>
 </p>
 <h1><?= View::e($exam['title']) ?></h1>
 
 <div id="exam-app"
-     data-start-url="/exams/<?= rawurlencode($classSlug) ?>/<?= rawurlencode($exam['id']) ?>/start"
-     data-submit-url="/exams/<?= rawurlencode($classSlug) ?>/<?= rawurlencode($exam['id']) ?>/submit/"
-     data-storage-key="mathub-exam-<?= View::e($classSlug) ?>-<?= View::e($exam['id']) ?>"
-     data-save-url="/exams/<?= rawurlencode($classSlug) ?>/<?= rawurlencode($exam['id']) ?>/save/"
+     data-start-url="/exams/<?= rawurlencode($exam['id']) ?>/start"
+     data-submit-url="/exams/<?= rawurlencode($exam['id']) ?>/submit/"
+     data-storage-key="mathub-exam-<?= View::e($exam['id']) ?>"
+     data-save-url="/exams/<?= rawurlencode($exam['id']) ?>/save/"
      data-runner-url="/exams/code-runner?v=<?= (int)@filemtime(dirname(__DIR__) . '/runner/code_runner.html') ?>"
      data-pyodide-base="<?= View::e(Exams::pyodideBase()) ?>"
-     data-event-url="/exams/<?= rawurlencode($classSlug) ?>/<?= rawurlencode($exam['id']) ?>/event/"
+     data-event-url="/exams/<?= rawurlencode($exam['id']) ?>/event/"
      data-settings="<?= View::e(json_encode(Exams::settingsOf($exam))) ?>"
      data-csrf="<?= View::e(Csrf::token()) ?>">
 

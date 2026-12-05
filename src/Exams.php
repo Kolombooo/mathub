@@ -47,17 +47,14 @@ final class Exams
         return (bool)preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $id);
     }
 
-    private static function classDir(string $classSlug): string
+    private static function examsRoot(): string
     {
-        return Config::dataDir() . '/exams/' . $classSlug;
+        return Config::dataDir() . '/exams';
     }
 
-    private static function examDir(string $classSlug, string $examId): ?string
+    private static function examDir(string $examId): ?string
     {
-        if (!self::validId($classSlug) || !self::validId($examId)) {
-            return null;
-        }
-        return self::classDir($classSlug) . '/' . $examId;
+        return self::validId($examId) ? self::examsRoot() . '/' . $examId : null;
     }
 
     private static function newId(): string
@@ -308,7 +305,7 @@ final class Exams
         $c['updatedAt'] = time();
         self::writeContent($c);
         foreach (self::contentUsage($id) as $exam) {
-            self::assignCodes($exam['classSlug'], $exam['id']);
+            self::assignCodes($exam['id']);
         }
         return $new;
     }
@@ -323,7 +320,7 @@ final class Exams
             throw new StorageException(I18n::ui('The last variant cannot be deleted.'));
         }
         foreach (self::contentUsage($id) as $exam) {
-            foreach (self::listSubmissions($exam['classSlug'], $exam['id']) as $sub) {
+            foreach (self::listSubmissions($exam['id']) as $sub) {
                 if (self::resolveVariant($c, $sub['variant'] ?? null) === $key) {
                     throw new StorageException(I18n::ui('Students already submitted this variant, so it cannot be deleted.'));
                 }
@@ -406,15 +403,15 @@ final class Exams
 
     // ---------- Exams ----------
     //
-    // An Exam lives in one lesson (a material: class + topic + material) and
-    // has its own code. Students enter the code, then their name. The questions
+    // An Exam is global: it is not tied to a class, topic or lesson, only to
+    // one ExamContent in the library. It has its own code. Students enter the code, then their name. The questions
     // come from exactly one ExamContent (`contentId`). Submissions and uploaded
     // files stay in the exam's folder.
 
     /** Raw exam.json as stored (no content merged in). */
-    private static function rawExam(string $classSlug, string $examId): ?array
+    private static function rawExam(string $examId): ?array
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         return $dir === null ? null : self::readJson($dir . '/exam.json');
     }
 
@@ -423,9 +420,9 @@ final class Exams
      * $exam['questions']. Exams not yet migrated fall back to their own
      * embedded questions (read-only), so old data keeps working.
      */
-    private static function hydrate(array $exam, string $classSlug, ?string $variant = null): array
+    private static function hydrate(array $exam, ?string $variant = null): array
     {
-        $exam['classSlug'] = $classSlug;
+        $exam['lang'] = isset($exam['lang']) && I18n::isAvailable((string)$exam['lang']) ? (string)$exam['lang'] : I18n::defaultLang();
         $content = !empty($exam['contentId']) ? self::getContent((string)$exam['contentId']) : null;
         if ($content !== null) {
             $variant = self::resolveVariant($content, $variant);
@@ -454,17 +451,15 @@ final class Exams
         return $exam;
     }
 
-    public static function listExams(string $classSlug, bool $publishedOnly = false): array
+    public static function listExams(bool $publishedOnly = false): array
     {
-        if (!self::validId($classSlug) || !is_dir(self::classDir($classSlug))) {
-            return [];
-        }
+        $root = self::examsRoot();
         $out = [];
-        foreach (scandir(self::classDir($classSlug)) as $entry) {
-            if ($entry === '.' || $entry === '..') {
+        foreach (is_dir($root) ? scandir($root) : [] as $entry) {
+            if ($entry === '.' || $entry === '..' || !self::validId($entry)) {
                 continue;
             }
-            $exam = self::getExam($classSlug, $entry);
+            $exam = self::getExam($entry);
             if ($exam === null || ($publishedOnly && empty($exam['published']))) {
                 continue;
             }
@@ -474,41 +469,34 @@ final class Exams
         return $out;
     }
 
-    /** Every exam of every class. */
+    /** Every exam. */
     public static function allExams(): array
     {
-        $root = Config::dataDir() . '/exams';
-        $out = [];
-        foreach (is_dir($root) ? scandir($root) : [] as $entry) {
-            if ($entry !== '.' && $entry !== '..' && self::validId($entry) && is_dir($root . '/' . $entry)) {
-                $out = array_merge($out, self::listExams($entry));
-            }
-        }
-        return $out;
+        return self::listExams();
     }
 
     /** $variant: the variant letter whose questions to load (default: the first). */
-    public static function getExam(string $classSlug, string $examId, ?string $variant = null): ?array
+    public static function getExam(string $examId, ?string $variant = null): ?array
     {
-        $exam = self::rawExam($classSlug, $examId);
-        return $exam === null ? null : self::hydrate($exam, $classSlug, $variant);
+        $exam = self::rawExam($examId);
+        return $exam === null ? null : self::hydrate($exam, $variant);
     }
 
     /** The exam as one student sees it: the variant their submission belongs to. */
-    public static function getExamForSubmission(string $classSlug, string $examId, string $sid): ?array
+    public static function getExamForSubmission(string $examId, string $sid): ?array
     {
-        $sub = self::getSubmission($classSlug, $examId, $sid);
-        return self::getExam($classSlug, $examId, $sub['variant'] ?? null);
+        $sub = self::getSubmission($examId, $sid);
+        return self::getExam($examId, $sub['variant'] ?? null);
     }
 
     /** Gives every variant of the exam's content a code (existing codes are kept). */
-    public static function assignCodes(string $classSlug, string $examId): void
+    public static function assignCodes(string $examId): void
     {
-        $raw = self::rawExam($classSlug, $examId);
+        $raw = self::rawExam($examId);
         if ($raw === null) {
             return;
         }
-        $exam = self::hydrate($raw, $classSlug);
+        $exam = self::hydrate($raw);
         $codes = $exam['codes'];
         $changed = false;
         foreach ($exam['variantKeys'] as $key) {
@@ -520,7 +508,7 @@ final class Exams
         if ($changed || ($raw['codes'] ?? null) !== $codes) {
             $raw['codes'] = $codes;
             $raw['code'] = $codes[$exam['variantKeys'][0]];
-            self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $raw);
+            self::writeJson(self::examDir($examId) . '/exam.json', $raw);
         }
     }
 
@@ -553,40 +541,21 @@ final class Exams
         foreach (self::allExams() as $exam) {
             foreach ($exam['codes'] as $key => $c) {
                 if (self::normalizeCode((string)$c) === $code) {
-                    return self::getExam($exam['classSlug'], $exam['id'], (string)$key);
+                    return self::getExam($exam['id'], (string)$key);
                 }
             }
         }
         return null;
     }
 
-    /** Published exams attached to a lesson. */
-    public static function examsForLesson(string $classSlug, string $topicSlug, string $materialSlug): array
-    {
-        return array_values(array_filter(
-            self::listExams($classSlug, true),
-            fn($e) => ($e['topic'] ?? null) === $topicSlug && ($e['material'] ?? null) === $materialSlug
-        ));
-    }
+    /** Ids that would collide with fixed /exams/<word> routes. */
+    private const RESERVED_IDS = ['enter', 'code-runner'];
 
-    /** "topic/material" as posted by the lesson <select>; returns [topic, material] or null. */
-    public static function parseLesson(string $classSlug, string $value): ?array
-    {
-        $parts = explode('/', $value);
-        if (count($parts) !== 2 || !Storage::materialExists($classSlug, $parts[0], $parts[1])) {
-            return null;
-        }
-        return $parts;
-    }
-
-    public static function createExam(string $classSlug, string $title, ?array $lesson, ?string $contentId): string
+    public static function createExam(string $title, ?string $contentId, ?string $lang = null): string
     {
         $title = trim($title);
         if ($title === '') {
             throw new StorageException(I18n::ui('Exam title cannot be empty.'));
-        }
-        if ($lesson === null) {
-            throw new StorageException(I18n::ui('Choose the lesson this exam belongs to.'));
         }
         if ($contentId !== null && $contentId !== '' && self::getContent($contentId) === null) {
             throw new StorageException(I18n::ui('Exam content not found.'));
@@ -594,21 +563,20 @@ final class Exams
         $base = Storage::slugify($title);
         $id = $base;
         $i = 2;
-        while (is_dir(self::classDir($classSlug) . '/' . $id)) {
+        while (in_array($id, self::RESERVED_IDS, true) || is_dir(self::examsRoot() . '/' . $id)) {
             $id = $base . '-' . $i++;
         }
-        self::writeJson(self::classDir($classSlug) . '/' . $id . '/exam.json', [
+        self::writeJson(self::examsRoot() . '/' . $id . '/exam.json', [
             'id' => $id,
             'title' => $title,
             'published' => false,
             'createdAt' => time(),
-            'topic' => $lesson[0],
-            'material' => $lesson[1],
+            'lang' => $lang !== null && I18n::isAvailable($lang) ? $lang : I18n::defaultLang(),
             'contentId' => $contentId !== '' ? $contentId : null,
             'code' => self::generateCode(),
             'settings' => new stdClass(),
         ]);
-        self::assignCodes($classSlug, $id);
+        self::assignCodes($id);
         return $id;
     }
 
@@ -617,16 +585,16 @@ final class Exams
         return array_merge(self::DEFAULT_SETTINGS, array_intersect_key((array)($exam['settings'] ?? []), self::DEFAULT_SETTINGS));
     }
 
-    public static function submissionCount(string $classSlug, string $examId): int
+    public static function submissionCount(string $examId): int
     {
-        return count(self::listSubmissions($classSlug, $examId));
+        return count(self::listSubmissions($examId));
     }
 
     /** @return array{total:int, working:int, toMark:int, marked:int, flagged:int} */
-    public static function submissionStats(string $classSlug, string $examId): array
+    public static function submissionStats(string $examId): array
     {
         $st = ['total' => 0, 'working' => 0, 'toMark' => 0, 'marked' => 0, 'flagged' => 0];
-        foreach (self::listSubmissions($classSlug, $examId) as $sub) {
+        foreach (self::listSubmissions($examId) as $sub) {
             $st['total']++;
             $status = $sub['status'] ?? 'submitted';
             if ($status === 'working') {
@@ -644,9 +612,9 @@ final class Exams
     }
 
     /** Links an exam that has no content yet to one; later changes go through saveExam(). */
-    public static function attachContent(string $classSlug, string $examId, string $contentId): void
+    public static function attachContent(string $examId, string $contentId): void
     {
-        $exam = self::rawExam($classSlug, $examId);
+        $exam = self::rawExam($examId);
         if ($exam === null) {
             throw new StorageException(I18n::ui('Exam not found.'));
         }
@@ -657,17 +625,17 @@ final class Exams
             throw new StorageException(I18n::ui('Exam content not found.'));
         }
         $exam['contentId'] = $contentId;
-        self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $exam);
-        self::assignCodes($classSlug, $examId);
+        self::writeJson(self::examDir($examId) . '/exam.json', $exam);
+        self::assignCodes($examId);
     }
 
     /**
      * Updates an exam's own settings. Questions are NOT edited here: they
      * belong to the exam content.
      */
-    public static function saveExam(string $classSlug, string $examId, string $title, bool $published, array $settings, ?array $lesson, string $contentId, array $codes): void
+    public static function saveExam(string $examId, string $title, bool $published, array $settings, string $lang, string $contentId, array $codes): void
     {
-        $exam = self::rawExam($classSlug, $examId);
+        $exam = self::rawExam($examId);
         if ($exam === null) {
             throw new StorageException(I18n::ui('Exam not found.'));
         }
@@ -675,8 +643,8 @@ final class Exams
         if ($title === '') {
             throw new StorageException(I18n::ui('Exam title cannot be empty.'));
         }
-        if ($lesson === null) {
-            throw new StorageException(I18n::ui('Choose the lesson this exam belongs to.'));
+        if (!I18n::isAvailable($lang)) {
+            throw new StorageException(I18n::ui('Unknown language.'));
         }
         $content = $contentId !== '' ? self::getContent($contentId) : null;
         if ($contentId !== '' && $content === null) {
@@ -696,13 +664,13 @@ final class Exams
                 throw new StorageException(I18n::ui('Each variant needs its own code.'));
             }
             $owner = self::findByCode($code);
-            if ($owner !== null && !($owner['classSlug'] === $classSlug && $owner['id'] === $examId)) {
+            if ($owner !== null && $owner['id'] !== $examId) {
                 throw new StorageException(I18n::ui('That code is already used by another exam.'));
             }
             $newCodes[$key] = $code;
         }
         $newContent = $contentId !== '' ? $contentId : null;
-        if ($newContent !== ($exam['contentId'] ?? null) && !empty($exam['contentId']) && self::submissionCount($classSlug, $examId) > 0) {
+        if ($newContent !== ($exam['contentId'] ?? null) && !empty($exam['contentId']) && self::submissionCount($examId) > 0) {
             throw new StorageException(I18n::ui('This exam already has submissions, so its content cannot be changed. Create a new exam instead.'));
         }
         if ($published && $newContent === null) {
@@ -710,8 +678,8 @@ final class Exams
         }
         $exam['title'] = $title;
         $exam['published'] = $published;
-        $exam['topic'] = $lesson[0];
-        $exam['material'] = $lesson[1];
+        $exam['lang'] = $lang;
+        unset($exam['topic'], $exam['material']);
         $exam['contentId'] = $newContent;
         $exam['codes'] = $newCodes;
         $exam['code'] = $newCodes[$keys[0]];
@@ -720,68 +688,132 @@ final class Exams
             'fullscreen' => !empty($settings['fullscreen']),
             'timeLimitMin' => max(0, min(1440, (int)($settings['timeLimitMin'] ?? 0))),
         ];
-        self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $exam);
+        self::writeJson(self::examDir($examId) . '/exam.json', $exam);
     }
 
-    public static function deleteExam(string $classSlug, string $examId): void
+    public static function deleteExam(string $examId): void
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir !== null) {
             self::rrmdir($dir);
         }
     }
 
-    public static function deleteForClass(string $classSlug): void
-    {
-        if (self::validId($classSlug)) {
-            self::rrmdir(self::classDir($classSlug));
-        }
-    }
-
-    // ---------- Migration from the old "questions embedded in the exam" layout ----------
+    // ---------- Migrations ----------
 
     /**
-     * One-off, idempotent and non-destructive. Every exam that still carries
-     * its own questions gets an ExamContent made from them (question ids are
-     * kept, so existing answers and scores stay valid) and a code of its own.
-     * The embedded `questions` stay in exam.json untouched and nothing is ever
-     * deleted. A marker file stops it from re-running.
+     * One-off, idempotent, non-destructive migrations (each guarded by a marker
+     * file in the data dir):
+     *  1. v2: exams that still carry their own questions get an ExamContent made
+     *     from them (question ids kept) and a code of their own.
+     *  2. global: exams used to live in data/exams/<class>/<exam>/ and belong to
+     *     a lesson. They now live in data/exams/<exam>/ and belong to nothing but
+     *     their content. Submissions, files and drafts move along untouched; the
+     *     class language becomes the exam's own `lang`; topic/material are dropped.
      */
     public static function migrate(): void
     {
-        $marker = Config::dataDir() . '/.exam_architecture_v2';
-        if (is_file($marker)) {
+        $dataDir = Config::dataDir();
+        $v2 = $dataDir . '/.exam_architecture_v2';
+        $global = $dataDir . '/.exam_global_v3';
+        if (is_file($v2) && is_file($global)) {
             return;
         }
-        $root = Config::dataDir() . '/exams';
-        foreach (is_dir($root) ? scandir($root) : [] as $classSlug) {
-            if ($classSlug === '.' || $classSlug === '..' || !self::validId($classSlug) || !is_dir($root . '/' . $classSlug)) {
+        if (!is_dir($dataDir)) {
+            mkdir($dataDir, 0775, true);
+        }
+        $lock = fopen($dataDir . '/.exam_migrate.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            return;
+        }
+        try {
+            if (!is_file($global)) {
+                self::flattenExams();
+                file_put_contents($global, date('c'));
+            }
+            if (!is_file($v2)) {
+                self::embedQuestionsIntoContents();
+                file_put_contents($v2, date('c'));
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private static function embedQuestionsIntoContents(): void
+    {
+        $root = self::examsRoot();
+        foreach (is_dir($root) ? scandir($root) : [] as $examId) {
+            $exam = self::validId($examId) ? self::rawExam($examId) : null;
+            if ($exam === null) {
                 continue;
             }
-            foreach (scandir($root . '/' . $classSlug) as $examId) {
-                $exam = self::validId($examId) ? self::rawExam($classSlug, $examId) : null;
-                if ($exam === null) {
-                    continue;
-                }
-                $changed = false;
-                if (empty($exam['contentId']) && is_array($exam['questions'] ?? null)) {
-                    $exam['contentId'] = self::createContent((string)($exam['title'] ?? $examId), $exam['questions']);
-                    $changed = true;
-                }
-                if (empty($exam['code'])) {
-                    $exam['code'] = self::generateCode();
-                    $changed = true;
-                }
-                if ($changed) {
-                    // Content is already on disk before the exam points at it.
-                    self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $exam);
-                }
+            $changed = false;
+            if (empty($exam['contentId']) && is_array($exam['questions'] ?? null)) {
+                $exam['contentId'] = self::createContent((string)($exam['title'] ?? $examId), $exam['questions']);
+                $changed = true;
+            }
+            if (empty($exam['code'])) {
+                $exam['code'] = self::generateCode();
+                $changed = true;
+            }
+            if ($changed) {
+                // Content is already on disk before the exam points at it.
+                self::writeJson(self::examDir($examId) . '/exam.json', $exam);
             }
         }
-        if (!is_dir(Config::dataDir())) {
-            mkdir(Config::dataDir(), 0775, true);
+    }
+
+    /** data/exams/<class>/<exam>/ -> data/exams/<exam>/ (ids made unique when two classes used the same one). */
+    private static function flattenExams(): void
+    {
+        $root = self::examsRoot();
+        if (!is_dir($root)) {
+            return;
         }
-        file_put_contents($marker, date('c'));
+        $stage = $root . '/.migrating';
+        // A. Tag every nested exam with its class language, then park it in the staging folder.
+        foreach (scandir($root) as $classSlug) {
+            $classPath = $root . '/' . $classSlug;
+            if ($classSlug[0] === '.' || !is_dir($classPath) || is_file($classPath . '/exam.json')) {
+                continue; // staging folder, or already a flat exam
+            }
+            $lang = Storage::getClassLang($classSlug);
+            foreach (scandir($classPath) as $examId) {
+                $examPath = $classPath . '/' . $examId;
+                if ($examId[0] === '.' || !is_file($examPath . '/exam.json')) {
+                    continue;
+                }
+                $exam = self::readJson($examPath . '/exam.json') ?? [];
+                $exam['lang'] = $exam['lang'] ?? $lang;
+                unset($exam['topic'], $exam['material']);
+                self::writeJson($examPath . '/exam.json', $exam);
+                if (!is_dir($stage)) {
+                    mkdir($stage, 0775, true);
+                }
+                rename($examPath, $stage . '/' . $classSlug . '__' . $examId);
+            }
+            @rmdir($classPath); // only if now empty
+        }
+        // B. Place each parked exam at the top level under a unique id.
+        foreach (is_dir($stage) ? scandir($stage) : [] as $parked) {
+            if ($parked === '.' || $parked === '..') {
+                continue;
+            }
+            $exam = self::readJson($stage . '/' . $parked . '/exam.json') ?? [];
+            $base = (string)($exam['id'] ?? substr($parked, (int)strpos($parked, '__') + 2));
+            $id = $base;
+            for ($n = 2; !self::validId($id) || in_array($id, self::RESERVED_IDS, true) || file_exists($root . '/' . $id); $n++) {
+                $id = $base . '-' . $n;
+            }
+            if ($id !== ($exam['id'] ?? null)) {
+                $exam['id'] = $id;
+                self::writeJson($stage . '/' . $parked . '/exam.json', $exam);
+            }
+            rename($stage . '/' . $parked, $root . '/' . $id);
+        }
+        @rmdir($stage);
     }
 
     /** Sanitises question definitions coming from the teacher's editor. */
@@ -904,9 +936,9 @@ final class Exams
 
     // ---------- Submissions ----------
 
-    public static function createSubmission(string $classSlug, string $examId, string $first, string $last, ?string $variant = null): string
+    public static function createSubmission(string $examId, string $first, string $last, ?string $variant = null): string
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         $first = mb_substr(trim($first), 0, 80);
         $last = mb_substr(trim($last), 0, 80);
         if ($dir === null || $first === '' || $last === '') {
@@ -936,9 +968,9 @@ final class Exams
         return (bool)preg_match('/^[a-f0-9]{20}$/', $sid);
     }
 
-    public static function getSubmission(string $classSlug, string $examId, string $sid): ?array
+    public static function getSubmission(string $examId, string $sid): ?array
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !self::validSid($sid)) {
             return null;
         }
@@ -953,9 +985,9 @@ final class Exams
      * so no update can overwrite another. Exceptions thrown by $fn propagate
      * (the lock is released). Returns the saved submission, or null.
      */
-    public static function mutateSubmission(string $classSlug, string $examId, string $sid, callable $fn): ?array
+    public static function mutateSubmission(string $examId, string $sid, callable $fn): ?array
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !self::validSid($sid)) {
             return null;
         }
@@ -989,18 +1021,18 @@ final class Exams
         return ['type' => $type, 'at' => $at, 'detail' => json_encode($detail), 'server' => true];
     }
 
-    public static function saveSubmission(string $classSlug, string $examId, array $sub): void
+    public static function saveSubmission(string $examId, array $sub): void
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !self::validSid((string)$sub['id'])) {
             throw new StorageException(I18n::ui('Invalid submission.'));
         }
         self::writeJson($dir . '/submissions/' . $sub['id'] . '.json', $sub);
     }
 
-    public static function listSubmissions(string $classSlug, string $examId): array
+    public static function listSubmissions(string $examId): array
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !is_dir($dir . '/submissions')) {
             return [];
         }
@@ -1015,9 +1047,9 @@ final class Exams
         return $out;
     }
 
-    public static function deleteSubmission(string $classSlug, string $examId, string $sid): void
+    public static function deleteSubmission(string $examId, string $sid): void
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !self::validSid($sid)) {
             return;
         }
@@ -1037,21 +1069,21 @@ final class Exams
      * ({answers: {qid: value}, events: [...]}), $files is the $_FILES array
      * (keys "file_<qid>"). Throws StorageException when it cannot be accepted.
      */
-    public static function submit(string $classSlug, string $examId, string $sid, array $payload, array $files): void
+    public static function submit(string $examId, string $sid, array $payload, array $files): void
     {
-        $exam = self::getExamForSubmission($classSlug, $examId, $sid);
+        $exam = self::getExamForSubmission($examId, $sid);
         if ($exam === null) {
             throw new StorageException(I18n::ui('Unknown submission.'));
         }
         $settings = self::settingsOf($exam);
 
-        $saved = self::mutateSubmission($classSlug, $examId, $sid, function (array $sub) use ($exam, $settings, $classSlug, $examId, $sid, $payload, $files): array {
+        $saved = self::mutateSubmission($examId, $sid, function (array $sub) use ($exam, $settings, $examId, $sid, $payload, $files): array {
             if ($sub['status'] !== 'working') {
                 throw new StorageException(I18n::ui('This exam was already submitted.'));
             }
 
             $raw = is_array($payload['answers'] ?? null) ? $payload['answers'] : [];
-            $draft = self::readDraft($classSlug, $examId, $sid);
+            $draft = self::readDraft($examId, $sid);
             $answers = [];
             $scores = [];
             foreach ($exam['questions'] as $q) {
@@ -1061,7 +1093,7 @@ final class Exams
                 }
                 $answer = self::cleanAnswer($q, $raw[$qid] ?? null);
                 if ($q['type'] === 'draw') {
-                    $answer = self::storeFile($classSlug, $examId, $sid, $q, $files['file_' . $qid] ?? null);
+                    $answer = self::storeFile($examId, $sid, $q, $files['file_' . $qid] ?? null);
                 }
                 $answers[$qid] = $answer;
                 $scores[$qid] = self::autoScore($q, $answer);
@@ -1113,7 +1145,7 @@ final class Exams
             return $sub;
         });
         if ($saved !== null) {
-            self::closeDraft($classSlug, $examId, $sid);
+            self::closeDraft($examId, $sid);
         }
         if ($saved === null) {
             throw new StorageException(I18n::ui('Unknown submission.'));
@@ -1121,12 +1153,12 @@ final class Exams
     }
 
     /** Records an event reported by the browser as the page closes (server time). */
-    public static function addBeaconEvent(string $classSlug, string $examId, string $sid, string $type, $detail): void
+    public static function addBeaconEvent(string $examId, string $sid, string $type, $detail): void
     {
         if (!in_array($type, self::BEACON_TYPES, true)) {
             return;
         }
-        self::mutateSubmission($classSlug, $examId, $sid, function (array $sub) use ($type, $detail): ?array {
+        self::mutateSubmission($examId, $sid, function (array $sub) use ($type, $detail): ?array {
             if ($sub['status'] !== 'working') {
                 return null;
             }
@@ -1145,9 +1177,9 @@ final class Exams
      * when the previous ping is too old, a `heartbeat_lost` event measured entirely
      * on the server's clock. $guard says whether the guard scripts are running.
      */
-    public static function addHeartbeat(string $classSlug, string $examId, string $sid, bool $guard): void
+    public static function addHeartbeat(string $examId, string $sid, bool $guard): void
     {
-        self::mutateSubmission($classSlug, $examId, $sid, function (array $sub) use ($guard): ?array {
+        self::mutateSubmission($examId, $sid, function (array $sub) use ($guard): ?array {
             if ($sub['status'] !== 'working') {
                 return null;
             }
@@ -1271,7 +1303,7 @@ final class Exams
         return null;
     }
 
-    private static function storeFile(string $classSlug, string $examId, string $sid, array $q, $file): ?array
+    private static function storeFile(string $examId, string $sid, array $q, $file): ?array
     {
         if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
             return null;
@@ -1286,7 +1318,7 @@ final class Exams
         }
         $ext = 'png';
         $originalName = 'drawing.png';
-        $dir = self::examDir($classSlug, $examId) . '/files/' . $sid;
+        $dir = self::examDir($examId) . '/files/' . $sid;
         if (!is_dir($dir)) {
             mkdir($dir, 0775, true);
         }
@@ -1298,9 +1330,9 @@ final class Exams
     }
 
     /** Absolute path + download name + whether it is safe to display inline. */
-    public static function submissionFile(string $classSlug, string $examId, string $sid, string $filename): ?array
+    public static function submissionFile(string $examId, string $sid, string $filename): ?array
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         if ($dir === null || !self::validSid($sid)) {
             return null;
         }
@@ -1322,16 +1354,16 @@ final class Exams
     // browser, one request in flight at a time), so a plain atomic
     // write-temp-and-rename is enough, with no locking and no contention.
 
-    private static function draftPath(string $classSlug, string $examId, string $sid): ?string
+    private static function draftPath(string $examId, string $sid): ?string
     {
-        $dir = self::examDir($classSlug, $examId);
+        $dir = self::examDir($examId);
         return ($dir === null || !self::validSid($sid)) ? null : $dir . '/drafts/' . $sid . '.json';
     }
 
     /** @return array{answers: array<string, array{code: string, at: int}>, final?: bool}|null */
-    public static function readDraft(string $classSlug, string $examId, string $sid): ?array
+    public static function readDraft(string $examId, string $sid): ?array
     {
-        $path = self::draftPath($classSlug, $examId, $sid);
+        $path = self::draftPath($examId, $sid);
         $d = $path === null ? null : self::readJson($path);
         if ($d === null) {
             return null;
@@ -1345,17 +1377,17 @@ final class Exams
      * Returns the server time of the save, or null when it was refused: unknown
      * student, already submitted, or saving faster than DRAFT_MIN_INTERVAL_SEC.
      */
-    public static function saveDraft(string $classSlug, string $examId, string $sid, array $codes): ?int
+    public static function saveDraft(string $examId, string $sid, array $codes): ?int
     {
-        $path = self::draftPath($classSlug, $examId, $sid);
+        $path = self::draftPath($examId, $sid);
         if ($path === null || !is_file(dirname($path, 2) . '/submissions/' . $sid . '.json')) {
             return null;
         }
-        $exam = self::getExamForSubmission($classSlug, $examId, $sid);
+        $exam = self::getExamForSubmission($examId, $sid);
         if ($exam === null || empty($exam['published'])) {
             return null;
         }
-        $draft = self::readDraft($classSlug, $examId, $sid) ?? ['answers' => []];
+        $draft = self::readDraft($examId, $sid) ?? ['answers' => []];
         if (!empty($draft['final'])) {
             return null;
         }
@@ -1383,9 +1415,9 @@ final class Exams
     }
 
     /** Marks the draft closed after the final submit so a late autosave cannot revive it. */
-    private static function closeDraft(string $classSlug, string $examId, string $sid): void
+    private static function closeDraft(string $examId, string $sid): void
     {
-        $path = self::draftPath($classSlug, $examId, $sid);
+        $path = self::draftPath($examId, $sid);
         if ($path !== null) {
             self::writeJson($path, ['answers' => new stdClass(), 'final' => true]);
         }

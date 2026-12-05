@@ -1,6 +1,5 @@
 <?php
-$base = '/admin/classes/' . rawurlencode($classSlug);
-$examBase = $base . '/exams/' . rawurlencode($exam['id']);
+$examBase = '/admin/exams/' . rawurlencode($exam['id']);
 $fmtTime = fn(int $s): string => sprintf('%d:%02d', intdiv($s, 60), $s % 60);
 $multi = count($exam['variantKeys']) > 1;
 $varOf = fn(array $s) => in_array($s['variant'] ?? null, $exam['variantKeys'], true) ? $s['variant'] : $exam['variantKeys'][0];
