@@ -16,14 +16,13 @@
 <?php else: ?>
     <ul class="manage-list class-list">
         <?php foreach ($classes as $class): ?>
-            <?php $classUrl = '/admin/classes/' . rawurlencode($class['slug']); $st = $stats[$class['slug']] ?? ['topics' => 0, 'materials' => 0, 'exams' => 0]; ?>
+            <?php $classUrl = '/admin/classes/' . rawurlencode($class['slug']); $st = $stats[$class['slug']] ?? ['topics' => 0, 'materials' => 0]; ?>
             <li>
                 <span class="mat-main">
                     <a class="row-link" href="<?= $classUrl ?>"><?= View::e($class['title']) ?></a>
                     <span class="item-meta"><?= View::tr('{n} topics', ['n' => $st['topics']]) ?> &middot; <?= View::tr('{n} materials', ['n' => $st['materials']]) ?></span>
                 </span>
                 <span class="actions">
-                    <a href="/admin/exams?class=<?= rawurlencode($class['slug']) ?>" class="button-secondary small"><?= View::tr($st['exams'] === 1 ? '{n} exam' : '{n} exams', ['n' => $st['exams']]) ?></a>
                     <details class="menu">
                         <summary aria-label="<?= View::tr('Class actions') ?>"><?= AdminNav::icon('more_vert') ?></summary>
                         <div class="menu-panel">

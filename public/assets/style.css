@@ -1279,8 +1279,6 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .material-list .row-link::after, .class-list .row-link::after { content: ""; position: absolute; inset: 0; }
 .mat-main { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
 .class-list .mat-main { display: block; }
-.mat-exams { position: relative; z-index: 1; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
-.mat-exams:hover { color: var(--blue); }
 .material-list .actions, .class-list .actions { position: relative; z-index: 1; margin-left: auto; }
 .inline-form .icon-action:disabled { opacity: 0.3; cursor: default; }
 .icon-action:disabled:hover { background: transparent; border-color: transparent; color: var(--text-secondary); }

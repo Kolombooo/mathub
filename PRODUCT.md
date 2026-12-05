@@ -10,7 +10,7 @@ web
 A single teacher who administers the site, and their students. Students read class materials and take exams, supervised in class or on school or personal devices. Students have no accounts: they enter an exam code, then their name and surname. No other audiences (parents, other teachers) were confirmed.
 
 ## Product Purpose
-MatHub is a self-hosted material hub where one teacher publishes class materials (Markdown pages with images and PDFs) organized as Classes → Topics → Materials, and runs online exams tied to specific lessons. Success: the teacher publishes and reorders materials with little effort, and students find them and sit exams without friction.
+MatHub is a self-hosted material hub where one teacher publishes class materials (Markdown pages with images and PDFs) organized as Classes → Topics → Materials, and runs online exams (global, tied only to the exam content library). Success: the teacher publishes and reorders materials with little effort, and students find them and sit exams without friction.
 
 ## Positioning
 Simple and self-hosted: one teacher owns everything. Content is plain files under `content/` and `data/`, backed up by copying directories, with no student accounts and no vendor. A hosted LMS (Google Classroom, Moodle) cannot truthfully claim this.

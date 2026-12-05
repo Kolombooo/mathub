@@ -17,30 +17,29 @@ function liveInputEnabled(): bool
     return getenv('MATHUB_LIVE_INPUT') !== '0' && empty($_COOKIE['mathub_nolive']);
 }
 
-function examsUnlocked(string $classSlug, string $examId): bool
+function examsUnlocked(string $examId): bool
 {
-    return !empty($_SESSION['exams_unlocked'][$classSlug . '/' . $examId]);
+    return !empty($_SESSION['exams_unlocked'][$examId]);
 }
 
-function unlockedVariant(string $classSlug, string $examId): ?string
+function unlockedVariant(string $examId): ?string
 {
-    $v = $_SESSION['exams_unlocked'][$classSlug . '/' . $examId] ?? null;
+    $v = $_SESSION['exams_unlocked'][$examId] ?? null;
     return is_string($v) ? $v : null; // older sessions stored `true`
 }
 
-// Enter an exam code (from the home page or a lesson page).
+// Enter an exam code (from the home page).
 if ($method === 'POST' && $decoded === ['exams', 'enter']) {
     requireCsrf();
     $exam = Exams::findByCode((string)($_POST['code'] ?? ''));
     if ($exam !== null && !empty($exam['published'])) {
         // The unlocked value is the variant letter the code belongs to.
-        $_SESSION['exams_unlocked'][$exam['classSlug'] . '/' . $exam['id']] = $exam['variant'];
-        redirect('/exams/' . rawurlencode($exam['classSlug']) . '/' . rawurlencode($exam['id']));
+        $_SESSION['exams_unlocked'][$exam['id']] = $exam['variant'];
+        redirect('/exams/' . rawurlencode($exam['id']));
     }
     usleep(500000); // cheap brake on code guessing
     $_SESSION['exams_code_error'] = true;
-    $back = (string)($_POST['back'] ?? '');
-    redirect(strpos($back, '/class/') === 0 && strpos($back, '//') === false ? $back : '/');
+    redirect('/');
 }
 
 // The sandboxed code runner page. Served by PHP rather than as a static file so its
@@ -64,18 +63,17 @@ if ($method === 'GET' && $decoded === ['exams', 'code-runner']) {
 }
 
 // The exam page itself (questions are loaded by exam.js after the student enters a name).
-if ($method === 'GET' && count($decoded) === 3 && $decoded[0] === 'exams') {
-    [, $classSlug, $examId] = $decoded;
-    $classTitle = Storage::getClassTitle($classSlug);
-    $exam = $classTitle === null ? null : Exams::getExam($classSlug, $examId);
+if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'exams') {
+    $examId = $decoded[1];
+    $exam = Exams::getExam($examId);
     if ($exam === null || empty($exam['published'])) {
         notFound();
     }
-    if (!examsUnlocked($classSlug, $examId)) {
+    if (!examsUnlocked($examId)) {
         redirect('/');
     }
-    $exam = Exams::getExam($classSlug, $examId, unlockedVariant($classSlug, $examId));
-    $lang = Storage::getClassLang($classSlug);
+    $exam = Exams::getExam($examId, unlockedVariant($examId));
+    $lang = $exam['lang'];
     if (($exam['kind'] ?? 'written') === 'code' && liveInputEnabled()) {
         // Cross-origin isolation gives the code runner SharedArrayBuffer, which lets input() /
         // prompt() wait for a line typed in the live console. The exam page only loads same-origin
@@ -87,8 +85,6 @@ if ($method === 'GET' && count($decoded) === 3 && $decoded[0] === 'exams') {
         'title' => $exam['title'],
         'bodyClass' => 'page-exam',
         'lang' => $lang,
-        'classSlug' => $classSlug,
-        'classTitle' => $classTitle,
         'exam' => $exam,
         'i18n' => I18n::group($lang, 'exam.'),
     ]);
@@ -96,32 +92,32 @@ if ($method === 'GET' && count($decoded) === 3 && $decoded[0] === 'exams') {
 }
 
 // Start (or resume) an attempt. Returns the exam WITHOUT correct answers.
-if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $decoded[3] === 'start') {
-    [, $classSlug, $examId] = $decoded;
+if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'exams' && $decoded[2] === 'start') {
+    [, $examId] = $decoded;
     if (!Csrf::verify($_POST['csrf_token'] ?? null)) {
         jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
     }
-    $exam = Exams::getExam($classSlug, $examId);
+    $exam = Exams::getExam($examId);
     if ($exam === null || empty($exam['published'])) {
         jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
     }
     $resume = (string)($_POST['resume'] ?? '');
-    $sub = $resume !== '' ? Exams::getSubmission($classSlug, $examId, $resume) : null;
+    $sub = $resume !== '' ? Exams::getSubmission($examId, $resume) : null;
     if ($sub !== null && $sub['status'] === 'working') {
         // Resuming an unfinished attempt: its random id is the credential.
         $sid = $sub['id'];
-        $exam = Exams::getExam($classSlug, $examId, $sub['variant'] ?? null);
+        $exam = Exams::getExam($examId, $sub['variant'] ?? null);
     } else {
-        if (!examsUnlocked($classSlug, $examId)) {
+        if (!examsUnlocked($examId)) {
             jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
         }
         try {
-            $sid = Exams::createSubmission($classSlug, $examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''), unlockedVariant($classSlug, $examId));
+            $sid = Exams::createSubmission($examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''), unlockedVariant($examId));
         } catch (StorageException $e) {
             jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
         }
-        $sub = Exams::getSubmission($classSlug, $examId, $sid);
-        $exam = Exams::getExam($classSlug, $examId, $sub['variant'] ?? null);
+        $sub = Exams::getSubmission($examId, $sid);
+        $exam = Exams::getExam($examId, $sub['variant'] ?? null);
     }
     jsonResponse([
         'ok' => true,
@@ -130,19 +126,19 @@ if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $d
         'serverTime' => time(),
         'exam' => Exams::publicExam($exam),
         // Code autosaved on the server (code exams): {questionId: {code, at}}.
-        'drafts' => (object)((Exams::readDraft($classSlug, $examId, $sid)['answers'] ?? [])),
+        'drafts' => (object)((Exams::readDraft($examId, $sid)['answers'] ?? [])),
     ]);
 }
 
 // Browser telemetry: `heartbeat` pings while the exam is open, and sendBeacon events while the page is closing.
-if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $decoded[3] === 'event') {
-    [, $classSlug, $examId, , $sid] = $decoded;
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $decoded[2] === 'event') {
+    [, $examId, , $sid] = $decoded;
     $csrfOk = Csrf::verify($_POST['csrf_token'] ?? null);
     session_write_close(); // release the session lock: nothing below needs it
     if ($csrfOk && ($_POST['type'] ?? '') === 'heartbeat') {
-        Exams::addHeartbeat($classSlug, $examId, $sid, ($_POST['guard'] ?? '') === '1');
+        Exams::addHeartbeat($examId, $sid, ($_POST['guard'] ?? '') === '1');
     } elseif ($csrfOk) {
-        Exams::addBeaconEvent($classSlug, $examId, $sid, (string)($_POST['type'] ?? ''), json_decode((string)($_POST['detail'] ?? 'null'), true));
+        Exams::addBeaconEvent($examId, $sid, (string)($_POST['type'] ?? ''), json_decode((string)($_POST['detail'] ?? 'null'), true));
     }
     http_response_code(204);
     exit;
@@ -151,8 +147,8 @@ if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $d
 // Code autosave: POST {payload: JSON {questionId: code}} for the assignments changed since the last save.
 // Hot path with ~50 students typing at once: it touches only the student's own draft file (no shared
 // lock, no session lock) and answers 204-sized JSON. See Exams::saveDraft().
-if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $decoded[3] === 'save') {
-    [, $classSlug, $examId, , $sid] = $decoded;
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $decoded[2] === 'save') {
+    [, $examId, , $sid] = $decoded;
     $csrfOk = Csrf::verify($_POST['csrf_token'] ?? null);
     session_write_close();
     if (!$csrfOk) {
@@ -163,7 +159,7 @@ if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $d
         jsonResponse(['ok' => false, 'error' => 'bad_request'], 400);
     }
     try {
-        $at = Exams::saveDraft($classSlug, $examId, $sid, $codes);
+        $at = Exams::saveDraft($examId, $sid, $codes);
     } catch (StorageException $e) {
         jsonResponse(['ok' => false, 'error' => 'storage'], 500);
     }
@@ -172,8 +168,8 @@ if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $d
 }
 
 // Final submission: one multipart POST with all answers and files.
-if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $decoded[3] === 'submit') {
-    [, $classSlug, $examId, , $sid] = $decoded;
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'exams' && $decoded[2] === 'submit') {
+    [, $examId, , $sid] = $decoded;
     if (!Csrf::verify($_POST['csrf_token'] ?? null)) {
         jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
     }
@@ -182,7 +178,7 @@ if ($method === 'POST' && count($decoded) === 5 && $decoded[0] === 'exams' && $d
         jsonResponse(['ok' => false, 'error' => I18n::ui('Bad request.')], 400);
     }
     try {
-        Exams::submit($classSlug, $examId, $sid, $payload, $_FILES);
+        Exams::submit($examId, $sid, $payload, $_FILES);
     } catch (StorageException $e) {
         jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
     }

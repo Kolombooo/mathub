@@ -118,10 +118,9 @@ final class Storage
     {
         $dir = Config::contentDir() . '/' . $classSlug;
         self::rrmdir($dir);
-        Exams::deleteForClass($classSlug);
     }
 
-    /** Language used for the class page and its exams. */
+    /** Language used for the class page. */
     public static function getClassLang(string $classSlug): string
     {
         $meta = self::readJson(Config::contentDir() . '/' . $classSlug . '/meta.json');

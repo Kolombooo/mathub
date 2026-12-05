@@ -37,7 +37,7 @@ $contentBase = '/admin/exam-contents/' . rawurlencode($contentId);
 $variant = Exams::resolveVariant($content, (string)($_GET['v'] ?? $_POST['variant'] ?? ''));
 // When the editor is opened from an exam's Questions tab, stay on that tab after every action.
 $ret = (string)($_POST['return'] ?? $_GET['return'] ?? '');
-if (!preg_match('#^/admin/classes/[^/?\#]+/exams/[^/?\#]+/questions$#', $ret)) {
+if (!preg_match('#^/admin/exams/[^/?\#]+/questions$#', $ret)) {
     $ret = '';
 }
 $editBase = $ret !== '' ? $ret : $contentBase;
