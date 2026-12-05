@@ -443,5 +443,8 @@
     "Replace the questions of variant {v}": "Nahradit otázky varianty {v}",
     "Append to variant {v}": "Připojit k variantě {v}",
     "Unsaved changes in the editor are lost.": "Neuložené změny v editoru se ztratí.",
-    "Import": "Importovat"
+    "Import": "Importovat",
+    "Theme: system": "Motiv: podle systému",
+    "Theme: light": "Motiv: světlý",
+    "Theme: dark": "Motiv: tmavý"
 }
