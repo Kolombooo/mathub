@@ -25,7 +25,14 @@ Teacher works in an admin panel (`/admin`) with a WYSIWYG Markdown editor, drag-
 - Optional correct answers; partial credit on matching; other types scored by hand.
 - Optional anti-cheating monitoring (page-leave, fullscreen, close/reload, heartbeat), with students told when it is on; flagged events shown to the teacher.
 - Optional per-exam time limit, enforced server-side.
+- Dark mode follows the system theme, with a manual switch.
 - **Students never see scores.** Scoring, comments and monitoring evidence are teacher-only.
+
+## Known Pain Points (confirmed by the teacher)
+- Building exams is the roughest part of the teacher workflow.
+- Admin navigation (structure of `/admin`) is unsatisfying.
+- The public student side (home, browsing, material pages, exam flow) is fine as is; do not restructure it.
+- Specifics of what is wrong are not yet captured; resolve them in `shape` before redesigning.
 
 ## Brand Commitments
 None binding. The current visual look (blue tokens, Hanken Grotesk/Figtree, "Mensa IS Library" Figma reference in `public/assets/style.css`) is the incumbent implementation, not a confirmed brand constraint.
