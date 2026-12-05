@@ -1211,3 +1211,45 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .results-table .badge, .results-table .flag { white-space: nowrap; }
 .results-table td { vertical-align: middle; }
 @media (max-width: 480px) { .exam-tabs a { padding: 10px 10px; gap: 6px; } }
+
+/* Marking page */
+.mark-head { margin: 0 0 16px; }
+.mark-head .sub-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mark-head .sub-name .badge { margin-left: 0; }
+.mark-meta { margin: 4px 0 0; font-size: 14px; }
+.mark-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+.mark-main { min-width: 0; display: grid; gap: 16px; }
+.mark-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); margin: 0; overflow: hidden; scroll-margin-top: 16px; }
+.mark-card-head { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+.mark-card-head .q-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mark-card .answer { margin: 16px; padding: 12px 16px; background: var(--gray-subtle); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.mark-card .correct { margin: 0 16px 12px; font-size: 14px; }
+.mark-score { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface-muted); }
+.mark-card.is-scored .mark-score { background: var(--green-subtle); border-top-color: var(--green-border); }
+.mark-card.is-scored .mark-score, .mark-card.is-scored .score-max { color: var(--green-text); }
+.score-field { display: inline-flex; align-items: center; gap: 8px; margin: 0 8px 0 0; font-weight: 600; }
+.score-field input { margin: 0; width: 5.5rem; font-variant-numeric: tabular-nums; }
+.score-max { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.auto-hint { margin-left: auto; font-size: 14px; }
+.mark-comment { display: block; margin: 8px 0 0; font-weight: 600; }
+.mark-comment textarea { margin-top: 6px; font-weight: 400; }
+
+.mark-side { position: sticky; top: 16px; display: grid; gap: 16px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.mark-total { display: grid; gap: 2px; }
+.mark-total-num { font-size: 36px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mark-total-max { font-size: 20px; font-weight: 600; color: var(--text-secondary); }
+.mark-progress { font-size: 14px; font-variant-numeric: tabular-nums; }
+.mark-flags { display: inline-flex; padding: 8px 12px; background: var(--red-subtle); border: 1px solid var(--red-border); border-radius: var(--radius-sm); font-size: 14px; }
+.mark-flags:hover { text-decoration: none; }
+.mark-actions { display: grid; gap: 8px; }
+.mark-actions button { width: 100%; margin: 0; }
+
+@media (max-width: 900px) {
+    .mark-layout { grid-template-columns: minmax(0, 1fr); }
+    .mark-side { position: sticky; top: auto; bottom: 0; z-index: 10; order: 2; grid-template-columns: 1fr auto; align-items: center; gap: 8px 16px; padding: 12px 16px; margin: 0 -16px -16px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+    .mark-total-num { font-size: 24px; }
+    .mark-total-max { font-size: 16px; }
+    .mark-flags { grid-column: 1 / -1; }
+    .mark-actions { grid-auto-flow: column; grid-column: 1 / -1; }
+}
+.q.review.mark-card { padding: 0; margin: 0; background: var(--surface); }

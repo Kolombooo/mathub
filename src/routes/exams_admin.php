@@ -286,7 +286,16 @@ if (count($decoded) >= 7 && $decoded[5] === 'submissions') {
             return $sub;
         });
         flash('success', $action === 'mark' ? I18n::ui('Saved and marked.') : I18n::ui('Saved.'));
-        redirect($action === 'mark' ? $examBase . '/submissions' : $subBase);
+        $target = $subBase;
+        if ($action === 'mark') {
+            $target = $examBase . '/submissions';
+            $queue = array_values(array_filter(Exams::listSubmissions($classSlug, $examId), fn($x) => ($x['status'] ?? '') === 'submitted' && $x['id'] !== $sid));
+            usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
+            if ($queue) {
+                $target = $examBase . '/submissions/' . $queue[0]['id'];
+            }
+        }
+        redirect($target);
     }
 
     if (count($decoded) === 8 && $decoded[7] === 'delete' && $method === 'POST') {

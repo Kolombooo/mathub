@@ -502,5 +502,10 @@
     "Actions": "Akce",
     "This page refreshes every 20 seconds.": "Tato stránka se obnovuje každých 20 sekund.",
     "Max score: {n}": "Maximální počet bodů: {n}",
-    "average {a} points": "průměr {a} b."
+    "average {a} points": "průměr {a} b.",
+    "Marking": "Hodnocení",
+    "scored": "ohodnoceno",
+    "Save & mark, next": "Uložit, ohodnotit a další",
+    "Full marks": "Plný počet",
+    "Zero": "Nula"
 }
