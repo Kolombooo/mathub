@@ -24,14 +24,11 @@ $pairById = function (array $q, string $id): ?array {
     return null;
 };
 ?>
-<p class="breadcrumbs">
-    <a href="/admin"><?= View::tr('Admin') ?></a> &rsaquo;
-    <a href="<?= $base ?>"><?= View::e($classTitle) ?></a> &rsaquo;
-    <a href="<?= $examBase ?>/submissions"><?= View::e($exam['title']) ?></a>
-</p>
-<h1><?= View::e($sub['firstName'] . ' ' . $sub['lastName']) ?>
+<?php $tab = 'results'; require __DIR__ . '/_exam_header.php'; ?>
+<p class="breadcrumbs"><a href="<?= $examBase ?>/submissions">&lsaquo; <?= View::tr('All submissions') ?></a></p>
+<h2 class="sub-name"><?= View::e($sub['firstName'] . ' ' . $sub['lastName']) ?>
     <span class="badge <?= ['working' => 'badge-blue', 'submitted' => 'badge-warn', 'marked' => 'badge-ok'][$sub['status']] ?? '' ?>"><?= View::tr(['working' => 'Still working', 'submitted' => 'To mark', 'marked' => 'Marked'][$sub['status']]) ?></span>
-</h1>
+</h2>
 <p class="muted">
     <?php if (count($exam['variantKeys']) > 1): ?><?= View::tr('Variant') ?> <strong><?= View::e($exam['variant']) ?></strong> &middot; <?php endif; ?>
     <?= View::tr('Started') ?> <?= date('Y-m-d H:i:s', $sub['startedAt']) ?>

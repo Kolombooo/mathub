@@ -1,13 +1,7 @@
 <?php $base = '/admin/classes/' . rawurlencode($classSlug); $examBase = $base . '/exams/' . rawurlencode($exam['id']); ?>
-<p class="breadcrumbs">
-    <a href="/admin"><?= View::tr('Admin') ?></a> &rsaquo;
-    <a href="<?= $base ?>"><?= View::e($classTitle) ?></a> &rsaquo;
-    <a href="<?= $base ?>/exams"><?= View::tr('Exams') ?></a>
-</p>
-<h1><?= View::tr('Edit exam') ?></h1>
-<p><a href="<?= $examBase ?>/submissions" class="button-secondary"><?= View::tr('Submissions') ?></a></p>
+<?php $tab = 'setup'; require __DIR__ . '/_exam_header.php'; ?>
 
-<form method="post" action="<?= $examBase ?>/save" id="exam-form">
+<form method="post" action="<?= $examBase ?>/save" id="exam-form" class="panel setup-form">
     <?= Csrf::field() ?>
     <label><?= View::tr('Title') ?>
         <input type="text" name="title" value="<?= View::e($exam['title']) ?>" required>
@@ -71,7 +65,12 @@
 
     <div class="form-actions">
         <button type="submit"><?= View::tr('Save exam') ?></button>
-        <a href="<?= $base ?>/exams" class="button-secondary"><?= View::tr('Back') ?></a>
+        <a href="/admin/exams?class=<?= rawurlencode($classSlug) ?>" class="button-secondary"><?= View::tr('Back') ?></a>
     </div>
+</form>
+
+<form method="post" action="<?= $examBase ?>/delete" class="inline-form exam-delete" onsubmit="return confirm(<?= View::jsq('Delete this exam and all submissions? The exam content stays in your library.') ?>);">
+    <?= Csrf::field() ?>
+    <button type="submit" class="danger"><?= View::tr('Delete exam') ?></button>
 </form>
 

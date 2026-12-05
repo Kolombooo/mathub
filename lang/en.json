@@ -162,5 +162,14 @@
     "exam.essay_image_failed": "This picture could not be added.",
     "builder.type.essay": "Essay",
     "builder.essay_prompt": "Essay prompt (what the student should write about)",
-    "builder.essay_hint": "The student writes one long document on a single page. Scored by hand."
+    "builder.essay_hint": "The student writes one long document on a single page. Scored by hand.",
+    "builder.remove": "Remove",
+    "builder.move_up": "Move up",
+    "builder.move_down": "Move down",
+    "builder.question_label": "Question",
+    "builder.essay_label": "Prompt",
+    "builder.answers_label": "Answers",
+    "builder.pairs_label": "Pairs",
+    "builder.correct_label": "Correct answers",
+    "builder.outline": "Questions"
 }

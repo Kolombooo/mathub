@@ -20,7 +20,7 @@
             <li>
                 <a href="<?= $classUrl ?>"><?= View::e($class['title']) ?></a>
                 <span class="actions">
-                    <a href="<?= $classUrl ?>/exams"><?= View::tr('Exams') ?></a>
+                    <a href="/admin/exams?class=<?= rawurlencode($class['slug']) ?>"><?= View::tr('Exams') ?></a>
                     <a href="<?= $classUrl ?>"><?= View::tr('Topics') ?></a>
                     <details class="menu">
                         <summary aria-label="<?= View::tr('Class actions') ?>"><?= AdminNav::icon('more_vert') ?></summary>

@@ -622,6 +622,45 @@ final class Exams
         return count(self::listSubmissions($classSlug, $examId));
     }
 
+    /** @return array{total:int, working:int, toMark:int, marked:int, flagged:int} */
+    public static function submissionStats(string $classSlug, string $examId): array
+    {
+        $st = ['total' => 0, 'working' => 0, 'toMark' => 0, 'marked' => 0, 'flagged' => 0];
+        foreach (self::listSubmissions($classSlug, $examId) as $sub) {
+            $st['total']++;
+            $status = $sub['status'] ?? 'submitted';
+            if ($status === 'working') {
+                $st['working']++;
+            } elseif ($status === 'marked') {
+                $st['marked']++;
+            } else {
+                $st['toMark']++;
+            }
+            if (self::flagSummary($sub)['count'] > 0) {
+                $st['flagged']++;
+            }
+        }
+        return $st;
+    }
+
+    /** Links an exam that has no content yet to one; later changes go through saveExam(). */
+    public static function attachContent(string $classSlug, string $examId, string $contentId): void
+    {
+        $exam = self::rawExam($classSlug, $examId);
+        if ($exam === null) {
+            throw new StorageException(I18n::ui('Exam not found.'));
+        }
+        if (!empty($exam['contentId'])) {
+            throw new StorageException(I18n::ui('This exam already has content.'));
+        }
+        if (self::getContent($contentId) === null) {
+            throw new StorageException(I18n::ui('Exam content not found.'));
+        }
+        $exam['contentId'] = $contentId;
+        self::writeJson(self::examDir($classSlug, $examId) . '/exam.json', $exam);
+        self::assignCodes($classSlug, $examId);
+    }
+
     /**
      * Updates an exam's own settings. Questions are NOT edited here: they
      * belong to the exam content.

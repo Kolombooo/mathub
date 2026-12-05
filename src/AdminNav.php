@@ -37,66 +37,26 @@ final class AdminNav
     }
 
     /**
-     * @return array{
-     *   sections: array<int, array{label: ?string, items: array<int, array<string, mixed>>}>,
-     *   class: ?array{slug: string, title: string}
-     * }
+     * One stable sidebar for the whole teacher panel: Classes (topics and
+     * materials), Exams (across all classes) and the exam content library.
+     * Class context is shown on the page itself, never by swapping the menu.
+     *
+     * @return array{sections: array<int, array{label: ?string, items: array<int, array<string, mixed>>}>}
      */
     public static function build(string $path): array
     {
         $segments = array_map('rawurldecode', array_values(array_filter(explode('/', $path), fn($s) => $s !== '')));
-
-        $classSlug = null;
-        $classTitle = null;
-        if (($segments[1] ?? null) === 'classes' && isset($segments[2])) {
-            $title = Storage::getClassTitle($segments[2]);
-            if ($title !== null) {
-                $classSlug = $segments[2];
-                $classTitle = $title;
-            }
-        }
-
-        if ($classSlug === null) {
-            $isClasses = $path === '/admin' || (($segments[1] ?? null) === 'classes');
-            return [
-                'class' => null,
-                'sections' => [[
-                    'label' => I18n::ui('Teacher panel'),
-                    'items' => [
-                        ['label' => I18n::ui('Classes'), 'href' => '/admin', 'icon' => 'school', 'active' => $isClasses],
-                        ['label' => I18n::ui('Exam content library'), 'href' => '/admin/exam-contents', 'icon' => 'library_books', 'active' => ($segments[1] ?? null) === 'exam-contents'],
-                    ],
-                ]],
-            ];
-        }
-
-        $base = '/admin/classes/' . rawurlencode($classSlug);
-        $area = $segments[3] ?? '';
-        $onExams = $area === 'exams';
-        $onTopics = !$onExams;
-
-        $topicItems = [];
-        foreach (Storage::listTopics($classSlug) as $topic) {
-            $topicItems[] = [
-                'label' => $topic['title'],
-                'href' => $base . '/topics/' . rawurlencode($topic['slug']),
-                'active' => $area === 'topics' && ($segments[4] ?? null) === $topic['slug'],
-            ];
-        }
+        $area = $segments[1] ?? '';
+        $onExams = $area === 'exams' || ($area === 'classes' && ($segments[3] ?? '') === 'exams');
+        $onClasses = ($path === '/admin' || $area === 'classes') && !$onExams;
 
         return [
-            'class' => ['slug' => $classSlug, 'title' => $classTitle],
             'sections' => [[
                 'label' => null,
                 'items' => [
-                    ['label' => I18n::ui('Topics & materials'), 'href' => $base, 'icon' => 'menu_book', 'active' => $onTopics, 'children' => $topicItems],
-                    ['label' => I18n::ui('Exams'), 'href' => $base . '/exams', 'icon' => 'assignment', 'active' => $onExams],
-                    ['label' => I18n::ui('Class page'), 'href' => '/class/' . rawurlencode($classSlug), 'icon' => 'open_in_new', 'active' => false, 'external' => true],
-                ],
-            ], [
-                'label' => I18n::ui('Teacher panel'),
-                'items' => [
-                    ['label' => I18n::ui('Exam content library'), 'href' => '/admin/exam-contents', 'icon' => 'library_books', 'active' => false],
+                    ['label' => I18n::ui('Classes'), 'href' => '/admin', 'icon' => 'school', 'active' => $onClasses],
+                    ['label' => I18n::ui('Exams'), 'href' => '/admin/exams', 'icon' => 'assignment', 'active' => $onExams],
+                    ['label' => I18n::ui('Exam content library'), 'href' => '/admin/exam-contents', 'icon' => 'library_books', 'active' => $area === 'exam-contents'],
                 ],
             ]],
         ];

@@ -37,6 +37,19 @@
         return b;
     }
 
+    var ICONS = {
+        up: 'M12 8l-6 6 1.4 1.4L12 10.8l4.6 4.6L18 14z',
+        down: 'M12 16l6-6-1.4-1.4L12 13.2 7.4 8.6 6 10z',
+        trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+        close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'
+    };
+    function iconBtn(name, label, onClick, cls) {
+        var b = el('button', { type: 'button', class: 'icon-action ' + (cls || ''), title: label, 'aria-label': label });
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="' + ICONS[name] + '"/></svg>';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
     function blank(type) {
         var q = { type: type, text: '', points: 1 };
         if (type === 'radio' || type === 'checkbox' || type === 'select') {
@@ -82,7 +95,7 @@
             wrap.appendChild(el('div', { class: 'opt-row' }, [
                 cb,
                 textInput(o.text, t('option', 'Option') + ' ' + (idx + 1), function (v) { o.text = v; }),
-                btn('✕', function () { q.options.splice(idx, 1); render(); }, 'button-secondary small')
+                iconBtn('close', t('remove', 'Remove'), function () { q.options.splice(idx, 1); render(); })
             ]));
         });
         wrap.appendChild(btn(t('add_option', '+ Option'), function () { q.options.push({ text: '', correct: false }); render(); }));
@@ -94,7 +107,7 @@
         q.accepted.forEach(function (a, idx) {
             wrap.appendChild(el('div', { class: 'opt-row' }, [
                 textInput(a, t('accepted_answer', 'Accepted answer'), function (v) { q.accepted[idx] = v; }),
-                btn('✕', function () { q.accepted.splice(idx, 1); render(); }, 'button-secondary small')
+                iconBtn('close', t('remove', 'Remove'), function () { q.accepted.splice(idx, 1); render(); })
             ]));
         });
         wrap.appendChild(btn(t('add_accepted', '+ Accepted answer'), function () { q.accepted.push(''); render(); }));
@@ -114,7 +127,7 @@
                 textInput(p.left, 'A', function (v) { p.left = v; }),
                 el('span', { text: '→' }),
                 textInput(p.right, 'B', function (v) { p.right = v; }),
-                btn('✕', function () { q.pairs.splice(idx, 1); render(); }, 'button-secondary small')
+                iconBtn('close', t('remove', 'Remove'), function () { q.pairs.splice(idx, 1); render(); })
             ]));
         });
         wrap.appendChild(btn(t('add_pair', '+ Pair'), function () { q.pairs.push({ left: '', right: '' }); render(); }));
@@ -200,11 +213,13 @@
         text.value = q.text || '';
         text.addEventListener('input', function () {
             q.text = text.value;
+            var ot = document.querySelector('[data-o="' + i + '"] .q-outline-text');
+            if (ot) { ot.textContent = q.text.trim() || LABELS[q.type]; }
             var it = container.querySelector('[data-item="' + i + '"] .code-item-title');
             if (it) { it.textContent = q.text || (t('type.code', 'Assignment') + ' ' + (i + 1)); }
         });
 
-        var pts = el('input', { type: 'number', step: '0.5', min: '0', class: 'pts' });
+        var pts = el('input', { type: 'number', step: '0.5', min: '0', class: 'pts', 'aria-label': t('points', 'Points') });
         pts.value = q.points;
         pts.addEventListener('input', function () { q.points = parseFloat(pts.value) || 0; });
 
@@ -216,20 +231,51 @@
         else if (isEssay) { body = el('div'); }
         else { body = el('p', { class: 'muted', text: t('manual', 'Scored by hand.') }); }
 
-        return el('div', { class: 'qcard' }, [
-            el('div', { class: 'qcard-head' }, [
-                el('strong', { text: (i + 1) + '. ' + LABELS[q.type] }),
+        var qid = 'q' + i;
+        var card = el('section', { class: 'qcard', id: qid, 'data-q': String(i), 'aria-label': (i + 1) + '. ' + LABELS[q.type] }, [
+            el('header', { class: 'qcard-head' }, [
+                el('span', { class: 'qnum', text: String(i + 1) }),
+                el('span', { class: 'qtype', text: LABELS[q.type] }),
                 el('span', { class: 'spacer' }),
-                el('label', { class: 'inline-label' }, [document.createTextNode(t('points', 'Points')), pts]),
-                btn('↑', function () { if (i > 0) { selected = i - 1; } move(i, -1); }, 'button-secondary small'),
-                btn('↓', function () { if (i < questions.length - 1) { selected = i + 1; } move(i, 1); }, 'button-secondary small'),
-                btn(t('delete', 'Delete'), function () {
+                el('label', { class: 'inline-label' }, [el('span', { class: 'pts-text', text: t('points', 'Points') }), pts]),
+                iconBtn('up', t('move_up', 'Move up'), function () { if (i > 0) { selected = i - 1; } move(i, -1); }),
+                iconBtn('down', t('move_down', 'Move down'), function () { if (i < questions.length - 1) { selected = i + 1; } move(i, 1); }),
+                iconBtn('trash', t('delete', 'Delete'), function () {
                     if (confirm(t('confirm_delete', 'Delete this question?'))) { questions.splice(i, 1); render(); }
-                }, 'danger small')
+                }, 'danger')
             ]),
-            text,
-            body
+            el('div', { class: 'qcard-body' }, [
+                isCode ? null : el('div', { class: 'qcard-label', text: isEssay ? t('essay_label', 'Prompt') : t('question_label', 'Question') }),
+                text,
+                (isCode || isEssay || !(q.options || q.accepted || q.pairs)) ? null : el('div', { class: 'qcard-label', text: q.options ? t('answers_label', 'Answers') : (q.pairs ? t('pairs_label', 'Pairs') : t('correct_label', 'Correct answers')) }),
+                body
+            ])
         ]);
+        return card;
+    }
+
+    // Left rail for long exams: one line per question, click to jump.
+    function renderOutline() {
+        var nav = document.getElementById('q-outline');
+        if (!nav) { return; }
+        nav.innerHTML = '';
+        if (isCodeKind || questions.length < 2) { nav.hidden = true; return; }
+        nav.hidden = false;
+        nav.appendChild(el('p', { class: 'q-outline-title', text: t('outline', 'Questions') + ' (' + questions.length + ')' }));
+        var list = el('ol', { class: 'q-outline-list' });
+        questions.forEach(function (q, i) {
+            var a = el('a', { href: '#q' + i, class: 'q-outline-item' }, [
+                el('span', { class: 'qnum', text: String(i + 1) }),
+                el('span', { class: 'q-outline-text', text: (q.text || '').trim() || LABELS[q.type] })
+            ]);
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                var c = document.getElementById('q' + i);
+                if (c) { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); var f = c.querySelector('textarea, input[type=text]'); if (f) { f.focus({ preventScroll: true }); } }
+            });
+            list.appendChild(el('li', { 'data-o': String(i) }, [a]));
+        });
+        nav.appendChild(list);
     }
 
     function render() {
@@ -239,6 +285,7 @@
         if (selected >= questions.length) { selected = Math.max(0, questions.length - 1); }
         if (!isCodeKind) {
             questions.forEach(function (q, i) { container.appendChild(cardFor(q, i)); });
+            renderOutline();
             syncAdd();
             return;
         }

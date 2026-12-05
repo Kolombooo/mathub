@@ -37,7 +37,7 @@
                         <input type="hidden" name="direction" value="down">
                         <button type="submit" class="button-secondary small" <?= $i === count($materials) - 1 ? 'disabled' : '' ?>>&darr;</button>
                     </form>
-                    <a href="/admin/classes/<?= rawurlencode($classSlug) ?>/exams?lesson=<?= rawurlencode($topicSlug . '/' . $material['slug']) ?>"><?= View::tr('+ Exam') ?></a>
+                    <a href="/admin/exams?class=<?= rawurlencode($classSlug) ?>&amp;lesson=<?= rawurlencode($topicSlug . '/' . $material['slug']) ?>"><?= View::tr('+ Exam') ?></a>
                     <a href="/class/<?= rawurlencode($classSlug) ?>/<?= rawurlencode($topicSlug) ?>/<?= rawurlencode($material['slug']) ?>" target="_blank"><?= View::tr('View') ?></a>
                     <form method="post" action="/admin/classes/<?= rawurlencode($classSlug) ?>/topics/<?= rawurlencode($topicSlug) ?>/materials/<?= rawurlencode($material['slug']) ?>/delete" class="inline-form" onsubmit="return confirm(<?= View::jsq('Delete this material?') ?>);">
                         <?= Csrf::field() ?>

@@ -10,13 +10,7 @@ foreach ($submissions as $s) {
 }
 ?>
 <meta http-equiv="refresh" content="20">
-<p class="breadcrumbs">
-    <a href="/admin"><?= View::tr('Admin') ?></a> &rsaquo;
-    <a href="<?= $base ?>"><?= View::e($classTitle) ?></a> &rsaquo;
-    <a href="<?= $base ?>/exams"><?= View::tr('Exams') ?></a> &rsaquo;
-    <a href="<?= $examBase ?>"><?= View::e($exam['title']) ?></a>
-</p>
-<h1><?= View::e($exam['title']) ?> &middot; <?= View::tr('Submissions') ?></h1>
+<?php require __DIR__ . '/_exam_header.php'; ?>
 <?php $multi = count($exam['variantKeys']) > 1; $varOf = fn(array $s) => in_array($s['variant'] ?? null, $exam['variantKeys'], true) ? $s['variant'] : $exam['variantKeys'][0]; $maxOf = fn(array $s) => $maxScores[$varOf($s)] ?? 0; ?>
 <p class="empty"><?= View::tr('This page refreshes every 20 seconds. Max score: {n}', ['n' => $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m, 2), array_keys($maxScores), $maxScores)) : round(reset($maxScores) ?: 0, 2)]) ?></p>
 

@@ -2,6 +2,66 @@
 // Teacher-facing exam routes. Included from public/index.php after the
 // /admin login guard, so every route here already requires a logged-in teacher.
 
+// Exams across all classes: /admin/exams -------------------------------
+if (count($decoded) === 2 && $decoded[0] === 'admin' && $decoded[1] === 'exams') {
+    $lessonsOf = function (string $slug): array {
+        $out = [];
+        foreach (Storage::listTopics($slug) as $t) {
+            foreach (Storage::listMaterials($slug, $t['slug']) as $m) {
+                $out[] = ['value' => $t['slug'] . '/' . $m['slug'], 'topic' => $t['title'], 'title' => $m['title']];
+            }
+        }
+        return $out;
+    };
+
+    if ($method === 'POST') {
+        requireCsrf();
+        $cs = (string)($_POST['class'] ?? '');
+        try {
+            if (Storage::getClassTitle($cs) === null) {
+                throw new StorageException(I18n::ui('Choose a class.'));
+            }
+            $id = Exams::createExam(
+                $cs,
+                (string)($_POST['title'] ?? ''),
+                Exams::parseLesson($cs, (string)($_POST['lesson'] ?? '')),
+                (string)($_POST['content_id'] ?? '')
+            );
+            redirect('/admin/classes/' . rawurlencode($cs) . '/exams/' . rawurlencode($id));
+        } catch (StorageException $e) {
+            flash('error', $e->getMessage());
+            redirect('/admin/exams?class=' . rawurlencode($cs) . '&new=1');
+        }
+    }
+
+    $classes = Storage::listClasses();
+    $filter = (string)($_GET['class'] ?? '');
+    if (!in_array($filter, array_column($classes, 'slug'), true)) {
+        $filter = '';
+    }
+    $rows = [];
+    $lessons = [];
+    foreach ($classes as $c) {
+        $lessons[$c['slug']] = $lessonsOf($c['slug']);
+        foreach (Exams::listExams($c['slug']) as $e) {
+            $e['classTitle'] = $c['title'];
+            $e['stats'] = Exams::submissionStats($c['slug'], $e['id']);
+            $rows[] = $e;
+        }
+    }
+    View::render('admin/exams_all', [
+        'title' => I18n::ui('Exams'),
+        'classes' => $classes,
+        'filter' => $filter,
+        'rows' => $rows,
+        'lessons' => $lessons,
+        'contents' => Exams::listContents(),
+        'preselect' => (string)($_GET['lesson'] ?? ''),
+        'openNew' => isset($_GET['new']) || isset($_GET['lesson']),
+    ]);
+    exit;
+}
+
 if (count($decoded) < 4 || $decoded[0] !== 'admin' || $decoded[1] !== 'classes') {
     return;
 }
@@ -29,26 +89,16 @@ if ($classTitle === null) {
     notFound();
 }
 
-// Exam list + create ----------------------------------------------------
+// The per-class list now lives in the cross-class Exams list.
 if (count($decoded) === 4 && $method === 'GET') {
-    $lessons = [];
-    foreach (Storage::listTopics($classSlug) as $t) {
-        foreach (Storage::listMaterials($classSlug, $t['slug']) as $m) {
-            $lessons[] = ['value' => $t['slug'] . '/' . $m['slug'], 'topic' => $t['title'], 'title' => $m['title']];
-        }
+    $q = '?class=' . rawurlencode($classSlug);
+    if (isset($_GET['lesson'])) {
+        $q .= '&lesson=' . rawurlencode((string)$_GET['lesson']);
     }
-    View::render('admin/exams', [
-        'title' => I18n::ui('Exams'),
-        'classSlug' => $classSlug,
-        'classTitle' => $classTitle,
-        'exams' => Exams::listExams($classSlug),
-        'lessons' => $lessons,
-        'contents' => Exams::listContents(),
-        'preselect' => (string)($_GET['lesson'] ?? ''),
-    ]);
-    exit;
+    redirect('/admin/exams' . $q);
 }
 
+// Create (kept for old forms) ---------------------------------------------
 if (count($decoded) === 4 && $method === 'POST') {
     requireCsrf();
     try {
@@ -61,7 +111,7 @@ if (count($decoded) === 4 && $method === 'POST') {
         redirect($base . '/exams/' . rawurlencode($id));
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
-        redirect($base . '/exams');
+        redirect('/admin/exams?class=' . rawurlencode($classSlug) . '&new=1');
     }
 }
 
@@ -93,6 +143,57 @@ if (count($decoded) === 5 && $method === 'GET') {
     exit;
 }
 
+if (count($decoded) >= 6 && $decoded[5] === 'questions') {
+    $content = !empty($exam['contentId']) ? Exams::getContent($exam['contentId']) : null;
+
+    if (count($decoded) === 6 && $method === 'GET') {
+        if ($content === null) {
+            View::render('admin/exam_questions_empty', [
+                'title' => $exam['title'],
+                'classSlug' => $classSlug,
+                'classTitle' => $classTitle,
+                'exam' => $exam,
+                'contents' => Exams::listContents(),
+                'tab' => 'questions',
+            ]);
+            exit;
+        }
+        $variant = Exams::resolveVariant($content, (string)($_GET['v'] ?? ''));
+        View::render('admin/exam_content_edit', [
+            'title' => $exam['title'],
+            'content' => $content,
+            'variant' => $variant,
+            'questions' => Exams::variantQuestions($content, $variant),
+            'usedBy' => Exams::contentUsage($content['id']),
+            'types' => Exams::typesForKind($content['kind']),
+            'examCtx' => ['classSlug' => $classSlug, 'classTitle' => $classTitle, 'exam' => $exam, 'url' => $examBase . '/questions'],
+        ]);
+        exit;
+    }
+
+    if (count($decoded) === 7 && $decoded[6] === 'create' && $method === 'POST') {
+        requireCsrf();
+        try {
+            $kind = (string)($_POST['kind'] ?? 'written');
+            $cid = Exams::createContent((string)($_POST['title'] ?? $exam['title']) ?: $exam['title'], [], $kind);
+            Exams::attachContent($classSlug, $examId, $cid);
+        } catch (StorageException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect($examBase . '/questions');
+    }
+    if (count($decoded) === 7 && $decoded[6] === 'attach' && $method === 'POST') {
+        requireCsrf();
+        try {
+            Exams::attachContent($classSlug, $examId, (string)($_POST['content_id'] ?? ''));
+        } catch (StorageException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect($examBase . '/questions');
+    }
+    notFound();
+}
+
 if (count($decoded) === 6 && $decoded[5] === 'save' && $method === 'POST') {
     requireCsrf();
     try {
@@ -118,7 +219,7 @@ if (count($decoded) === 6 && $decoded[5] === 'delete' && $method === 'POST') {
     requireCsrf();
     Exams::deleteExam($classSlug, $examId);
     flash('success', I18n::ui('Exam deleted.'));
-    redirect($base . '/exams');
+    redirect('/admin/exams?class=' . rawurlencode($classSlug));
 }
 
 if (count($decoded) === 6 && $decoded[5] === 'submissions' && $method === 'GET') {
@@ -129,6 +230,7 @@ if (count($decoded) === 6 && $decoded[5] === 'submissions' && $method === 'GET')
         'exam' => $exam,
         'maxScores' => array_map(fn($k) => Exams::maxScore(Exams::getExam($classSlug, $examId, $k)), array_combine($exam['variantKeys'], $exam['variantKeys'])),
         'submissions' => Exams::listSubmissions($classSlug, $examId),
+        'tab' => 'results',
     ]);
     exit;
 }
