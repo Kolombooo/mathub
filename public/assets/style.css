@@ -1191,3 +1191,23 @@ body.page-exam-essay .site-main { max-width: 900px; }
     input.pts { width: 4rem; }
     .qcard-head { gap: 6px; padding: 8px 12px; }
 }
+
+/* Results tab: marking queue */
+.results-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.results-summary { margin: 0; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chip-count { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.table-wrap { overflow-x: auto; margin: 16px 0 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.table-wrap .data-table { margin: 0; border: 0; border-radius: 0; min-width: 640px; }
+.results-table tbody tr { position: relative; }
+.results-table .row-link { font-weight: 600; color: var(--text); }
+.results-table .row-link::after { content: ""; position: absolute; inset: 0; }
+.results-table .row-link:hover { color: var(--blue); text-decoration: none; }
+.results-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results-table .row-actions { text-align: right; width: 1%; }
+.results-table .row-actions form { position: relative; z-index: 1; }
+.results-table td .badge { margin-left: 0; }
+.results-note { font-size: 14px; margin: 0 0 24px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.results-table .badge, .results-table .flag { white-space: nowrap; }
+.results-table td { vertical-align: middle; }
+@media (max-width: 480px) { .exam-tabs a { padding: 10px 10px; gap: 6px; } }
