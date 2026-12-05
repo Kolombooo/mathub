@@ -37,14 +37,6 @@ unset($_SESSION['flash']);
             <label for="nav-toggle" class="sidebar-close" aria-label="<?= View::tr('Close menu') ?>"><?= AdminNav::icon('close') ?></label>
         </div>
 
-        <?php if ($nav['class'] !== null): ?>
-            <a class="sidebar-back" href="/admin"><?= AdminNav::icon('arrow_back') ?><span><?= View::tr('All classes') ?></span></a>
-            <div class="sidebar-class">
-                <span class="sidebar-eyebrow"><?= View::tr('Class') ?></span>
-                <strong><?= View::e($nav['class']['title']) ?></strong>
-            </div>
-        <?php endif; ?>
-
         <nav class="sidebar-nav">
             <?php foreach ($nav['sections'] as $section): ?>
                 <div class="sidebar-section">

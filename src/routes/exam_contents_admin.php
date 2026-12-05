@@ -35,7 +35,13 @@ if ($content === null) {
 }
 $contentBase = '/admin/exam-contents/' . rawurlencode($contentId);
 $variant = Exams::resolveVariant($content, (string)($_GET['v'] ?? $_POST['variant'] ?? ''));
-$variantBase = $contentBase . '?v=' . $variant;
+// When the editor is opened from an exam's Questions tab, stay on that tab after every action.
+$ret = (string)($_POST['return'] ?? $_GET['return'] ?? '');
+if (!preg_match('#^/admin/classes/[^/?\#]+/exams/[^/?\#]+/questions$#', $ret)) {
+    $ret = '';
+}
+$editBase = $ret !== '' ? $ret : $contentBase;
+$variantBase = $editBase . '?v=' . $variant;
 
 if (count($decoded) === 3 && $method === 'GET') {
     View::render('admin/exam_content_edit', [
@@ -68,7 +74,7 @@ if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'add'
     try {
         $new = Exams::addVariant($contentId, $from === '' ? null : $from);
         flash('success', I18n::ui('Variant {v} added.', ['v' => $new]));
-        redirect($contentBase . '?v=' . $new);
+        redirect($editBase . '?v=' . $new);
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
         redirect($variantBase);
@@ -80,7 +86,7 @@ if (count($decoded) === 5 && $decoded[3] === 'variants' && $decoded[4] === 'dele
     try {
         Exams::deleteVariant($contentId, $variant);
         flash('success', I18n::ui('Variant {v} deleted.', ['v' => $variant]));
-        redirect($contentBase);
+        redirect($editBase);
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
         redirect($variantBase);

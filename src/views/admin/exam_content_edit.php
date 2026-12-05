@@ -1,23 +1,69 @@
-<?php $cb = '/admin/exam-contents/' . rawurlencode($content['id']); $vq = '?v=' . rawurlencode($variant); $keys = Exams::variantKeys($content); ?>
-<p class="breadcrumbs">
-    <a href="/admin"><?= View::tr('Admin') ?></a> &rsaquo;
-    <a href="/admin/exam-contents"><?= View::tr('Exam content library') ?></a>
-</p>
-<h1><?= View::tr('Edit exam content') ?>
-    <span class="badge <?= $content['kind'] === 'code' ? 'badge-blue' : '' ?>"><?= View::tr(['written' => 'Written', 'code' => 'Code', 'essay' => 'Essay'][$content['kind']]) ?></span>
-</h1>
+<?php
+$cb = '/admin/exam-contents/' . rawurlencode($content['id']);
+$ctx = !empty($examCtx);
+$editUrl = $ctx ? $examCtx['url'] : $cb;                 // where variant tabs and form actions point
+$retField = $ctx ? '<input type="hidden" name="return" value="' . View::e($examCtx['url']) . '">' : '';
+$vq = '?v=' . rawurlencode($variant);
+$keys = Exams::variantKeys($content);
+$isCode = $content['kind'] === 'code';
+$isEssay = $content['kind'] === 'essay';
+$kindLabel = ['written' => 'Written', 'code' => 'Code', 'essay' => 'Essay'][$content['kind']];
+?>
+<?php if ($ctx): ?>
+    <?php $classSlug = $examCtx['classSlug']; $classTitle = $examCtx['classTitle']; $exam = $examCtx['exam']; $tab = 'questions'; require __DIR__ . '/_exam_header.php'; ?>
+<?php else: ?>
+    <p class="breadcrumbs">
+        <a href="/admin/exam-contents"><?= View::tr('Exam content library') ?></a>
+    </p>
+    <div class="page-header">
+        <div><h1><?= View::tr('Edit exam content') ?></h1></div>
+        <span class="badge <?= $isCode ? 'badge-blue' : '' ?>"><?= View::tr($kindLabel) ?></span>
+    </div>
+<?php endif; ?>
 
-<?php if ($usedBy): ?>
-    <p class="notice"><?= View::tr('Used by:') ?>
+<?php if ($usedBy && !($ctx && count($usedBy) === 1)): ?>
+    <p class="notice notice-box"><?= View::tr('Used by:') ?>
         <?php foreach ($usedBy as $i => $e): ?>
             <?= $i ? ', ' : '' ?><a href="/admin/classes/<?= rawurlencode($e['classSlug']) ?>/exams/<?= rawurlencode($e['id']) ?>"><?= View::e($e['title']) ?></a>
         <?php endforeach; ?>.
         <?= View::tr('Changes apply to all of them. Removing or retyping a question that already has student answers makes those answers unmatched, so prefer adding questions or fixing wording once students have submitted.') ?>
     </p>
+<?php elseif ($usedBy): ?>
+    <p class="notice notice-box"><?= View::tr('These questions are reusable exam content. Removing or retyping a question that already has student answers makes those answers unmatched, so prefer adding questions or fixing wording once students have submitted.') ?></p>
 <?php endif; ?>
 
-<form method="post" action="<?= $cb ?>/save<?= $vq ?>" id="exam-form">
-    <?= Csrf::field() ?>
+<div class="editor-bar" role="toolbar" aria-label="<?= View::tr('Edit exam content') ?>">
+    <button type="submit" form="exam-form" class="editor-save"><?= View::tr('Save questions') ?></button>
+    <span class="editor-bar-meta">
+        <?= View::e($content['title']) ?> &middot; <?= View::tr($kindLabel) ?>
+    </span>
+    <span class="toolbar-spacer"></span>
+    <details class="menu editor-menu">
+        <summary aria-label="<?= View::tr('More actions') ?>" title="<?= View::tr('More actions') ?>"><?= AdminNav::icon('more_vert') ?></summary>
+        <div class="menu-panel menu-list">
+            <a href="<?= $cb ?>/variants/export<?= $vq ?>"><?= View::tr('Export variant {v} as JSON', ['v' => $variant]) ?></a>
+            <button type="button" class="menu-item" id="import-open"><?= View::tr('Import questions from JSON into variant {v}', ['v' => $variant]) ?></button>
+            <button type="button" class="menu-item" id="copy-open"><?= View::tr('Duplicate') ?></button>
+            <?php if (count($keys) > 1): ?>
+            <hr>
+            <form method="post" action="<?= $cb ?>/variants/delete<?= $vq ?>" onsubmit="return confirm(<?= View::jsq('Delete this variant?') ?>);">
+                <?= Csrf::field() ?><?= $retField ?>
+                <button type="submit" class="danger small"><?= View::tr('Delete variant {v}', ['v' => $variant]) ?></button>
+            </form>
+            <?php endif; ?>
+            <?php if (!$ctx): ?>
+            <hr>
+            <form method="post" action="<?= $cb ?>/delete" onsubmit="return confirm(<?= View::jsq('Delete this exam content?') ?>);">
+                <?= Csrf::field() ?>
+                <button type="submit" class="danger small" <?= $usedBy ? 'disabled title="' . View::tr('Used by an exam') . '"' : '' ?>><?= View::tr('Delete exam content') ?></button>
+            </form>
+            <?php endif; ?>
+        </div>
+    </details>
+</div>
+
+<form method="post" action="<?= $cb ?>/save<?= $vq ?>" id="exam-form" class="editor-form">
+    <?= Csrf::field() ?><?= $retField ?>
     <input type="hidden" name="variant" value="<?= View::e($variant) ?>">
     <label><?= View::tr('Title') ?>
         <input type="text" name="title" value="<?= View::e($content['title']) ?>" required>
@@ -25,71 +71,41 @@
 
     <nav class="variant-tabs" aria-label="<?= View::tr('Variants') ?>">
         <?php foreach ($keys as $k): ?>
-            <a href="<?= $cb ?>?v=<?= $k ?>" class="variant-tab<?= $k === $variant ? ' is-active' : '' ?>" <?= $k === $variant ? 'aria-current="page"' : '' ?>><?= View::tr('Variant') ?> <?= $k ?></a>
+            <a href="<?= $editUrl ?>?v=<?= $k ?>" class="variant-tab<?= $k === $variant ? ' is-active' : '' ?>" <?= $k === $variant ? 'aria-current="page"' : '' ?>><?= View::tr('Variant') ?> <?= $k ?></a>
         <?php endforeach; ?>
         <?php if (count($keys) < 26): ?>
             <button type="button" class="variant-tab variant-add" id="variant-open" title="<?= View::tr('Add variant') ?>" aria-label="<?= View::tr('Add variant') ?>">+</button>
         <?php endif; ?>
     </nav>
 
-    <?php $isCode = $content['kind'] === 'code'; ?>
-    <?php $isEssay = $content['kind'] === 'essay'; ?>
-    <h2><?= View::tr($isCode ? 'Assignments' : ($isEssay ? 'Essay' : 'Questions')) ?></h2>
-    <div id="questions"></div>
-    <div class="builder-add">
-        <?php if ($isCode || $isEssay): ?>
-            <input type="hidden" id="add-type" value="<?= $isCode ? 'code' : 'essay' ?>">
-            <button type="button" id="add-question"<?= $isEssay ? ' data-single="1"' : '' ?>><?= View::tr($isCode ? '+ Add assignment' : '+ Add essay') ?></button>
-        <?php else: ?>
-        <select id="add-type">
-            <option value="radio"><?= View::tr('Radio (one choice)') ?></option>
-            <option value="checkbox"><?= View::tr('Checkbox (multiple choice)') ?></option>
-            <option value="select"><?= View::tr('Select (dropdown)') ?></option>
-            <option value="short_text"><?= View::tr('Short text') ?></option>
-            <option value="number"><?= View::tr('Number') ?></option>
-            <option value="long_text"><?= View::tr('Long text') ?></option>
-            <option value="match"><?= View::tr('Connect A to B') ?></option>
-            <option value="draw"><?= View::tr('Draw') ?></option>
-        </select>
-        <button type="button" id="add-question"><?= View::tr('+ Add question') ?></button>
-        <?php endif; ?>
+    <h2 class="editor-h"><?= View::tr($isCode ? 'Assignments' : ($isEssay ? 'Essay' : 'Questions')) ?></h2>
+    <div class="editor-grid">
+        <nav id="q-outline" class="q-outline" aria-label="<?= View::tr('Question outline') ?>"></nav>
+        <div class="editor-main">
+            <div id="questions"></div>
+            <div class="builder-add">
+                <?php if ($isCode || $isEssay): ?>
+                    <input type="hidden" id="add-type" value="<?= $isCode ? 'code' : 'essay' ?>">
+                    <button type="button" id="add-question"<?= $isEssay ? ' data-single="1"' : '' ?>><?= View::tr($isCode ? '+ Add assignment' : '+ Add essay') ?></button>
+                <?php else: ?>
+                <select id="add-type" aria-label="<?= View::tr('Question type') ?>">
+                    <option value="radio"><?= View::tr('Radio (one choice)') ?></option>
+                    <option value="checkbox"><?= View::tr('Checkbox (multiple choice)') ?></option>
+                    <option value="select"><?= View::tr('Select (dropdown)') ?></option>
+                    <option value="short_text"><?= View::tr('Short text') ?></option>
+                    <option value="number"><?= View::tr('Number') ?></option>
+                    <option value="long_text"><?= View::tr('Long text') ?></option>
+                    <option value="match"><?= View::tr('Connect A to B') ?></option>
+                    <option value="draw"><?= View::tr('Draw') ?></option>
+                </select>
+                <button type="button" id="add-question"><?= View::tr('+ Add question') ?></button>
+                <?php endif; ?>
+            </div>
+        </div>
     </div>
 
     <input type="hidden" name="questions" id="questions-json">
 </form>
-
-<hr class="editor-divider">
-
-<div class="editor-toolbar" role="toolbar" aria-label="<?= View::tr('Edit exam content') ?>">
-    <button type="submit" form="exam-form" class="icon-btn primary" title="<?= View::tr('Save exam content') ?>" aria-label="<?= View::tr('Save exam content') ?>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-    </button>
-    <a href="/admin/exam-contents" class="icon-btn" title="<?= View::tr('Back') ?>" aria-label="<?= View::tr('Back') ?>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-    </a>
-    <span class="toolbar-spacer"></span>
-    <a href="<?= $cb ?>/variants/export<?= $vq ?>" class="icon-btn" title="<?= View::tr('Export variant {v} as JSON', ['v' => $variant]) ?>" aria-label="<?= View::tr('Export variant {v} as JSON', ['v' => $variant]) ?>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    </a>
-    <button type="button" class="icon-btn" id="import-open" title="<?= View::tr('Import questions from JSON into variant {v}', ['v' => $variant]) ?>" aria-label="<?= View::tr('Import questions from JSON into variant {v}', ['v' => $variant]) ?>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-    </button>
-    <?php if (count($keys) > 1): ?>
-    <form method="post" action="<?= $cb ?>/variants/delete<?= $vq ?>" class="inline-form" onsubmit="return confirm(<?= View::jsq('Delete this variant?') ?>);">
-        <?= Csrf::field() ?>
-        <button type="submit" class="button-secondary danger"><?= View::tr('Delete variant {v}', ['v' => $variant]) ?></button>
-    </form>
-    <?php endif; ?>
-    <button type="button" class="icon-btn" id="copy-open" title="<?= View::tr('Duplicate') ?>" aria-label="<?= View::tr('Duplicate') ?>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-    </button>
-    <form method="post" action="<?= $cb ?>/delete" class="inline-form" onsubmit="return confirm(<?= View::jsq('Delete this exam content?') ?>);">
-        <?= Csrf::field() ?>
-        <button type="submit" class="icon-btn danger" <?= $usedBy ? 'disabled title="' . View::tr('Used by an exam') . '"' : 'title="' . View::tr('Delete') . '"' ?> aria-label="<?= View::tr('Delete') ?>">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-        </button>
-    </form>
-</div>
 
 <dialog id="copy-dialog" class="copy-dialog">
     <form method="post" action="<?= $cb ?>/duplicate">
@@ -106,6 +122,7 @@
 <dialog id="variant-dialog" class="copy-dialog">
     <form method="post" action="<?= $cb ?>/variants/add">
         <?= Csrf::field() ?>
+        <?php if (!empty($examCtx)): ?><input type="hidden" name="return" value="<?= View::e($examCtx['url']) ?>"><?php endif; ?>
         <label><?= View::tr('New variant') ?>
             <select name="copy_from">
                 <option value=""><?= View::tr('Start from scratch') ?></option>
@@ -123,6 +140,7 @@
 <dialog id="import-dialog" class="copy-dialog">
     <form method="post" action="<?= $cb ?>/variants/import<?= $vq ?>" enctype="multipart/form-data">
         <?= Csrf::field() ?>
+        <?php if (!empty($examCtx)): ?><input type="hidden" name="return" value="<?= View::e($examCtx['url']) ?>"><?php endif; ?>
         <label><?= View::tr('JSON file') ?>
             <input type="file" name="file" accept="application/json,.json" required>
         </label>
@@ -140,6 +158,9 @@
 </dialog>
 <script>
 (function () {
+    document.querySelectorAll('.editor-menu .menu-item').forEach(function (b) {
+        b.addEventListener('click', function () { b.closest('details').open = false; });
+    });
     [['variant', 'variant-dialog'], ['import', 'import-dialog']].forEach(function (p) {
         var dlg = document.getElementById(p[1]), open = document.getElementById(p[0] + '-open');
         if (!open) return;

@@ -1,27 +1,29 @@
 <div class="page-header">
     <div>
         <h1><?= View::tr('Classes') ?></h1>
-        <p class="page-sub"><?= View::tr('Select a class to manage its topics, materials and exams.') ?></p>
+        <p class="page-sub"><?= View::tr('Select a class to manage its topics and materials.') ?></p>
     </div>
 </div>
 
 <form method="post" action="/admin/classes" class="toolbar">
     <?= Csrf::field() ?>
-    <input type="text" name="title" placeholder="<?= View::tr('New class name') ?>" required aria-label="<?= View::tr('New class name') ?>" style="margin:0;width:280px">
+    <input type="text" name="title" placeholder="<?= View::tr('New class name') ?>" required aria-label="<?= View::tr('New class name') ?>" class="toolbar-input">
     <button type="submit"><?= View::tr('Add class') ?></button>
 </form>
 
 <?php if (empty($classes)): ?>
     <p class="empty"><?= View::tr('No classes yet. Add one above.') ?></p>
 <?php else: ?>
-    <ul class="manage-list">
+    <ul class="manage-list class-list">
         <?php foreach ($classes as $class): ?>
-            <?php $classUrl = '/admin/classes/' . rawurlencode($class['slug']); ?>
+            <?php $classUrl = '/admin/classes/' . rawurlencode($class['slug']); $st = $stats[$class['slug']] ?? ['topics' => 0, 'materials' => 0, 'exams' => 0]; ?>
             <li>
-                <a href="<?= $classUrl ?>"><?= View::e($class['title']) ?></a>
+                <span class="mat-main">
+                    <a class="row-link" href="<?= $classUrl ?>"><?= View::e($class['title']) ?></a>
+                    <span class="item-meta"><?= View::tr('{n} topics', ['n' => $st['topics']]) ?> &middot; <?= View::tr('{n} materials', ['n' => $st['materials']]) ?></span>
+                </span>
                 <span class="actions">
-                    <a href="<?= $classUrl ?>/exams"><?= View::tr('Exams') ?></a>
-                    <a href="<?= $classUrl ?>"><?= View::tr('Topics') ?></a>
+                    <a href="/admin/exams?class=<?= rawurlencode($class['slug']) ?>" class="button-secondary small"><?= View::tr($st['exams'] === 1 ? '{n} exam' : '{n} exams', ['n' => $st['exams']]) ?></a>
                     <details class="menu">
                         <summary aria-label="<?= View::tr('Class actions') ?>"><?= AdminNav::icon('more_vert') ?></summary>
                         <div class="menu-panel">
