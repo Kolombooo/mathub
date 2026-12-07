@@ -3,10 +3,9 @@
 <div class="page-header">
     <div>
         <h1><?= View::e($classTitle) ?></h1>
-        <p class="page-sub"><?= View::tr('Topics and materials. Open a material to edit it; exams for this class are under Exams.') ?></p>
+        <p class="page-sub"><?= View::tr('Topics and materials. Open a material to edit it.') ?></p>
     </div>
     <div class="page-actions">
-        <a href="/admin/exams?class=<?= rawurlencode($classSlug) ?>" class="button-secondary"><?= View::tr('Exams') ?></a>
         <a href="/class/<?= rawurlencode($classSlug) ?>" class="button-secondary" target="_blank" rel="noopener"><?= AdminNav::icon('open_in_new') ?><span><?= View::tr('Class page') ?></span></a>
     </div>
 </div>
@@ -71,7 +70,7 @@
     <h2><?= View::tr('Class settings') ?></h2>
     <form method="post" action="<?= $base ?>/language" class="toolbar">
         <?= Csrf::field() ?>
-        <label for="class-lang"><?= View::tr('Class page & exam language') ?></label>
+        <label for="class-lang"><?= View::tr('Class page language') ?></label>
         <select name="lang" id="class-lang" onchange="this.form.submit()" class="toolbar-select">
             <?php foreach (I18n::available() as $language): ?>
                 <option value="<?= View::e($language['code']) ?>" <?= $language['code'] === Storage::getClassLang($classSlug) ? 'selected' : '' ?>><?= View::e($language['name']) ?></option>

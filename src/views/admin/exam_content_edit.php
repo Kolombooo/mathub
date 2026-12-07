@@ -10,7 +10,7 @@ $isEssay = $content['kind'] === 'essay';
 $kindLabel = ['written' => 'Written', 'code' => 'Code', 'essay' => 'Essay'][$content['kind']];
 ?>
 <?php if ($ctx): ?>
-    <?php $classSlug = $examCtx['classSlug']; $classTitle = $examCtx['classTitle']; $exam = $examCtx['exam']; $tab = 'questions'; require __DIR__ . '/_exam_header.php'; ?>
+    <?php $exam = $examCtx['exam']; $tab = 'questions'; require __DIR__ . '/_exam_header.php'; ?>
 <?php else: ?>
     <p class="breadcrumbs">
         <a href="/admin/exam-contents"><?= View::tr('Exam content library') ?></a>
@@ -24,7 +24,7 @@ $kindLabel = ['written' => 'Written', 'code' => 'Code', 'essay' => 'Essay'][$con
 <?php if ($usedBy && !($ctx && count($usedBy) === 1)): ?>
     <p class="notice notice-box"><?= View::tr('Used by:') ?>
         <?php foreach ($usedBy as $i => $e): ?>
-            <?= $i ? ', ' : '' ?><a href="/admin/classes/<?= rawurlencode($e['classSlug']) ?>/exams/<?= rawurlencode($e['id']) ?>"><?= View::e($e['title']) ?></a>
+            <?= $i ? ', ' : '' ?><a href="/admin/exams/<?= rawurlencode($e['id']) ?>"><?= View::e($e['title']) ?></a>
         <?php endforeach; ?>.
         <?= View::tr('Changes apply to all of them. Removing or retyping a question that already has student answers makes those answers unmatched, so prefer adding questions or fixing wording once students have submitted.') ?>
     </p>

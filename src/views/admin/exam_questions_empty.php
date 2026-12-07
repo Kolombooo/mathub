@@ -1,4 +1,4 @@
-<?php require __DIR__ . '/_exam_header.php'; $examBase = '/admin/classes/' . rawurlencode($classSlug) . '/exams/' . rawurlencode($exam['id']); ?>
+<?php require __DIR__ . '/_exam_header.php'; $examBase = '/admin/exams/' . rawurlencode($exam['id']); ?>
 <div class="panel empty-state">
     <h2><?= View::tr('This exam has no questions yet') ?></h2>
     <p class="muted"><?= View::tr('Questions live in exam content, which can be reused by several exams. Start a new one for this exam, or reuse content from your library.') ?></p>

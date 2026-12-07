@@ -1,4 +1,4 @@
-<?php $base = '/admin/classes/' . rawurlencode($classSlug); $examBase = $base . '/exams/' . rawurlencode($exam['id']); ?>
+<?php $examBase = '/admin/exams/' . rawurlencode($exam['id']); ?>
 <?php $tab = 'setup'; require __DIR__ . '/_exam_header.php'; ?>
 
 <form method="post" action="<?= $examBase ?>/save" id="exam-form" class="panel setup-form">
@@ -6,13 +6,11 @@
     <label><?= View::tr('Title') ?>
         <input type="text" name="title" value="<?= View::e($exam['title']) ?>" required>
     </label>
-    <label><?= View::tr('Lesson') ?>
-        <select name="lesson" required>
-            <?php $cur = ($exam['topic'] ?? '') . '/' . ($exam['material'] ?? ''); $found = false; ?>
-            <?php foreach ($lessons as $l): $sel = $l['value'] === $cur; $found = $found || $sel; ?>
-                <option value="<?= View::e($l['value']) ?>" <?= $sel ? 'selected' : '' ?>><?= View::e($l['topic'] . ' › ' . $l['title']) ?></option>
+    <label><?= View::tr('Exam language') ?>
+        <select name="lang">
+            <?php foreach ($languages as $language): ?>
+                <option value="<?= View::e($language['code']) ?>" <?= $language['code'] === $exam['lang'] ? 'selected' : '' ?>><?= View::e($language['name']) ?></option>
             <?php endforeach; ?>
-            <?php if (!$found): ?><option value="" selected disabled><?= View::tr('— choose a lesson —') ?></option><?php endif; ?>
         </select>
     </label>
     <?php $multiV = count($exam['variantKeys']) > 1; ?>
@@ -65,7 +63,7 @@
 
     <div class="form-actions">
         <button type="submit"><?= View::tr('Save exam') ?></button>
-        <a href="/admin/exams?class=<?= rawurlencode($classSlug) ?>" class="button-secondary"><?= View::tr('Back') ?></a>
+        <a href="/admin/exams" class="button-secondary"><?= View::tr('Back') ?></a>
     </div>
 </form>
 

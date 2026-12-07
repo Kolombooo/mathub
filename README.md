@@ -52,13 +52,11 @@ There are two object types:
 
 - **Exam content** – a titled series of questions, kept in the teacher's
   library (admin → *Exam content library*). Build it once, reuse it.
-- **Exam** – created by the teacher *in a specific lesson* (a material), with
-  its own **code**. It uses exactly one exam content (one content can serve
-  several exams). Teachers can start one from a material's *+ Exam* link in the
-  topic page or from admin → class → *Exams*.
+- **Exam** – global: not tied to any class, topic or lesson. It has its own
+  **code**, its own language and uses exactly one exam content (one content can
+  serve several exams). Teachers manage them under admin → *Exams*.
 
-Students have no accounts: they type the exam code on the home page (or on the
-lesson page), then their name and surname, and start.
+Students have no accounts: they type the exam code on the home page, then their name and surname, and start.
 
 Teachers:
 
@@ -68,7 +66,7 @@ Teachers:
 - Optional correct answers (several accepted); matching gives partial credit.
   Long text, draw and questions without a correct answer are scored
   by hand
-- Per exam: title, lesson, code (unique, regenerate any time), content,
+- Per exam: title, language, code (unique, regenerate any time), content,
   published flag and the anti-cheating options. Once an exam has submissions its
   content is locked; a content used by an exam cannot be deleted
 - See who is still working and who submitted (with time taken), open a
@@ -77,7 +75,7 @@ Teachers:
 
 The exam is one page: loaded once, answers kept in the browser (plus a
 localStorage draft for refresh recovery) and sent in a single request at the
-end. Exam data lives in `data/exams/<class>/<exam>/` (`exam.json`, `submissions/`,
+end. Exam data lives in `data/exams/<exam>/` (`exam.json`, `submissions/`,
 `files/`) and exam content in `data/exam_contents/<id>.json` (not in `content/`,
 so they are not mistaken for topics).
 
@@ -144,7 +142,7 @@ automatic tests).
   (ending in `/`).
 - **C#** is not supported yet.
 - **Autosave**: code is saved to the server a few seconds after a change
-  (`data/exams/<class>/<exam>/drafts/<submission>.json`, one file per student, no
+  (`data/exams/<exam>/drafts/<submission>.json`, one file per student, no
   shared locks) and to the browser. A student who reloads or reopens the exam gets
   the newest copy back; the teacher sees the draft of a student who is still
   working. The final submit is unchanged.
@@ -156,12 +154,20 @@ automatic tests).
 The editor is a vendored CodeMirror 6 build (`public/assets/vendor/codeeditor.min.js`,
 rebuild instructions in `tools/codeeditor/README.md`).
 
+**Upgrading from per-class exams:** on first request a second non-destructive
+migration (marker `data/.exam_global_v3`) moves `data/exams/<class>/<exam>/` to
+`data/exams/<exam>/` (an id used in two classes gets a `-2` suffix), keeps every
+submission, file and draft, gives each exam its class's language as its own and
+drops its topic/material. Browser-side drafts are keyed by the exam id only
+now, so avoid upgrading while students are mid-exam. Old `/admin/classes/<class>/exams/...`
+links redirect.
+
 **Upgrading from the per-class-code layout:** on first request the app runs a
 non-destructive migration (marker file `data/.exam_architecture_v2`). Each
 existing exam gets an exam content made from its questions (question ids
 unchanged, so submissions and scores stay valid) and a fresh code; the
 original `questions` stay in its `exam.json`, and submissions/files are never
-touched. Existing exams have no lesson until you pick one in the exam editor.
+touched.
 The old class code in `content/<class>/meta.json` is left in place but no
 longer used.
 

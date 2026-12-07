@@ -1,13 +1,11 @@
 <?php
-// Shared head of the three exam tabs. Expects $classSlug, $classTitle, $exam and $tab (setup|questions|results).
-$_base = '/admin/classes/' . rawurlencode($classSlug);
-$_examBase = $_base . '/exams/' . rawurlencode($exam['id']);
-$_stats = Exams::submissionStats($classSlug, $exam['id']);
+// Shared head of the three exam tabs. Expects $exam and $tab (setup|questions|results).
+$_examBase = '/admin/exams/' . rawurlencode($exam['id']);
+$_stats = Exams::submissionStats($exam['id']);
 $_qCount = count($exam['questions']);
 ?>
 <p class="breadcrumbs">
-    <a href="/admin/exams"><?= View::tr('Exams') ?></a> &rsaquo;
-    <a href="/admin/exams?class=<?= rawurlencode($classSlug) ?>"><?= View::e($classTitle) ?></a>
+    <a href="/admin/exams"><?= View::tr('Exams') ?></a>
 </p>
 <div class="page-header exam-head">
     <div>

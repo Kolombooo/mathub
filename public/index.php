@@ -110,12 +110,8 @@ if ($method === 'GET' && count($decoded) === 4 && $decoded[0] === 'class') {
         notFound();
     }
     $html = Markdown::toHtml($content);
-    $codeError = !empty($_SESSION['exams_code_error']);
-    unset($_SESSION['exams_code_error']);
     View::render('material', [
         'materialSlug' => $materialSlug,
-        'hasExam' => Exams::examsForLesson($classSlug, $topicSlug, $materialSlug) !== [],
-        'codeError' => $codeError,
         'title' => Storage::getMaterialTitle($classSlug, $topicSlug, $materialSlug),
         'bodyClass' => 'page-material',
         'lang' => Storage::getTopicLang($classSlug, $topicSlug),
@@ -211,7 +207,6 @@ if ($path === '/admin' && $method === 'GET') {
         $stats[$c['slug']] = [
             'topics' => count($topics),
             'materials' => array_sum(array_map(fn($t) => count(Storage::listMaterials($c['slug'], $t['slug'])), $topics)),
-            'exams' => count(Exams::listExams($c['slug'])),
         ];
     }
     View::render('admin/dashboard', ['title' => I18n::ui('Admin'), 'classes' => $classes, 'stats' => $stats]);
@@ -240,20 +235,12 @@ if (count($decoded) === 3 && $decoded[0] === 'admin' && $decoded[1] === 'classes
     foreach ($topics as $t) {
         $materialsByTopic[$t['slug']] = Storage::listMaterials($classSlug, $t['slug']);
     }
-    $examCounts = [];
-    foreach (Exams::listExams($classSlug) as $e) {
-        if (!empty($e['topic']) && !empty($e['material'])) {
-            $k = $e['topic'] . '/' . $e['material'];
-            $examCounts[$k] = ($examCounts[$k] ?? 0) + 1;
-        }
-    }
     View::render('admin/class', [
         'title' => $classTitle,
         'classSlug' => $classSlug,
         'classTitle' => $classTitle,
         'topics' => $topics,
         'materialsByTopic' => $materialsByTopic,
-        'examCounts' => $examCounts,
     ]);
     exit;
 }
@@ -300,12 +287,6 @@ if (count($decoded) === 5 && $decoded[0] === 'admin' && $decoded[1] === 'classes
     if ($classTitle === null || $topicTitle === null) {
         notFound();
     }
-    $examCounts = [];
-    foreach (Exams::listExams($classSlug) as $e) {
-        if (($e['topic'] ?? null) === $topicSlug && !empty($e['material'])) {
-            $examCounts[$topicSlug . '/' . $e['material']] = ($examCounts[$topicSlug . '/' . $e['material']] ?? 0) + 1;
-        }
-    }
     View::render('admin/topic', [
         'title' => $topicTitle,
         'classSlug' => $classSlug,
@@ -316,7 +297,6 @@ if (count($decoded) === 5 && $decoded[0] === 'admin' && $decoded[1] === 'classes
         'languages' => I18n::available(),
         'materials' => Storage::listMaterials($classSlug, $topicSlug),
         'uploads' => Storage::listUploads($classSlug, $topicSlug),
-        'examCounts' => $examCounts,
     ]);
     exit;
 }
