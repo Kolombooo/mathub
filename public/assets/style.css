@@ -990,9 +990,18 @@ button.code-tab.is-active { color: var(--blue); border-bottom-color: var(--blue)
 .code-editor .cm-editor { height: 100%; outline: none; background: var(--surface); color: var(--text); }
 .code-editor .cm-content { caret-color: var(--text); }
 .code-editor .cm-cursor { border-left-color: var(--text); }
-.code-editor .cm-activeLine { background: var(--surface-hover); }
+.code-editor .cm-activeLine { background: var(--cm-activeline); }
 .code-editor .cm-activeLineGutter { background: var(--surface-hover); color: var(--text); }
-.code-editor .cm-selectionBackground, .code-editor .cm-editor.cm-focused .cm-selectionBackground { background: var(--blue-subtle); }
+/* Selection is painted in a layer behind the text, so the active line must be translucent and the
+   selection must beat CodeMirror's built-in (light-theme) selection colours. */
+.code-editor { --cm-selection: rgba(70, 104, 159, 0.28); --cm-selection-match: rgba(70, 104, 159, 0.16); --cm-activeline: rgba(70, 104, 159, 0.07); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .code-editor { --cm-selection: rgba(124, 159, 216, 0.38); --cm-selection-match: rgba(124, 159, 216, 0.22); --cm-activeline: rgba(124, 159, 216, 0.09); } }
+:root[data-theme="light"] .code-editor { --cm-selection: rgba(70, 104, 159, 0.28); --cm-selection-match: rgba(70, 104, 159, 0.16); --cm-activeline: rgba(70, 104, 159, 0.07); }
+:root[data-theme="dark"] .code-editor { --cm-selection: rgba(124, 159, 216, 0.38); --cm-selection-match: rgba(124, 159, 216, 0.22); --cm-activeline: rgba(124, 159, 216, 0.09); }
+.code-editor .cm-editor .cm-selectionLayer .cm-selectionBackground,
+.code-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--cm-selection) !important; }
+.code-editor .cm-editor .cm-content ::selection { background: var(--cm-selection); }
+.code-editor .cm-editor .cm-selectionMatch { background: var(--cm-selection-match) !important; }
 .code-editor .cm-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .code-editor .cm-scroller { font-family: var(--font-mono); font-size: 14px; line-height: 1.5; overflow: auto; }
 .code-editor .cm-gutters { background: var(--surface-muted); color: var(--placeholder); border-right: 1px solid var(--border); }
