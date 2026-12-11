@@ -154,10 +154,35 @@ if ($path === '/admin/login') {
     if ($method === 'POST') {
         requireCsrf();
         if (Auth::attempt((string)($_POST['username'] ?? ''), (string)($_POST['password'] ?? ''))) {
-            redirect('/admin');
+            // Unlocks (or on first use creates) the key for the encrypted student records.
+            redirect(Spr::unlockOnLogin((string)($_POST['password'] ?? '')) ? '/admin/spr/recovery' : '/admin');
         }
         View::render('admin/login', ['title' => I18n::ui('Teacher login'), 'error' => I18n::ui('Invalid username or password.')]);
         exit;
+    }
+}
+
+if ($path === '/admin/recover') {
+    if ($method === 'GET') {
+        View::render('admin/recover', ['title' => I18n::ui('Recover access')]);
+        exit;
+    }
+    if ($method === 'POST') {
+        requireCsrf();
+        $new = (string)($_POST['new_password'] ?? '');
+        $error = null;
+        if (strlen($new) < 8) {
+            $error = I18n::ui('New password must be at least 8 characters.');
+        } elseif (!Spr::recover((string)($_POST['code'] ?? ''), $new)) {
+            $error = I18n::ui('Invalid recovery code.');
+        }
+        if ($error !== null) {
+            View::render('admin/recover', ['title' => I18n::ui('Recover access'), 'error' => $error]);
+            exit;
+        }
+        Auth::resetPassword($new);
+        Spr::regenerateRecoveryCode();
+        redirect('/admin/spr/recovery');
     }
 }
 
@@ -191,6 +216,7 @@ if ($path === '/admin/account/password' && $method === 'POST') {
         View::render('admin/account', ['title' => I18n::ui('Account'), 'error' => I18n::ui('Current password is incorrect.')]);
         exit;
     }
+    Spr::changePassword($current, $new);
     flash('success', I18n::ui('Password changed.'));
     redirect('/admin/account');
 }
@@ -466,5 +492,6 @@ if (count($decoded) === 8 && $decoded[5] === 'uploads' && $decoded[7] === 'delet
 
 require dirname(__DIR__) . '/src/routes/exam_contents_admin.php';
 require dirname(__DIR__) . '/src/routes/exams_admin.php';
+require dirname(__DIR__) . '/src/routes/spr_admin.php';
 
 notFound();

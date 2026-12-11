@@ -14,4 +14,5 @@
         </label>
         <button type="submit"><?= View::tr('Log in') ?></button>
     </form>
+    <p><a href="/admin/recover"><?= View::tr('Forgot password? Use recovery code') ?></a></p>
 </div>
