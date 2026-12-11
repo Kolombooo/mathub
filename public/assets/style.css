@@ -1298,3 +1298,7 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .class-settings .toolbar { margin-bottom: 0; }
 .doc-crumbs a { color: inherit; }
 .doc-crumbs a:hover { color: var(--blue); }
+
+.export-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.results-table .select-col { width: 1%; padding-right: 0; position: relative; z-index: 1; }
+.results-table .select-col input { margin: 0; }

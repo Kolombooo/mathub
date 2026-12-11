@@ -6,7 +6,7 @@ Materials**.
 
 ## Requirements
 
-- PHP 8.0+
+- PHP 8.2+ (with the `mbstring`, `dom` and `zlib` extensions)
 - Composer (for the `league/commonmark` dependency)
 
 ## Setup
@@ -219,6 +219,16 @@ the `MathubExamGuard` registry in `exam.js`:
 Flagged events are shown in red on the submissions list and the submission
 page. Developer-tools detection is intentionally not implemented (there is no
 reliable browser API for it).
+
+### Exporting submissions
+
+On an exam's *Results* tab, tick finished submissions (or *select all*) and
+press *Export selected*. The ZIP is built on the fly and streamed to the
+browser; nothing is stored on the server. Written exams and essays become one
+PDF per student (answers, scores, correct answers, teacher comment); code
+exams become one folder per student with a `.py`/`.js` file per assignment.
+Attempts still being written cannot be exported. The page's 20 s auto-refresh
+pauses while a selection is active.
 
 ## Data layout
 

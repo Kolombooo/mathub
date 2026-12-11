@@ -560,5 +560,10 @@
     "Edit": "Upravit",
     "Record text (Markdown)": "Text záznamu (Markdown)",
     "Delete this record?": "Smazat tento záznam?",
-    "Delete record": "Smazat záznam"
+    "Delete record": "Smazat záznam",
+    "Export selected": "Exportovat vybrané",
+    "Select all": "Vybrat vše",
+    "Select {name}": "Vybrat: {name}",
+    "{n} selected": "Vybráno: {n}",
+    "Select at least one submitted exam to export.": "Vyberte alespoň jedno odevzdané dílo k exportu."
 }

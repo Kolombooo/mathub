@@ -149,6 +149,20 @@ if (count($decoded) === 4 && $decoded[3] === 'submissions' && $method === 'GET')
     exit;
 }
 
+// Export selected submissions as a ZIP, streamed to the client (nothing is kept on the server).
+if (count($decoded) === 5 && $decoded[3] === 'submissions' && $decoded[4] === 'export' && $method === 'POST') {
+    requireCsrf();
+    $ids = array_values(array_filter((array)($_POST['sids'] ?? []), 'is_string'));
+    try {
+        @set_time_limit(0);
+        SubmissionExport::stream($examId, $ids);
+    } catch (StorageException $e) {
+        flash('error', $e->getMessage());
+        redirect($examBase . '/submissions');
+    }
+    exit;
+}
+
 // One submission ---------------------------------------------------------
 if (count($decoded) >= 5 && $decoded[3] === 'submissions') {
     $sid = $decoded[4];

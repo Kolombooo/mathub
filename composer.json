@@ -2,7 +2,9 @@
     "name": "mathub/mathub",
     "type": "project",
     "require": {
-        "league/commonmark": "^2.10"
+        "league/commonmark": "^2.10",
+        "dompdf/dompdf": "^3",
+        "maennchen/zipstream-php": "^3"
     },
     "autoload": {
         "classmap": ["src/"]
