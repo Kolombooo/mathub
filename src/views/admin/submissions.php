@@ -23,7 +23,6 @@ $next = $groups['submitted'][0] ?? null;
 $markedScores = array_map(fn($s) => Exams::totalScore($s), $groups['marked']);
 $maxLabel = $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m, 2), array_keys($maxScores), $maxScores)) : round(reset($maxScores) ?: 0, 2);
 ?>
-<meta http-equiv="refresh" content="20">
 <?php require __DIR__ . '/_exam_header.php'; ?>
 
 <?php if ($counts['all'] === 0): ?>
@@ -57,12 +56,19 @@ $maxLabel = $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m
         <?php endforeach; ?>
     </nav>
 
+    <form method="post" action="<?= $examBase ?>/submissions/export" id="export-form" class="export-bar">
+        <?= Csrf::field() ?>
+        <button type="submit" class="button-secondary small" id="export-btn" disabled><?= View::tr('Export selected') ?></button>
+        <span class="muted" id="export-count"></span>
+    </form>
+
     <?php if (!$rows): ?>
         <p class="empty"><?= View::tr('Nothing here.') ?></p>
     <?php else: ?>
     <div class="table-wrap">
     <table class="data-table results-table">
         <thead><tr>
+            <th class="select-col"><input type="checkbox" id="select-all" aria-label="<?= View::tr('Select all') ?>"></th>
             <th><?= View::tr('Student') ?></th>
             <?php if ($multi): ?><th><?= View::tr('Variant') ?></th><?php endif; ?>
             <th><?= View::tr('Status') ?></th>
@@ -78,6 +84,7 @@ $maxLabel = $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m
             $name = $s['lastName'] . ' ' . $s['firstName'];
         ?>
             <tr>
+                <td class="select-col"><?php if (!$working): ?><input type="checkbox" form="export-form" name="sids[]" value="<?= View::e($s['id']) ?>" class="export-pick" aria-label="<?= View::tr('Select {name}', ['name' => $name]) ?>"><?php endif; ?></td>
                 <td><a class="row-link" href="<?= $examBase ?>/submissions/<?= $s['id'] ?>"><?= View::e($name) ?></a></td>
                 <?php if ($multi): ?><td><?= View::e($varOf($s)) ?></td><?php endif; ?>
                 <td>
@@ -110,3 +117,25 @@ $maxLabel = $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m
     <p class="results-note muted"><?= View::tr('Max score: {n}', ['n' => $maxLabel]) ?> &middot; <?= View::tr('This page refreshes every 20 seconds.') ?></p>
     <?php endif; ?>
 <?php endif; ?>
+<script>
+(function () {
+    var picks = Array.prototype.slice.call(document.querySelectorAll('.export-pick'));
+    var all = document.getElementById('select-all');
+    var btn = document.getElementById('export-btn');
+    var count = document.getElementById('export-count');
+    var label = <?= json_encode(I18n::ui('{n} selected')) ?>;
+    function sync() {
+        var n = picks.filter(function (p) { return p.checked; }).length;
+        if (btn) { btn.disabled = n === 0; }
+        if (count) { count.textContent = n ? label.replace('{n}', n) : ''; }
+        if (all) { all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
+    }
+    picks.forEach(function (p) { p.addEventListener('change', sync); });
+    if (all) { all.addEventListener('change', function () { picks.forEach(function (p) { p.checked = all.checked; }); sync(); }); }
+    sync();
+    // Live refresh, but never throw away a selection the teacher is making.
+    setTimeout(function refresh() {
+        if (picks.some(function (p) { return p.checked; })) { setTimeout(refresh, 20000); } else { location.reload(); }
+    }, 20000);
+})();
+</script>

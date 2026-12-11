@@ -8,3 +8,5 @@
 /data/exam_contents/
 /data/.exam_architecture_v2
 /data/spr_keys.json
+/data/.exam_global_v3
+/data/.exam_migrate.lock
