@@ -17,3 +17,11 @@
     </label>
     <button type="submit"><?= View::tr('Change password') ?></button>
 </form>
+
+<form method="post" action="/admin/spr/recovery" class="panel" style="max-width:420px">
+    <?= Csrf::field() ?>
+    <input type="hidden" name="action" value="regenerate">
+    <h2><?= View::tr('Recovery code') ?></h2>
+    <p><?= View::tr('Issue a new recovery code for the encrypted student records. The old code stops working.') ?></p>
+    <button type="submit" class="button-secondary"><?= View::tr('Generate new recovery code') ?></button>
+</form>

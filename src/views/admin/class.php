@@ -6,6 +6,7 @@
         <p class="page-sub"><?= View::tr('Topics and materials. Open a material to edit it.') ?></p>
     </div>
     <div class="page-actions">
+        <a href="<?= $base ?>/spr" class="button-secondary"><?= AdminNav::icon('person') ?><span><?= View::tr('Student progress records') ?></span></a>
         <a href="/class/<?= rawurlencode($classSlug) ?>" class="button-secondary" target="_blank" rel="noopener"><?= AdminNav::icon('open_in_new') ?><span><?= View::tr('Class page') ?></span></a>
     </div>
 </div>

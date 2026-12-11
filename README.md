@@ -46,6 +46,28 @@ From the admin panel you can:
 - Reorder materials within a topic
 - Manage uploaded files per topic
 
+## Student progress records
+
+Per class (Class page → *Student progress records*), visible only to the
+logged-in teacher:
+
+- Add students by pasting names, one per line (names already in the class are
+  skipped); rename or delete students (deleting removes their records).
+- Per student and class topic, add Markdown records. Editing a record
+  overwrites its timestamp with the edit time. Records are only shown for one
+  student and one topic at a time.
+
+Everything (names, records, topic links) is encrypted with libsodium in
+`content/<class>/spr.enc`. A random master key encrypts the data and is stored
+only wrapped by a key derived from the teacher password (Argon2id) and by a
+one-time **recovery code**, shown after the first login after this feature is
+installed (`data/spr_keys.json`). The unlocked key lives in the server-side
+session until logout; sessions started before the feature must log in again.
+Changing the password just re-wraps the key. If the password is forgotten, use
+*Forgot password?* on the login page with the recovery code. Without the
+password or the recovery code the data cannot be decrypted. Requires the PHP
+`sodium` extension.
+
 ## Exams
 
 There are two object types:

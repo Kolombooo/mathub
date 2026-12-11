@@ -38,6 +38,17 @@ final class Auth
         return true;
     }
 
+    /** Sets a new password without checking the old one (used after a verified recovery code). */
+    public static function resetPassword(string $newPassword): void
+    {
+        $user = self::loadUser();
+        $user['password_hash'] = password_hash($newPassword, PASSWORD_DEFAULT);
+        file_put_contents(Config::usersFile(), json_encode($user, JSON_PRETTY_PRINT));
+        session_regenerate_id(true);
+        $_SESSION['authenticated'] = true;
+        $_SESSION['username'] = $user['username'];
+    }
+
     public static function logout(): void
     {
         $_SESSION = [];

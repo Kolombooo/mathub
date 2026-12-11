@@ -1,0 +1,446 @@
+<?php
+
+/**
+ * Student progress records (SPR): private per-class student lists and
+ * per-student, per-topic records, encrypted at rest.
+ *
+ * Key design (envelope encryption):
+ *  - A random 32-byte master key encrypts all SPR data (libsodium secretbox).
+ *  - The master key is stored only wrapped: once by a key derived from the
+ *    teacher's password (Argon2id) and once by a key derived from a one-time
+ *    recovery code. Changing the password just re-wraps the master key.
+ *  - The unwrapped master key lives in the server-side PHP session from login
+ *    until logout.
+ *
+ * Per class, everything (names, records, topic links) is one encrypted blob in
+ * content/<class>/spr.enc, so it is renamed/deleted together with the class.
+ */
+final class Spr
+{
+    private const SESSION_KEY = 'spr_key';
+    private const SESSION_RECOVERY = 'spr_recovery_pending';
+
+    public static function keysFile(): string
+    {
+        return Config::dataDir() . '/spr_keys.json';
+    }
+
+    private static function dataFile(string $classSlug): string
+    {
+        return Config::contentDir() . '/' . $classSlug . '/spr.enc';
+    }
+
+    // ---------- Session state ----------
+
+    public static function isUnlocked(): bool
+    {
+        return isset($_SESSION[self::SESSION_KEY]) && is_string($_SESSION[self::SESSION_KEY]);
+    }
+
+    private static function masterKey(): string
+    {
+        if (!self::isUnlocked()) {
+            throw new StorageException(I18n::ui('Student records are locked. Log out and log in again to unlock them.'));
+        }
+        return $_SESSION[self::SESSION_KEY];
+    }
+
+    public static function pendingRecoveryCode(): ?string
+    {
+        $code = $_SESSION[self::SESSION_RECOVERY] ?? null;
+        return is_string($code) ? $code : null;
+    }
+
+    public static function clearPendingRecoveryCode(): void
+    {
+        unset($_SESSION[self::SESSION_RECOVERY]);
+    }
+
+    // ---------- Key management ----------
+
+    /**
+     * Called right after a successful password login. Creates the master key on
+     * first use (and queues the recovery code for one-time display), otherwise
+     * unwraps it into the session. Returns true if a recovery code is waiting.
+     */
+    public static function unlockOnLogin(string $password): bool
+    {
+        $keys = self::loadKeys();
+        if ($keys === null) {
+            $master = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+            $recovery = self::newRecoveryCode();
+            self::saveKeys($master, $password, $recovery);
+            $_SESSION[self::SESSION_KEY] = $master;
+            $_SESSION[self::SESSION_RECOVERY] = $recovery;
+            return true;
+        }
+        $master = self::unwrap($keys['password'], self::passwordKey($password, $keys['password']));
+        if ($master !== null) {
+            $_SESSION[self::SESSION_KEY] = $master;
+        }
+        return self::pendingRecoveryCode() !== null;
+    }
+
+    /** Re-wraps the master key after a password change. $current must already be verified. */
+    public static function changePassword(string $current, string $new): void
+    {
+        $keys = self::loadKeys();
+        if ($keys === null) {
+            return;
+        }
+        $master = self::unwrap($keys['password'], self::passwordKey($current, $keys['password']));
+        if ($master === null) {
+            return;
+        }
+        $keys['password'] = self::wrapWithPassword($master, $new);
+        self::writeKeys($keys);
+        $_SESSION[self::SESSION_KEY] = $master;
+    }
+
+    /** Issues a fresh recovery code (the old one stops working). Requires an unlocked session. */
+    public static function regenerateRecoveryCode(): string
+    {
+        $master = self::masterKey();
+        $keys = self::loadKeys();
+        if ($keys === null) {
+            throw new StorageException(I18n::ui('Student records are locked. Log out and log in again to unlock them.'));
+        }
+        $recovery = self::newRecoveryCode();
+        $keys['recovery'] = self::wrapWithRecovery($master, $recovery);
+        self::writeKeys($keys);
+        $_SESSION[self::SESSION_RECOVERY] = $recovery;
+        return $recovery;
+    }
+
+    /**
+     * Forgotten-password flow: unlocks with the recovery code and re-wraps the
+     * master key under $newPassword. Returns false for a wrong code.
+     */
+    public static function recover(string $code, string $newPassword): bool
+    {
+        $keys = self::loadKeys();
+        if ($keys === null) {
+            return false;
+        }
+        $master = self::unwrap($keys['recovery'], self::recoveryKey($code));
+        if ($master === null) {
+            return false;
+        }
+        $keys['password'] = self::wrapWithPassword($master, $newPassword);
+        self::writeKeys($keys);
+        $_SESSION[self::SESSION_KEY] = $master;
+        return true;
+    }
+
+    public static function hasKeys(): bool
+    {
+        return self::loadKeys() !== null;
+    }
+
+    private static function newRecoveryCode(): string
+    {
+        return implode('-', str_split(strtoupper(bin2hex(random_bytes(16))), 4));
+    }
+
+    private static function recoveryKey(string $code): string
+    {
+        $normalized = strtolower(preg_replace('/[^0-9a-fA-F]/', '', $code));
+        return sodium_crypto_generichash('mathub-spr-recovery|' . $normalized, '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    }
+
+    /** @param array{salt: string, ops: int, mem: int, nonce: string, box: string} $wrap */
+    private static function passwordKey(string $password, array $wrap): string
+    {
+        return sodium_crypto_pwhash(
+            SODIUM_CRYPTO_SECRETBOX_KEYBYTES,
+            $password,
+            base64_decode($wrap['salt']),
+            (int)$wrap['ops'],
+            (int)$wrap['mem'],
+            SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13
+        );
+    }
+
+    private static function wrapWithPassword(string $master, string $password): array
+    {
+        $wrap = [
+            'salt' => base64_encode(random_bytes(SODIUM_CRYPTO_PWHASH_SALTBYTES)),
+            'ops' => SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE,
+            'mem' => SODIUM_CRYPTO_PWHASH_MEMLIMIT_MODERATE,
+        ];
+        return $wrap + self::seal($master, self::passwordKey($password, $wrap));
+    }
+
+    private static function wrapWithRecovery(string $master, string $code): array
+    {
+        return self::seal($master, self::recoveryKey($code));
+    }
+
+    private static function saveKeys(string $master, string $password, string $recovery): void
+    {
+        self::writeKeys([
+            'version' => 1,
+            'password' => self::wrapWithPassword($master, $password),
+            'recovery' => self::wrapWithRecovery($master, $recovery),
+        ]);
+    }
+
+    private static function loadKeys(): ?array
+    {
+        $file = self::keysFile();
+        if (!is_file($file)) {
+            return null;
+        }
+        $keys = json_decode((string)file_get_contents($file), true);
+        return is_array($keys) && isset($keys['password'], $keys['recovery']) ? $keys : null;
+    }
+
+    private static function writeKeys(array $keys): void
+    {
+        $file = self::keysFile();
+        self::atomicWrite($file, json_encode($keys, JSON_PRETTY_PRINT));
+    }
+
+    // ---------- Primitive encryption ----------
+
+    /** @return array{nonce: string, box: string} */
+    private static function seal(string $plain, string $key): array
+    {
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        return [
+            'nonce' => base64_encode($nonce),
+            'box' => base64_encode(sodium_crypto_secretbox($plain, $nonce, $key)),
+        ];
+    }
+
+    private static function unwrap(array $wrap, string $key): ?string
+    {
+        $nonce = base64_decode((string)($wrap['nonce'] ?? ''), true);
+        $box = base64_decode((string)($wrap['box'] ?? ''), true);
+        if ($nonce === false || $box === false || strlen($nonce) !== SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) {
+            return null;
+        }
+        $plain = sodium_crypto_secretbox_open($box, $nonce, $key);
+        return $plain === false ? null : $plain;
+    }
+
+    private static function atomicWrite(string $file, string $contents): void
+    {
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        file_put_contents($tmp, $contents);
+        @chmod($tmp, 0600);
+        rename($tmp, $file);
+    }
+
+    // ---------- Class data ----------
+
+    /** @return array{students: list<array{id: string, name: string}>, records: list<array{id: string, student: string, topic: string, text: string, ts: int}>} */
+    private static function load(string $classSlug): array
+    {
+        $empty = ['students' => [], 'records' => []];
+        $file = self::dataFile($classSlug);
+        if (!is_file($file)) {
+            return $empty;
+        }
+        $blob = base64_decode((string)file_get_contents($file), true);
+        $nonceLen = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        if ($blob === false || strlen($blob) <= $nonceLen) {
+            throw new StorageException(I18n::ui('Student data could not be decrypted.'));
+        }
+        $plain = sodium_crypto_secretbox_open(substr($blob, $nonceLen), substr($blob, 0, $nonceLen), self::masterKey());
+        if ($plain === false) {
+            throw new StorageException(I18n::ui('Student data could not be decrypted.'));
+        }
+        $data = json_decode($plain, true);
+        return is_array($data) ? $data + $empty : $empty;
+    }
+
+    private static function save(string $classSlug, array $data): void
+    {
+        $dir = Config::contentDir() . '/' . $classSlug;
+        if (!is_dir($dir)) {
+            throw new StorageException(I18n::ui('Class not found.'));
+        }
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $cipher = sodium_crypto_secretbox(
+            json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $nonce,
+            self::masterKey()
+        );
+        self::atomicWrite(self::dataFile($classSlug), base64_encode($nonce . $cipher));
+    }
+
+    /** Runs $fn(data) -> data under an exclusive lock so concurrent requests can't lose updates. */
+    private static function mutate(string $classSlug, callable $fn): mixed
+    {
+        $dir = Config::contentDir() . '/' . $classSlug;
+        if (!is_dir($dir)) {
+            throw new StorageException(I18n::ui('Class not found.'));
+        }
+        $lock = fopen($dir . '/.spr.lock', 'c');
+        flock($lock, LOCK_EX);
+        try {
+            $data = self::load($classSlug);
+            $result = $fn($data);
+            self::save($classSlug, $data);
+            return $result;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    // ---------- Students ----------
+
+    /** @return list<array{id: string, name: string}> sorted by name */
+    public static function listStudents(string $classSlug): array
+    {
+        $students = self::load($classSlug)['students'];
+        usort($students, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        return $students;
+    }
+
+    public static function getStudent(string $classSlug, string $id): ?array
+    {
+        foreach (self::load($classSlug)['students'] as $s) {
+            if ($s['id'] === $id) {
+                return $s;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * One name per line. Names already in the class (case-insensitive) and
+     * repeats within the paste are skipped.
+     *
+     * @return array{added: int, skipped: int}
+     */
+    public static function addStudents(string $classSlug, string $lines): array
+    {
+        $names = [];
+        foreach (preg_split('/\R/u', $lines) as $line) {
+            $name = trim(preg_replace('/\s+/u', ' ', $line));
+            if ($name !== '') {
+                $names[] = mb_substr($name, 0, 120);
+            }
+        }
+        return self::mutate($classSlug, function (array &$data) use ($names) {
+            $seen = [];
+            foreach ($data['students'] as $s) {
+                $seen[mb_strtolower($s['name'])] = true;
+            }
+            $added = 0;
+            $skipped = 0;
+            foreach ($names as $name) {
+                $key = mb_strtolower($name);
+                if (isset($seen[$key])) {
+                    $skipped++;
+                    continue;
+                }
+                $seen[$key] = true;
+                $data['students'][] = ['id' => bin2hex(random_bytes(6)), 'name' => $name];
+                $added++;
+            }
+            return ['added' => $added, 'skipped' => $skipped];
+        });
+    }
+
+    public static function renameStudent(string $classSlug, string $id, string $newName): void
+    {
+        $newName = mb_substr(trim(preg_replace('/\s+/u', ' ', $newName)), 0, 120);
+        if ($newName === '') {
+            throw new StorageException(I18n::ui('Student name cannot be empty.'));
+        }
+        self::mutate($classSlug, function (array &$data) use ($id, $newName) {
+            foreach ($data['students'] as $s) {
+                if ($s['id'] !== $id && mb_strtolower($s['name']) === mb_strtolower($newName)) {
+                    throw new StorageException(I18n::ui('A student with this name already exists.'));
+                }
+            }
+            foreach ($data['students'] as &$s) {
+                if ($s['id'] === $id) {
+                    $s['name'] = $newName;
+                }
+            }
+        });
+    }
+
+    /** Deletes the student and all their records. */
+    public static function deleteStudent(string $classSlug, string $id): void
+    {
+        self::mutate($classSlug, function (array &$data) use ($id) {
+            $data['students'] = array_values(array_filter($data['students'], fn($s) => $s['id'] !== $id));
+            $data['records'] = array_values(array_filter($data['records'], fn($r) => $r['student'] !== $id));
+        });
+    }
+
+    // ---------- Records ----------
+
+    /** @return array<string, int> topic slug => number of records, for one student */
+    public static function recordCounts(string $classSlug, string $studentId): array
+    {
+        $counts = [];
+        foreach (self::load($classSlug)['records'] as $r) {
+            if ($r['student'] === $studentId) {
+                $counts[$r['topic']] = ($counts[$r['topic']] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
+    /** @return list<array{id: string, student: string, topic: string, text: string, ts: int}> newest first */
+    public static function listRecords(string $classSlug, string $studentId, string $topicSlug): array
+    {
+        $out = array_values(array_filter(
+            self::load($classSlug)['records'],
+            fn($r) => $r['student'] === $studentId && $r['topic'] === $topicSlug
+        ));
+        usort($out, fn($a, $b) => $b['ts'] <=> $a['ts']);
+        return $out;
+    }
+
+    public static function addRecord(string $classSlug, string $studentId, string $topicSlug, string $text): void
+    {
+        $text = trim(str_replace("\r\n", "\n", $text));
+        if ($text === '') {
+            throw new StorageException(I18n::ui('Record text cannot be empty.'));
+        }
+        self::mutate($classSlug, function (array &$data) use ($studentId, $topicSlug, $text) {
+            if (!in_array($studentId, array_column($data['students'], 'id'), true)) {
+                throw new StorageException(I18n::ui('Student not found.'));
+            }
+            $data['records'][] = [
+                'id' => bin2hex(random_bytes(6)),
+                'student' => $studentId,
+                'topic' => $topicSlug,
+                'text' => $text,
+                'ts' => time(),
+            ];
+        });
+    }
+
+    /** Editing overwrites the timestamp with the edit time. */
+    public static function editRecord(string $classSlug, string $recordId, string $text): void
+    {
+        $text = trim(str_replace("\r\n", "\n", $text));
+        if ($text === '') {
+            throw new StorageException(I18n::ui('Record text cannot be empty.'));
+        }
+        self::mutate($classSlug, function (array &$data) use ($recordId, $text) {
+            foreach ($data['records'] as &$r) {
+                if ($r['id'] === $recordId) {
+                    $r['text'] = $text;
+                    $r['ts'] = time();
+                }
+            }
+        });
+    }
+
+    public static function deleteRecord(string $classSlug, string $recordId): void
+    {
+        self::mutate($classSlug, function (array &$data) use ($recordId) {
+            $data['records'] = array_values(array_filter($data['records'], fn($r) => $r['id'] !== $recordId));
+        });
+    }
+}
