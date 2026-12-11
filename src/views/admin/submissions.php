@@ -84,7 +84,7 @@ $maxLabel = $multi ? implode(' / ', array_map(fn($k, $m) => $k . ': ' . round($m
             $name = $s['lastName'] . ' ' . $s['firstName'];
         ?>
             <tr>
-                <td class="select-col"><?php if (!$working): ?><input type="checkbox" form="export-form" name="sids[]" value="<?= View::e($s['id']) ?>" class="export-pick" aria-label="<?= View::tr('Select {name}', ['name' => $name]) ?>"><?php endif; ?></td>
+                <td class="select-col"><input type="checkbox" form="export-form" name="sids[]" value="<?= View::e($s['id']) ?>" class="export-pick" aria-label="<?= View::tr('Select {name}', ['name' => $name]) ?>"></td>
                 <td><a class="row-link" href="<?= $examBase ?>/submissions/<?= $s['id'] ?>"><?= View::e($name) ?></a></td>
                 <?php if ($multi): ?><td><?= View::e($varOf($s)) ?></td><?php endif; ?>
                 <td>

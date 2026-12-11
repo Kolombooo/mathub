@@ -227,7 +227,7 @@ press *Export selected*. The ZIP is built on the fly and streamed to the
 browser; nothing is stored on the server. Written exams and essays become one
 PDF per student (answers, scores, correct answers, teacher comment); code
 exams become one folder per student with a `.py`/`.js` file per assignment.
-Attempts still being written cannot be exported. The page's 20 s auto-refresh
+Attempts still being written can be exported too; only autosaved code exists for them, so written and essay PDFs of such attempts show no answers. The page's 20 s auto-refresh
 pauses while a selection is active.
 
 ## Data layout

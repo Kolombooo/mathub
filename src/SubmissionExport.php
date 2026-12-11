@@ -13,10 +13,22 @@ final class SubmissionExport
 {
     public const EXT = ['python' => 'py', 'javascript' => 'js'];
 
-    /** Only finished work can be exported; attempts still being written have no answers yet. */
-    public static function exportable(array $sub): bool
+    /**
+     * Unsubmitted attempts are exportable too. Only code is autosaved while a student
+     * writes, so that is the work they have; other answers stay empty until submit.
+     */
+    private static function withDraft(string $examId, array $sub): array
     {
-        return in_array($sub['status'] ?? '', ['submitted', 'marked'], true);
+        if (($sub['status'] ?? '') === 'working') {
+            $answers = (array)($sub['answers'] ?? []);
+            foreach ((array)((Exams::readDraft($examId, $sub['id']) ?? [])['answers'] ?? []) as $qid => $d) {
+                if (isset($d['code'])) {
+                    $answers[$qid] = $d['code'];
+                }
+            }
+            $sub['answers'] = $answers;
+        }
+        return $sub;
     }
 
     /** @param list<string> $sids */
@@ -26,12 +38,12 @@ final class SubmissionExport
         $subs = [];
         foreach (array_unique($sids) as $sid) {
             $sub = Exams::getSubmission($examId, (string)$sid);
-            if ($sub !== null && self::exportable($sub)) {
-                $subs[] = $sub;
+            if ($sub !== null) {
+                $subs[] = self::withDraft($examId, $sub);
             }
         }
         if (!$subs) {
-            throw new StorageException(I18n::ui('Select at least one submitted exam to export.'));
+            throw new StorageException(I18n::ui('Select at least one submission to export.'));
         }
         usort($subs, fn($a, $b) => strcasecmp($a['lastName'] . $a['firstName'], $b['lastName'] . $b['firstName']));
 
@@ -113,7 +125,9 @@ final class SubmissionExport
         if (count($exam['variantKeys']) > 1) {
             $meta[] = $t('Variant') . ' ' . $e($exam['variant']);
         }
-        $meta[] = $t('Submitted') . ' ' . date('j. n. Y H:i', (int)($sub['submittedAt'] ?? 0));
+        $meta[] = ($sub['status'] ?? '') === 'working'
+            ? $t('Still working') . ' (' . $t('Started') . ' ' . date('j. n. Y H:i', (int)($sub['startedAt'] ?? 0)) . ')'
+            : $t('Submitted') . ' ' . date('j. n. Y H:i', (int)($sub['submittedAt'] ?? 0));
         $max = Exams::maxScore($exam);
         if (($sub['status'] ?? '') === 'marked') {
             $meta[] = $t('Score') . ' ' . round(Exams::totalScore($sub), 2) . ' / ' . round($max, 2);
