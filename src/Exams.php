@@ -1016,6 +1016,8 @@ final class Exams
             'lastName' => $last,
             // Opaque student id from the exam's roster (null = free choice). Spr::syncExams() turns it into a record.
             'studentId' => $student !== null ? (string)$student['id'] : null,
+            'studentClass' => $student['class'] ?? null,
+            'studentTopic' => $student['topic'] ?? null,
             'variant' => $variant,
             'status' => 'working',
             'startedAt' => time(),
@@ -1028,6 +1030,20 @@ final class Exams
             'events' => [],
         ]);
         return $sid;
+    }
+
+    /** Records which class student (and record topic) a submission belongs to; nulls clear it. Works for any exam. */
+    public static function setSubmissionStudent(string $examId, string $sid, ?string $class, ?string $studentId, ?string $topic): void
+    {
+        $saved = self::mutateSubmission($examId, $sid, function (array $sub) use ($class, $studentId, $topic): array {
+            $sub['studentId'] = $studentId;
+            $sub['studentClass'] = $class;
+            $sub['studentTopic'] = $topic;
+            return $sub;
+        });
+        if ($saved === null) {
+            throw new StorageException(I18n::ui('Unknown submission.'));
+        }
     }
 
     private static function validSid(string $sid): bool

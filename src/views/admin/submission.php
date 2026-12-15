@@ -47,6 +47,8 @@ $nQ = count($exam['questions']);
     </p>
 </div>
 
+<?php if (!$working) { require __DIR__ . '/_submission_student.php'; } ?>
+
 <?php if ($working): ?>
 <p class="notice-box"><?= View::tr('The student has not submitted yet; answers appear here once they do. The activity log below updates when you reload.') ?></p>
 <?php endif; ?>

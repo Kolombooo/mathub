@@ -117,7 +117,7 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'exams' && $d
             if ($roster !== null) {
                 foreach ($roster['students'] as $member) {
                     if ($member['id'] === (string)($_POST['student_id'] ?? '')) {
-                        $student = $member;
+                        $student = $member + ['class' => $roster['class'], 'topic' => $roster['topic']];
                     }
                 }
                 if ($student === null) {

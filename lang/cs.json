@@ -582,5 +582,15 @@
     "Unlock the student records (log out and in again) to choose class members.": "Pro výběr členů třídy odemkněte záznamy o pokroku žáků (odhlaste se a přihlaste znovu).",
     "No class has any students yet.": "Žádná třída zatím nemá žáky.",
     "Names of the chosen students are stored unencrypted with the exam so students can pick them. Submissions are added to their records when you open the class records.": "Jména vybraných žáků se ukládají k testu nešifrovaně, aby je žáci mohli vybrat. Odevzdané práce se přidají do záznamů, až otevřete záznamy třídy.",
-    "Choose a class, a topic and at least one student.": "Vyberte třídu, téma a alespoň jednoho žáka."
+    "Choose a class, a topic and at least one student.": "Vyberte třídu, téma a alespoň jednoho žáka.",
+    "An unfinished attempt cannot be assigned to a student yet.": "Nedokončený pokus zatím nelze přiřadit žákovi.",
+    "Choose a class, a topic and a student.": "Vyberte třídu, téma a žáka.",
+    "Submission detached from the student.": "Odevzdání bylo od žáka odpojeno.",
+    "Submission assigned to the student.": "Odevzdání bylo přiřazeno žákovi.",
+    "Student record": "Záznam žáka",
+    "Not assigned to a student, so it is not in the student progress records.": "Není přiřazeno žákovi, proto není v záznamech o pokroku žáků.",
+    "Assigned to {name}.": "Přiřazeno žákovi: {name}.",
+    "Assigned to a class student.": "Přiřazeno žákovi třídy.",
+    "— not assigned —": "— nepřiřazeno —",
+    "Save assignment": "Uložit přiřazení"
 }

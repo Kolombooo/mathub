@@ -214,8 +214,30 @@ if (count($decoded) >= 5 && $decoded[3] === 'submissions') {
             'sub' => $sub,
             'liveDraft' => $sub['status'] === 'working' ? (Exams::readDraft($examId, $sid) ?? ['answers' => []]) : ['answers' => []],
             'maxScore' => Exams::maxScore($exam),
+            'rosterOptions' => Spr::isUnlocked() ? Spr::rosterOptions() : null,
         ]);
         exit;
+    }
+
+    // Attach the submission to a class student (any exam), move it to another student, or detach it.
+    if (count($decoded) === 6 && $decoded[5] === 'assign' && $method === 'POST') {
+        requireCsrf();
+        try {
+            if (!Spr::isUnlocked()) {
+                throw new StorageException(I18n::ui('Student records are locked. Log out and log in again to unlock them.'));
+            }
+            if (($_POST['student'] ?? '') === '') {
+                Spr::assignSubmission($examId, $sid, null, null, null);
+                flash('success', I18n::ui('Submission detached from the student.'));
+            } else {
+                $class = (string)($_POST['class'] ?? '');
+                Spr::assignSubmission($examId, $sid, $class, (string)$_POST['student'], (string)(($_POST['topic'] ?? [])[$class] ?? ''));
+                flash('success', I18n::ui('Submission assigned to the student.'));
+            }
+        } catch (StorageException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect($subBase);
     }
 
     if (count($decoded) === 6 && $decoded[5] === 'save' && $method === 'POST') {
