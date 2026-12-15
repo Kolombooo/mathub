@@ -22,12 +22,24 @@
     <form id="exam-start" class="exam-start">
         <div class="exam-start-main">
             <p class="empty"><?= View::e(I18n::t($lang, 'exam.intro')) ?></p>
+            <?php $roster = Exams::rosterOf($exam); ?>
+            <?php if ($roster !== null): ?>
+            <label><?= View::e(I18n::t($lang, 'exam.student')) ?>
+                <select name="student_id" required>
+                    <option value=""><?= View::e(I18n::t($lang, 'exam.choose_student')) ?></option>
+                    <?php foreach ($roster['students'] as $member): ?>
+                        <option value="<?= View::e($member['id']) ?>"><?= View::e($member['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <?php else: ?>
             <label><?= View::e(I18n::t($lang, 'exam.first_name')) ?>
                 <input type="text" name="first_name" required maxlength="80" autocomplete="off">
             </label>
             <label><?= View::e(I18n::t($lang, 'exam.last_name')) ?>
                 <input type="text" name="last_name" required maxlength="80" autocomplete="off">
             </label>
+            <?php endif; ?>
             <div class="flash flash-error" id="exam-start-error" hidden></div>
             <button type="submit"><?= View::e(I18n::t($lang, 'exam.start')) ?></button>
         </div>

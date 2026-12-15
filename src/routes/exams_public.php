@@ -112,7 +112,19 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'exams' && $d
             jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
         }
         try {
-            $sid = Exams::createSubmission($examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''), unlockedVariant($examId));
+            $student = null;
+            $roster = Exams::rosterOf($exam);
+            if ($roster !== null) {
+                foreach ($roster['students'] as $member) {
+                    if ($member['id'] === (string)($_POST['student_id'] ?? '')) {
+                        $student = $member;
+                    }
+                }
+                if ($student === null) {
+                    throw new StorageException(I18n::ui('Choose your name from the list.'));
+                }
+            }
+            $sid = Exams::createSubmission($examId, (string)($_POST['first_name'] ?? ''), (string)($_POST['last_name'] ?? ''), unlockedVariant($examId), $student);
         } catch (StorageException $e) {
             jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
         }

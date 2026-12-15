@@ -45,6 +45,8 @@
         <?= View::tr('Published (students can open it with the exam code)') ?>
     </label>
 
+    <?php $roster = Exams::rosterOf($exam); require __DIR__ . '/_exam_roster.php'; ?>
+
     <fieldset class="settings">
         <legend><?= View::tr('Anti-cheating') ?></legend>
         <?php $st = Exams::settingsOf($exam); ?>
