@@ -592,5 +592,7 @@
     "Assigned to {name}.": "Přiřazeno žákovi: {name}.",
     "Assigned to a class student.": "Přiřazeno žákovi třídy.",
     "— not assigned —": "— nepřiřazeno —",
-    "Save assignment": "Uložit přiřazení"
+    "Save assignment": "Uložit přiřazení",
+    "Closest names to \"{name}\":": "Nejpodobnější jména k „{name}“:",
+    "No student has a similar name.": "Žádný žák nemá podobné jméno."
 }

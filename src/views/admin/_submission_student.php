@@ -8,6 +8,8 @@ $curName = null;
 if ($curId !== null && $curClass !== null && Spr::isUnlocked()) {
     $curName = (Spr::getStudent($curClass, $curId)['name'] ?? null);
 }
+$suggestions = ($rosterOptions && $curId === null) ? Spr::suggestStudents(trim($sub['firstName'] . ' ' . $sub['lastName'])) : [];
+$rosterTopic = Exams::rosterOf($exam)['topic'] ?? null;
 $aid = 'assign-' . bin2hex(random_bytes(3));
 ?>
 <section class="panel assign-student" id="<?= $aid ?>">
@@ -24,6 +26,16 @@ $aid = 'assign-' . bin2hex(random_bytes(3));
     <?php elseif (!$rosterOptions): ?>
         <p class="muted"><?= View::tr('No class has any students yet.') ?></p>
     <?php else: ?>
+        <?php if ($suggestions): ?>
+            <p class="muted"><?= View::tr('Closest names to "{name}":', ['name' => trim($sub['firstName'] . ' ' . $sub['lastName'])]) ?></p>
+            <p class="suggestions">
+                <?php foreach ($suggestions as $sg): ?>
+                    <button type="button" class="button-secondary small" data-suggest data-class="<?= View::e($sg['class']) ?>" data-student="<?= View::e($sg['id']) ?>"><?= View::e($sg['name']) ?> (<?= View::e($sg['classTitle']) ?>) &middot; <?= (int)round($sg['score'] * 100) ?>&nbsp;%</button>
+                <?php endforeach; ?>
+            </p>
+        <?php elseif ($curId === null): ?>
+            <p class="muted"><?= View::tr('No student has a similar name.') ?></p>
+        <?php endif; ?>
         <form method="post" action="<?= $subBase ?>/assign" class="assign-form">
             <?= Csrf::field() ?>
             <label><?= View::tr('Class') ?>
@@ -46,7 +58,7 @@ $aid = 'assign-' . bin2hex(random_bytes(3));
                     <label><?= View::tr('Record topic') ?>
                         <select name="topic[<?= View::e($c['slug']) ?>]" disabled>
                             <?php foreach ($c['topics'] as $t): ?>
-                                <option value="<?= View::e($t['slug']) ?>" <?= ($c['slug'] === $curClass && $t['slug'] === $curTopic) ? 'selected' : '' ?>><?= View::e($t['title']) ?></option>
+                                <option value="<?= View::e($t['slug']) ?>" <?= $t['slug'] === ($c['slug'] === $curClass ? $curTopic : (($sub['studentClass'] ?? null) === null && $c['slug'] === (Exams::rosterOf($exam)['class'] ?? null) ? $rosterTopic : '')) ? 'selected' : '' ?>><?= View::e($t['title']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
@@ -68,6 +80,17 @@ $aid = 'assign-' . bin2hex(random_bytes(3));
         });
     }
     cls.addEventListener('change', sync);
+    function pick(cl, id) {
+        cls.value = cl;
+        sync();
+        var sel = box.querySelector('.assign-for[data-class="' + cl + '"] select[name=student]');
+        if (sel) { sel.value = id; }
+    }
+    box.querySelectorAll('[data-suggest]').forEach(function (b) {
+        b.addEventListener('click', function () { pick(b.dataset.class, b.dataset.student); });
+    });
+    var first = box.querySelector('[data-suggest]');
     sync();
+    if (first) { pick(first.dataset.class, first.dataset.student); } // best match preselected, still needs Save
 })();
 </script>
