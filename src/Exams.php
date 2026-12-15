@@ -699,6 +699,67 @@ final class Exams
         }
     }
 
+    // ---------- Roster (class members) ----------
+    //
+    // An exam is either free choice (students type any name; `roster` is null) or tied to
+    // members of one class: `roster` = {class, topic, students: [{id, name}]}. The student
+    // list is encrypted in the SPR, but students must see names to pick from, so the teacher
+    // (unlocked) snapshots the chosen names into exam.json when saving the exam. The `id` is the
+    // opaque SPR student id; a submission remembers it and Spr::syncExams() later files it as a
+    // record (the server cannot write to the encrypted data while no teacher is logged in).
+
+    /** @return array{class: string, topic: string, students: list<array{id: string, name: string}>}|null */
+    public static function rosterOf(array $exam): ?array
+    {
+        $r = $exam['roster'] ?? null;
+        if (!is_array($r) || empty($r['class']) || empty($r['students']) || !is_array($r['students'])) {
+            return null;
+        }
+        $students = [];
+        foreach ($r['students'] as $s) {
+            if (is_array($s) && isset($s['id'], $s['name'])) {
+                $students[] = ['id' => (string)$s['id'], 'name' => (string)$s['name']];
+            }
+        }
+        if (!$students) {
+            return null;
+        }
+        usort($students, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        return ['class' => (string)$r['class'], 'topic' => (string)($r['topic'] ?? ''), 'students' => $students];
+    }
+
+    /** Sets (or, with null, clears) the exam's roster. */
+    public static function setRoster(string $examId, ?array $roster): void
+    {
+        $exam = self::rawExam($examId);
+        if ($exam === null) {
+            throw new StorageException(I18n::ui('Exam not found.'));
+        }
+        if ($roster === null) {
+            unset($exam['roster']);
+        } else {
+            $exam['roster'] = ['class' => $roster['class'], 'topic' => $roster['topic'], 'students' => array_values($roster['students'])];
+        }
+        self::writeJson(self::examDir($examId) . '/exam.json', $exam);
+    }
+
+    /** "Jan Novák" -> ["Jan", "Novák"]; one word -> [word, word] so both fields are filled. */
+    public static function splitName(string $name): array
+    {
+        $parts = preg_split('/\s+/u', trim($name));
+        if (count($parts) < 2) {
+            return [mb_substr($parts[0], 0, 80), mb_substr($parts[0], 0, 80)];
+        }
+        $last = array_pop($parts);
+        return [mb_substr(implode(' ', $parts), 0, 80), mb_substr($last, 0, 80)];
+    }
+
+    /** Exams whose roster belongs to this class. */
+    public static function examsForClass(string $classSlug): array
+    {
+        return array_values(array_filter(self::allExams(), fn($e) => (self::rosterOf($e)['class'] ?? null) === $classSlug));
+    }
+
     // ---------- Migrations ----------
 
     /**
@@ -936,9 +997,13 @@ final class Exams
 
     // ---------- Submissions ----------
 
-    public static function createSubmission(string $examId, string $first, string $last, ?string $variant = null): string
+    public static function createSubmission(string $examId, string $first, string $last, ?string $variant = null, ?array $student = null): string
     {
         $dir = self::examDir($examId);
+        if ($student !== null) {
+            // Class-member exams: the name comes from the roster snapshot, not from the student.
+            [$first, $last] = self::splitName((string)$student['name']);
+        }
         $first = mb_substr(trim($first), 0, 80);
         $last = mb_substr(trim($last), 0, 80);
         if ($dir === null || $first === '' || $last === '') {
@@ -949,6 +1014,10 @@ final class Exams
             'id' => $sid,
             'firstName' => $first,
             'lastName' => $last,
+            // Opaque student id from the exam's roster (null = free choice). Spr::syncExams() turns it into a record.
+            'studentId' => $student !== null ? (string)$student['id'] : null,
+            'studentClass' => $student['class'] ?? null,
+            'studentTopic' => $student['topic'] ?? null,
             'variant' => $variant,
             'status' => 'working',
             'startedAt' => time(),
@@ -961,6 +1030,20 @@ final class Exams
             'events' => [],
         ]);
         return $sid;
+    }
+
+    /** Records which class student (and record topic) a submission belongs to; nulls clear it. Works for any exam. */
+    public static function setSubmissionStudent(string $examId, string $sid, ?string $class, ?string $studentId, ?string $topic): void
+    {
+        $saved = self::mutateSubmission($examId, $sid, function (array $sub) use ($class, $studentId, $topic): array {
+            $sub['studentId'] = $studentId;
+            $sub['studentClass'] = $class;
+            $sub['studentTopic'] = $topic;
+            return $sub;
+        });
+        if ($saved === null) {
+            throw new StorageException(I18n::ui('Unknown submission.'));
+        }
     }
 
     private static function validSid(string $sid): bool

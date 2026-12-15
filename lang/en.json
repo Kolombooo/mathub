@@ -23,6 +23,8 @@
     "exam.info_assignments": "Assignments",
     "exam.first_name": "Name",
     "exam.last_name": "Surname",
+    "exam.student": "Your name",
+    "exam.choose_student": "— choose your name —",
     "exam.start": "Start exam",
     "exam.intro": "Enter your name and surname to begin. You will submit all answers at the end.",
     "exam.submit": "Submit exam",

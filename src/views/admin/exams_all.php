@@ -29,6 +29,7 @@
                 <?php endforeach; ?>
             </select>
         </label>
+        <?php $roster = null; require __DIR__ . '/_exam_roster.php'; ?>
         <div class="form-actions">
             <button type="submit"><?= View::tr('Create exam') ?></button>
         </div>

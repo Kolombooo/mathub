@@ -52,6 +52,11 @@ if (!Spr::isUnlocked()) {
 $n = count($decoded);
 
 try {
+    // File submitted exams of this class as records (needs the unlocked key, so it happens here).
+    $syncedExams = Spr::syncExams($classSlug);
+    if ($syncedExams > 0 && $method === 'GET' && $n === 4) {
+        flash('success', I18n::ui('{n} exam submissions added as records.', ['n' => $syncedExams]));
+    }
     // Student list
     if ($n === 4 && $method === 'GET') {
         View::render('admin/spr_students', [

@@ -237,7 +237,7 @@ final class Spr
     /** @return array{students: list<array{id: string, name: string}>, records: list<array{id: string, student: string, topic: string, text: string, ts: int}>} */
     private static function load(string $classSlug): array
     {
-        $empty = ['students' => [], 'records' => []];
+        $empty = ['students' => [], 'records' => [], 'synced' => []];
         $file = self::dataFile($classSlug);
         if (!is_file($file)) {
             return $empty;
@@ -373,6 +373,129 @@ final class Spr
             $data['students'] = array_values(array_filter($data['students'], fn($s) => $s['id'] !== $id));
             $data['records'] = array_values(array_filter($data['records'], fn($r) => $r['student'] !== $id));
         });
+    }
+
+    // ---------- Exam submissions -> records ----------
+
+    /** @return list<array{slug: string, title: string, topics: list<array{slug: string, title: string}>, students: list<array{id: string, name: string}>}> classes with at least one student */
+    public static function rosterOptions(): array
+    {
+        $out = [];
+        foreach (Storage::listClasses() as $c) {
+            $students = self::listStudents($c['slug']);
+            if ($students) {
+                $out[] = ['slug' => $c['slug'], 'title' => $c['title'], 'topics' => Storage::listTopics($c['slug']), 'students' => $students];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Files finished exam submissions of this class' roster exams as records. Students
+     * submit without a session, so the server cannot write encrypted data then; this runs
+     * while the teacher is unlocked. Each submission is handled once (`synced` keeps the
+     * keys, so a record the teacher deleted does not come back). Returns the number added.
+     */
+    public static function syncExams(string $classSlug): int
+    {
+        $pending = [];
+        foreach (Exams::examsForClass($classSlug) as $exam) {
+            $roster = Exams::rosterOf($exam);
+            foreach (Exams::listSubmissions($exam['id']) as $sub) {
+                $class = $sub['studentClass'] ?? $roster['class'];
+                $topic = (string)($sub['studentTopic'] ?? $roster['topic']);
+                if ($class !== $classSlug || empty($sub['studentId']) || ($sub['status'] ?? '') === 'working' || !Storage::topicExists($classSlug, $topic)) {
+                    continue;
+                }
+                $pending[$exam['id'] . '/' . $sub['id']] = [
+                    'student' => (string)$sub['studentId'],
+                    'topic' => $topic,
+                    'text' => self::submissionText($exam, $sub),
+                    'ts' => (int)($sub['submittedAt'] ?? time()),
+                ];
+            }
+        }
+        if (!$pending) {
+            return 0;
+        }
+        return (int)self::mutate($classSlug, function (array &$data) use ($pending) {
+            $ids = array_column($data['students'], 'id');
+            $added = 0;
+            foreach ($pending as $key => $rec) {
+                if (isset($data['synced'][$key])) {
+                    continue;
+                }
+                if (!in_array($rec['student'], $ids, true)) {
+                    continue; // student was removed from the class: nothing to file (retried harmlessly)
+                }
+                $data['synced'][$key] = true;
+                $data['records'][] = ['id' => bin2hex(random_bytes(6)), 'src' => $key] + $rec;
+                $added++;
+            }
+            return $added;
+        });
+    }
+
+    private static function submissionText(array $exam, array $sub): string
+    {
+        $text = I18n::ui('Submitted exam "{title}".', ['title' => $exam['title']]);
+        if (($sub['status'] ?? '') === 'marked') {
+            $max = Exams::maxScore(Exams::getExam($exam['id'], $sub['variant'] ?? null) ?? $exam);
+            $text .= ' ' . I18n::ui('Score: {score} / {max}.', ['score' => round(Exams::totalScore($sub), 2), 'max' => round($max, 2)]);
+        }
+        return $text;
+    }
+
+    /**
+     * Teacher action (needs the unlocked key): attaches a finished submission, of any exam, to a
+     * class student, or with $class = null detaches it. Re-assigning moves the record: it is
+     * moved to the new student (and class/topic).
+     */
+    public static function assignSubmission(string $examId, string $sid, ?string $class, ?string $studentId, ?string $topic): void
+    {
+        $sub = Exams::getSubmission($examId, $sid);
+        $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
+        if ($sub === null || $exam === null) {
+            throw new StorageException(I18n::ui('Unknown submission.'));
+        }
+        if (($sub['status'] ?? '') === 'working') {
+            throw new StorageException(I18n::ui('An unfinished attempt cannot be assigned to a student yet.'));
+        }
+        if ($class === null) {
+            $studentId = $topic = null;
+        } else {
+            $topics = Storage::classExists($class) ? array_column(Storage::listTopics($class), 'slug') : [];
+            if ($studentId === null || self::getStudent($class, $studentId) === null || !in_array((string)$topic, $topics, true)) {
+                throw new StorageException(I18n::ui('Choose a class, a topic and a student.'));
+            }
+        }
+        $key = $examId . '/' . $sid;
+        $text = self::submissionText($exam, $sub);
+        $prevClass = $sub['studentClass'] ?? (Exams::rosterOf($exam)['class'] ?? null);
+        $drop = fn(array &$data) => $data['records'] = array_values(array_filter($data['records'], fn($r) => ($r['src'] ?? null) !== $key));
+
+        if ($prevClass !== null && $prevClass !== $class && Storage::classExists($prevClass)) {
+            self::mutate($prevClass, function (array &$data) use ($drop, $key) {
+                $drop($data);
+                unset($data['synced'][$key]);
+            });
+        }
+        if ($class !== null) {
+            self::mutate($class, function (array &$data) use ($key, $studentId, $topic, $text, $sub) {
+                foreach ($data['records'] as &$r) {
+                    if (($r['src'] ?? null) === $key) {
+                        $r['student'] = $studentId; // same record, new owner
+                        $r['topic'] = $topic;
+                        $data['synced'][$key] = true;
+                        return;
+                    }
+                }
+                unset($r);
+                $data['synced'][$key] = true;
+                $data['records'][] = ['id' => bin2hex(random_bytes(6)), 'src' => $key, 'student' => $studentId, 'topic' => $topic, 'text' => $text, 'ts' => (int)($sub['submittedAt'] ?? time())];
+            });
+        }
+        Exams::setSubmissionStudent($examId, $sid, $class, $studentId, $topic);
     }
 
     // ---------- Records ----------

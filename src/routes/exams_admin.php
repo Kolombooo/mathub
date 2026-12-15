@@ -11,16 +11,44 @@ if (count($decoded) < 2 || $decoded[0] !== 'admin' || $decoded[1] !== 'exams') {
     return;
 }
 
+/**
+ * Reads the "who takes the exam" selector. Returns false when the form did not offer it (student
+ * records locked: keep the exam's roster as it is), null for free choice, or the roster snapshot.
+ */
+function rosterFromPost()
+{
+    $mode = (string)($_POST['roster_mode'] ?? '');
+    if ($mode === 'free') {
+        return null;
+    }
+    if ($mode !== 'class') {
+        return false;
+    }
+    $class = (string)($_POST['roster_class'] ?? '');
+    $topic = (string)(($_POST['roster_topic'] ?? [])[$class] ?? '');
+    $ids = (array)(($_POST['roster_students'] ?? [])[$class] ?? []);
+    $known = Storage::classExists($class) && in_array($topic, array_column(Storage::listTopics($class), 'slug'), true);
+    $students = $known ? array_values(array_filter(Spr::listStudents($class), fn($s) => in_array($s['id'], $ids, true))) : [];
+    if (!$students) {
+        throw new StorageException(I18n::ui('Choose a class, a topic and at least one student.'));
+    }
+    return ['class' => $class, 'topic' => $topic, 'students' => $students];
+}
+
 // All exams: /admin/exams --------------------------------------------------
 if (count($decoded) === 2) {
     if ($method === 'POST') {
         requireCsrf();
         try {
+            $roster = rosterFromPost();
             $id = Exams::createExam(
                 (string)($_POST['title'] ?? ''),
                 (string)($_POST['content_id'] ?? ''),
                 (string)($_POST['lang'] ?? '')
             );
+            if ($roster) {
+                Exams::setRoster($id, $roster);
+            }
             redirect('/admin/exams/' . rawurlencode($id));
         } catch (StorageException $e) {
             flash('error', $e->getMessage());
@@ -39,6 +67,7 @@ if (count($decoded) === 2) {
         'contents' => Exams::listContents(),
         'languages' => I18n::available(),
         'openNew' => isset($_GET['new']),
+        'rosterOptions' => Spr::isUnlocked() ? Spr::rosterOptions() : null,
     ]);
     exit;
 }
@@ -58,6 +87,7 @@ if (count($decoded) === 3 && $method === 'GET') {
         'languages' => I18n::available(),
         'contents' => Exams::listContents(),
         'submissionCount' => Exams::submissionCount($examId),
+        'rosterOptions' => Spr::isUnlocked() ? Spr::rosterOptions() : null,
     ]);
     exit;
 }
@@ -114,6 +144,7 @@ if (count($decoded) >= 4 && $decoded[3] === 'questions') {
 if (count($decoded) === 4 && $decoded[3] === 'save' && $method === 'POST') {
     requireCsrf();
     try {
+        $roster = rosterFromPost();
         $codes = isset($_POST['generate']) || !is_array($_POST['codes'] ?? null) ? [] : array_map('strval', $_POST['codes']);
         Exams::saveExam(
             $examId,
@@ -124,6 +155,9 @@ if (count($decoded) === 4 && $decoded[3] === 'save' && $method === 'POST') {
             (string)($_POST['content_id'] ?? ''),
             $codes
         );
+        if ($roster !== false) {
+            Exams::setRoster($examId, $roster);
+        }
         flash('success', I18n::ui('Exam saved.'));
     } catch (StorageException $e) {
         flash('error', $e->getMessage());
@@ -180,8 +214,30 @@ if (count($decoded) >= 5 && $decoded[3] === 'submissions') {
             'sub' => $sub,
             'liveDraft' => $sub['status'] === 'working' ? (Exams::readDraft($examId, $sid) ?? ['answers' => []]) : ['answers' => []],
             'maxScore' => Exams::maxScore($exam),
+            'rosterOptions' => Spr::isUnlocked() ? Spr::rosterOptions() : null,
         ]);
         exit;
+    }
+
+    // Attach the submission to a class student (any exam), move it to another student, or detach it.
+    if (count($decoded) === 6 && $decoded[5] === 'assign' && $method === 'POST') {
+        requireCsrf();
+        try {
+            if (!Spr::isUnlocked()) {
+                throw new StorageException(I18n::ui('Student records are locked. Log out and log in again to unlock them.'));
+            }
+            if (($_POST['student'] ?? '') === '') {
+                Spr::assignSubmission($examId, $sid, null, null, null);
+                flash('success', I18n::ui('Submission detached from the student.'));
+            } else {
+                $class = (string)($_POST['class'] ?? '');
+                Spr::assignSubmission($examId, $sid, $class, (string)$_POST['student'], (string)(($_POST['topic'] ?? [])[$class] ?? ''));
+                flash('success', I18n::ui('Submission assigned to the student.'));
+            }
+        } catch (StorageException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect($subBase);
     }
 
     if (count($decoded) === 6 && $decoded[5] === 'save' && $method === 'POST') {
