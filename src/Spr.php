@@ -375,6 +375,109 @@ final class Spr
         });
     }
 
+    // ---------- Name matching ----------
+
+    /** Lowercase ASCII words of a name: diacritics stripped, anything but letters/digits is a separator. */
+    public static function nameTokens(string $name): array
+    {
+        $name = mb_strtolower($name);
+        if (class_exists('Normalizer')) {
+            $name = preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($name, Normalizer::FORM_D));
+        }
+        // Covers what has no decomposition (or when intl is missing): Czech/Slovak/Polish/German extras.
+        $name = strtr($name, [
+            'á' => 'a', 'ä' => 'a', 'č' => 'c', 'ď' => 'd', 'é' => 'e', 'ě' => 'e', 'ë' => 'e', 'í' => 'i', 'ľ' => 'l', 'ĺ' => 'l',
+            'ł' => 'l', 'ň' => 'n', 'ń' => 'n', 'ó' => 'o', 'ö' => 'o', 'ô' => 'o', 'ř' => 'r', 'ŕ' => 'r', 'š' => 's', 'ś' => 's',
+            'ť' => 't', 'ú' => 'u', 'ů' => 'u', 'ü' => 'u', 'ý' => 'y', 'ž' => 'z', 'ź' => 'z', 'ż' => 'z', 'ß' => 'ss', 'ą' => 'a', 'ę' => 'e',
+        ]);
+        preg_match_all('/[a-z0-9]+/', $name, $m);
+        return $m[0];
+    }
+
+    /** Edit distance where swapping two neighbouring letters (a typo like "Jna") costs 1. */
+    private static function editDistance(string $a, string $b): int
+    {
+        $la = strlen($a);
+        $lb = strlen($b);
+        $d = [];
+        for ($i = 0; $i <= $la; $i++) {
+            $d[$i][0] = $i;
+        }
+        for ($j = 0; $j <= $lb; $j++) {
+            $d[0][$j] = $j;
+        }
+        for ($i = 1; $i <= $la; $i++) {
+            for ($j = 1; $j <= $lb; $j++) {
+                $cost = $a[$i - 1] === $b[$j - 1] ? 0 : 1;
+                $d[$i][$j] = min($d[$i - 1][$j] + 1, $d[$i][$j - 1] + 1, $d[$i - 1][$j - 1] + $cost);
+                if ($i > 1 && $j > 1 && $a[$i - 1] === $b[$j - 2] && $a[$i - 2] === $b[$j - 1]) {
+                    $d[$i][$j] = min($d[$i][$j], $d[$i - 2][$j - 2] + 1);
+                }
+            }
+        }
+        return $d[$la][$lb];
+    }
+
+    private static function wordSimilarity(string $a, string $b): float
+    {
+        $max = max(strlen($a), strlen($b));
+        return $max === 0 ? 1.0 : 1 - self::editDistance($a, $b) / $max;
+    }
+
+    /**
+     * 0..1 similarity of two names, ignoring case, diacritics and word order ("Novák Jan" = "Jan Novak").
+     * Each word of the shorter name is matched to its most similar still-unused word of the longer one;
+     * unmatched words count as 0, so "Jan" alone scores lower than "Jan Novák".
+     */
+    public static function nameSimilarity(string $typed, string $candidate): float
+    {
+        $t = self::nameTokens($typed);
+        $c = self::nameTokens($candidate);
+        if (!$t || !$c) {
+            return 0.0;
+        }
+        [$short, $long] = count($t) <= count($c) ? [$t, $c] : [$c, $t];
+        $sum = 0.0;
+        foreach ($short as $w) {
+            $best = -1.0;
+            $bestKey = null;
+            foreach ($long as $k => $v) {
+                $sim = self::wordSimilarity($w, $v);
+                if ($sim > $best) {
+                    $best = $sim;
+                    $bestKey = $k;
+                }
+            }
+            $sum += max(0.0, $best);
+            unset($long[$bestKey]);
+        }
+        $words = max(count($t), count($c));
+        $perWord = $sum / $words;
+        // Also compare the words glued together, so "JanNovak" or "Jan  Novák" still line up.
+        $whole = self::wordSimilarity(implode('', $t), implode('', $c));
+        return max($perWord, $whole * 0.95);
+    }
+
+    /**
+     * Class students whose names are most like what was typed, best first. Needs the unlocked key.
+     *
+     * @return list<array{class: string, classTitle: string, id: string, name: string, score: float}>
+     */
+    public static function suggestStudents(string $typedName, int $limit = 3, float $minScore = 0.5): array
+    {
+        $out = [];
+        foreach (self::rosterOptions() as $c) {
+            foreach ($c['students'] as $s) {
+                $score = self::nameSimilarity($typedName, $s['name']);
+                if ($score >= $minScore) {
+                    $out[] = ['class' => $c['slug'], 'classTitle' => $c['title'], 'id' => $s['id'], 'name' => $s['name'], 'score' => round($score, 3)];
+                }
+            }
+        }
+        usort($out, fn($a, $b) => $b['score'] <=> $a['score'] ?: strcasecmp($a['name'], $b['name']));
+        return array_slice($out, 0, $limit);
+    }
+
     // ---------- Exam submissions -> records ----------
 
     /** @return list<array{slug: string, title: string, topics: list<array{slug: string, title: string}>, students: list<array{id: string, name: string}>}> classes with at least one student */
