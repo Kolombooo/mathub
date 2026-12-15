@@ -21,6 +21,8 @@ final class AdminNav
         'arrow_up' => 'M12 8l-6 6 1.4 1.4L12 10.8l4.6 4.6L18 14z',
         'arrow_down' => 'M12 16l6-6-1.4-1.4L12 13.2 7.4 8.6 6 10z',
         'add' => 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+        'groups' => 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+        'chevron' => 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z',
         'menu' => 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
         'close' => 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
         'more_vert' => 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
@@ -51,13 +53,26 @@ final class AdminNav
         $segments = array_map('rawurldecode', array_values(array_filter(explode('/', $path), fn($s) => $s !== '')));
         $area = $segments[1] ?? '';
         $onExams = $area === 'exams' || ($area === 'classes' && ($segments[3] ?? '') === 'exams');
-        $onClasses = ($path === '/admin' || $area === 'classes') && !$onExams;
+        $onSpr = $area === 'spr' || ($area === 'classes' && ($segments[3] ?? '') === 'spr');
+        $onClasses = ($path === '/admin' || $area === 'classes') && !$onExams && !$onSpr;
+
+        // Student progress records: one item, with a sub-item per class (collapsible; the choice is kept in a cookie).
+        $sprChildren = [];
+        foreach (Storage::listClasses() as $c) {
+            $sprChildren[] = [
+                'label' => $c['title'],
+                'href' => '/admin/classes/' . rawurlencode($c['slug']) . '/spr',
+                'active' => $onSpr && $area === 'classes' && ($segments[2] ?? '') === $c['slug'],
+            ];
+        }
 
         return [
             'sections' => [[
                 'label' => null,
                 'items' => [
                     ['label' => I18n::ui('Classes'), 'href' => '/admin', 'icon' => 'school', 'active' => $onClasses],
+                    ['label' => I18n::ui('Student progress records'), 'href' => '/admin/spr', 'icon' => 'groups', 'active' => $area === 'spr', 'children' => $sprChildren,
+                        'collapse' => ['id' => 'spr', 'open' => ($_COOKIE['mathub_nav_spr'] ?? '') !== 'closed']],
                     ['label' => I18n::ui('Exams'), 'href' => '/admin/exams', 'icon' => 'assignment', 'active' => $onExams],
                     ['label' => I18n::ui('Exam content library'), 'href' => '/admin/exam-contents', 'icon' => 'library_books', 'active' => $area === 'exam-contents'],
                 ],

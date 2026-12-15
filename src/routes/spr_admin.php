@@ -6,6 +6,13 @@ if (count($decoded) < 2 || $decoded[0] !== 'admin') {
     return;
 }
 
+// Overview of all classes: /admin/spr
+if ($decoded[1] === 'spr' && count($decoded) === 2 && $method === 'GET') {
+    header('Cache-Control: no-store');
+    View::render('admin/spr_classes', ['title' => I18n::ui('Student progress records'), 'classes' => Storage::listClasses()]);
+    exit;
+}
+
 // Recovery code display (one time) and regeneration.
 if ($decoded[1] === 'spr' && ($decoded[2] ?? '') === 'recovery' && count($decoded) === 3) {
     header('Cache-Control: no-store');

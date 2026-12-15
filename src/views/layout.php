@@ -45,13 +45,19 @@ unset($_SESSION['flash']);
                     <?php endif; ?>
                     <ul>
                         <?php foreach ($section['items'] as $item): ?>
+                            <?php $col = $item['collapse'] ?? null; $subId = $col ? 'sidebar-sub-' . $col['id'] : ''; ?>
                             <li>
+                                <?php if ($col): ?><div class="sidebar-row"><?php endif; ?>
                                 <a class="sidebar-link<?= $item['active'] ? ' is-active' : '' ?>" href="<?= View::e($item['href']) ?>"<?= !empty($item['external']) ? ' target="_blank" rel="noopener"' : '' ?><?= $item['active'] ? ' aria-current="page"' : '' ?>>
                                     <?= AdminNav::icon($item['icon']) ?>
                                     <span><?= View::e($item['label']) ?></span>
                                 </a>
+                                <?php if ($col && !empty($item['children'])): ?>
+                                    <button type="button" class="sidebar-toggle" data-collapse="<?= View::e($col['id']) ?>" aria-controls="<?= $subId ?>" aria-expanded="<?= $col['open'] ? 'true' : 'false' ?>" aria-label="<?= View::tr('Show or hide the classes') ?>"><?= AdminNav::icon('chevron') ?></button>
+                                <?php endif; ?>
+                                <?php if ($col): ?></div><?php endif; ?>
                                 <?php if (!empty($item['children'])): ?>
-                                    <ul class="sidebar-sub">
+                                    <ul class="sidebar-sub"<?= $col ? ' id="' . $subId . '"' . ($col['open'] ? '' : ' hidden') : '' ?>>
                                         <?php foreach ($item['children'] as $child): ?>
                                             <li><a class="sidebar-sublink<?= $child['active'] ? ' is-active' : '' ?>" href="<?= View::e($child['href']) ?>"><?= View::e($child['label']) ?></a></li>
                                         <?php endforeach; ?>
@@ -64,6 +70,18 @@ unset($_SESSION['flash']);
             <?php endforeach; ?>
         </nav>
 
+        <script>
+        // Collapsible sidebar groups: the state lives in a cookie (mathub_nav_<id>=closed) so the server renders it.
+        document.querySelectorAll('[data-collapse]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var list = document.getElementById(b.getAttribute('aria-controls'));
+                var open = list.hidden;
+                list.hidden = !open;
+                b.setAttribute('aria-expanded', open ? 'true' : 'false');
+                document.cookie = 'mathub_nav_' + b.dataset.collapse + '=' + (open ? 'open' : 'closed') + '; path=/; max-age=31536000; SameSite=Lax';
+            });
+        });
+        </script>
         <div class="sidebar-foot">
             <?= $themeToggle('sidebar-link theme-toggle') ?>
             <a class="sidebar-link<?= $requestPath === '/admin/account' ? ' is-active' : '' ?>" href="/admin/account"><?= AdminNav::icon('person') ?><span><?= View::tr('Account') ?></span></a>
