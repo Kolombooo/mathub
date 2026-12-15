@@ -565,6 +565,14 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .theme-toggle-compact:hover { background: var(--surface-muted); color: var(--text); }
 @media (max-width: 480px) { .theme-toggle-compact [data-theme-label] { display: none; } .theme-toggle-compact { padding: 6px 8px; } }
 
+.sidebar-row { display: flex; align-items: center; gap: 2px; }
+.sidebar-row .sidebar-link { flex: 1 1 auto; min-width: 0; width: auto; }
+.sidebar-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 40px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.sidebar-toggle:hover { background: var(--surface-muted); color: var(--text); }
+.sidebar-toggle .icon { transition: transform 0.15s; }
+.sidebar-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .sidebar-toggle .icon { transition: none; } }
+.sidebar-sub[hidden] { display: none; }
 .sidebar-section .sidebar-sub { margin: 2px 0 6px 21px; padding-left: 10px; border-left: 1px solid var(--border); }
 .sidebar-sublink {
     display: block;

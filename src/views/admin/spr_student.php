@@ -63,6 +63,9 @@
         <section class="panel">
             <p class="item-meta"><time datetime="<?= date('c', $r['ts']) ?>"><?= View::e(date('Y-m-d H:i', $r['ts'])) ?></time></p>
             <div class="prose"><?= Markdown::toHtml($r['text']) ?></div>
+            <?php if (!empty($r['src']) && preg_match('#^([a-z0-9-]+)/([a-f0-9]{20})$#', $r['src'], $mm) && Exams::getSubmission($mm[1], $mm[2]) !== null): ?>
+                <p><a href="/admin/exams/<?= rawurlencode($mm[1]) ?>/submissions/<?= $mm[2] ?>"><?= View::tr('Open the submission') ?></a></p>
+            <?php endif; ?>
             <details>
                 <summary><?= View::tr('Edit') ?></summary>
                 <form method="post" action="<?= $recUrl ?>/edit">

@@ -594,5 +594,8 @@
     "— not assigned —": "— nepřiřazeno —",
     "Save assignment": "Uložit přiřazení",
     "Closest names to \"{name}\":": "Nejpodobnější jména k „{name}“:",
-    "No student has a similar name.": "Žádný žák nemá podobné jméno."
+    "No student has a similar name.": "Žádný žák nemá podobné jméno.",
+    "Show or hide the classes": "Zobrazit nebo skrýt třídy",
+    "Open the submission": "Otevřít odevzdanou práci",
+    "No classes yet.": "Zatím žádné třídy."
 }
