@@ -46,6 +46,22 @@ From the admin panel you can:
 - Reorder materials within a topic
 - Manage uploaded files per topic
 
+## Teacher dashboard (`/newadmin`)
+
+`/newadmin` is a redesigned teacher dashboard built with React and Ant Design: Today, classes and topics, student records, papers, exams, a marking queue, Czech/English and light/dark/phone layouts. The classic `/admin` panel is unchanged and keeps working.
+
+It reads and writes the same files as `/admin` (`content/`, `data/`) through the existing `Storage`, `Exams`, `Spr` and `Auth` classes, so the on-disk format does not change and both panels can be used side by side. The JSON API lives in `src/routes/newadmin.php`. Every request is authenticated and mutating requests need the session's CSRF token. If you are still on the default password, the dashboard makes you choose your own on first login.
+
+The front-end source is in `frontend/` and has to be built once; the Docker image does this for you.
+
+```sh
+cd frontend
+npm ci
+npm run build   # writes public/assets/newadmin/app.js and app.css (git-ignored)
+```
+
+For front-end work run `npx vite build --watch` to rebuild on save, and `npm run typecheck` to type-check. Translations live in `frontend/src/cs.ts` (the English text is the key).
+
 ## Student progress records
 
 Per class (Class page → *Student progress records*), visible only to the

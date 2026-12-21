@@ -494,12 +494,11 @@ final class Spr
     }
 
     /**
-     * Files finished exam submissions of this class' roster exams as records. Students
-     * submit without a session, so the server cannot write encrypted data then; this runs
-     * while the teacher is unlocked. Each submission is handled once (`synced` keeps the
-     * keys, so a record the teacher deleted does not come back). Returns the number added.
+     * Finished roster-exam submissions of this class that should be filed as records (pure read).
+     *
+     * @return array<string, array{student: string, topic: string, text: string, ts: int}>
      */
-    public static function syncExams(string $classSlug): int
+    private static function pendingSubmissions(string $classSlug): array
     {
         $pending = [];
         foreach (Exams::examsForClass($classSlug) as $exam) {
@@ -518,6 +517,39 @@ final class Spr
                 ];
             }
         }
+        return $pending;
+    }
+
+    /**
+     * Like syncExams(), but writes only when a submission is really waiting to be filed. The
+     * /newadmin student list uses this so that merely opening a page never rewrites the
+     * encrypted file (syncExams() re-encrypts it on every call).
+     */
+    public static function syncExamsIfPending(string $classSlug): int
+    {
+        $pending = self::pendingSubmissions($classSlug);
+        if (!$pending) {
+            return 0;
+        }
+        $data = self::load($classSlug);
+        $ids = array_column($data['students'], 'id');
+        foreach ($pending as $key => $rec) {
+            if (!isset($data['synced'][$key]) && in_array($rec['student'], $ids, true)) {
+                return self::syncExams($classSlug);
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Files finished exam submissions of this class' roster exams as records. Students
+     * submit without a session, so the server cannot write encrypted data then; this runs
+     * while the teacher is unlocked. Each submission is handled once (`synced` keeps the
+     * keys, so a record the teacher deleted does not come back). Returns the number added.
+     */
+    public static function syncExams(string $classSlug): int
+    {
+        $pending = self::pendingSubmissions($classSlug);
         if (!$pending) {
             return 0;
         }
@@ -599,6 +631,17 @@ final class Spr
             });
         }
         Exams::setSubmissionStudent($examId, $sid, $class, $studentId, $topic);
+    }
+
+    /**
+     * Read-only: every record of a class (students must already be unlocked). Used by the
+     * /newadmin overview; it never writes anything.
+     *
+     * @return list<array{id: string, student: string, topic: string, text: string, ts: int, src?: string}>
+     */
+    public static function allRecords(string $classSlug): array
+    {
+        return self::load($classSlug)['records'];
     }
 
     // ---------- Records ----------

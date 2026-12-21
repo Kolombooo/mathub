@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { setCsrf, type Session } from './api';
+import { AppProvider } from './app-context';
+import { Shell } from './components/Shell';
+import { Account, Login, Recover, RecoveryCode, SetPassword } from './pages/auth';
+import { Today } from './pages/Today';
+import { ClassesPage } from './pages/Classes';
+import { ClassPage } from './pages/Class';
+import { TopicPage } from './pages/Topic';
+import { MaterialEditor } from './pages/MaterialEditor';
+import { StudentPage } from './pages/Student';
+import { PapersPage } from './pages/Papers';
+import { PaperBuilder } from './pages/PaperBuilder';
+import { ExamsPage } from './pages/Exams';
+import { ExamPage } from './pages/Exam';
+import { MarkingPage } from './pages/Marking';
+
+export function App({ initial }: { initial: Session }) {
+  const [session, setSessionState] = useState<Session>(initial);
+  // Keep the API client's CSRF token in step with the session (it changes after logout/login).
+  const setSession = (s: Session) => {
+    setCsrf(s.csrf);
+    setSessionState(s);
+  };
+
+  if (!session.authenticated) {
+    return (
+      <Routes>
+        <Route path="/newadmin/recover" element={<Recover onSession={setSession} />} />
+        <Route path="*" element={<Login onSession={setSession} />} />
+      </Routes>
+    );
+  }
+  return (
+    <AppProvider session={session} setSession={setSession}>
+      {session.defaultPassword ? (
+        <SetPassword />
+      ) : session.recoveryPending ? (
+        <RecoveryCode />
+      ) : (
+        <Routes>
+          <Route path="/newadmin/exams/:examId/marking/:sid" element={<MarkingPage />} />
+          <Route element={<Shell />}>
+            <Route path="/newadmin" element={<Today />} />
+            <Route path="/newadmin/classes" element={<ClassesPage />} />
+            <Route path="/newadmin/classes/:classSlug" element={<ClassPage />} />
+            <Route path="/newadmin/classes/:classSlug/students/:studentId" element={<StudentPage />} />
+            <Route path="/newadmin/classes/:classSlug/topics/:topicSlug" element={<TopicPage />} />
+            <Route path="/newadmin/classes/:classSlug/topics/:topicSlug/materials/new" element={<MaterialEditor />} />
+            <Route path="/newadmin/classes/:classSlug/topics/:topicSlug/materials/:materialSlug" element={<MaterialEditor />} />
+            <Route path="/newadmin/papers" element={<PapersPage />} />
+            <Route path="/newadmin/papers/:paperId" element={<PaperBuilder />} />
+            <Route path="/newadmin/exams" element={<ExamsPage />} />
+            <Route path="/newadmin/exams/:examId" element={<ExamPage />} />
+            <Route path="/newadmin/account" element={<Account />} />
+            <Route path="*" element={<Navigate to="/newadmin" replace />} />
+          </Route>
+        </Routes>
+      )}
+    </AppProvider>
+  );
+}

@@ -1,3 +1,12 @@
+# Build the /newadmin dashboard (React + Ant Design) into static files.
+FROM node:22-alpine AS newadmin
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+# vite.config.ts writes to ../public/assets/newadmin, i.e. /public/assets/newadmin here.
+RUN npm run build
+
 FROM php:8.2-apache
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -23,6 +32,7 @@ COPY src ./src
 RUN composer install --no-dev --no-interaction --optimize-autoloader
 
 COPY . .
+COPY --from=newadmin /public/assets/newadmin ./public/assets/newadmin
 
 # content/ and data/ are meant to be mounted as volumes; make sure they exist
 # even on a fresh checkout, and are writable by the user Apache runs as.

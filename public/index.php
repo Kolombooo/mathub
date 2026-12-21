@@ -52,6 +52,9 @@ if ($path === '') {
 $segments = array_values(array_filter(explode('/', $path), fn($s) => $s !== ''));
 $decoded = array_map('rawurldecode', $segments);
 
+// /newadmin: Ant Design teacher dashboard (SPA shell + JSON API), see src/routes/newadmin.php.
+require dirname(__DIR__) . '/src/routes/newadmin.php';
+
 // ---------------------------------------------------------------------
 // Public routes
 // ---------------------------------------------------------------------

@@ -10,3 +10,7 @@
 /data/spr_keys.json
 /data/.exam_global_v3
 /data/.exam_migrate.lock
+
+# /newadmin frontend build output (built by `npm run build` in frontend/, and by the Docker image)
+/public/assets/newadmin/
+/frontend/node_modules/
