@@ -941,6 +941,69 @@ try {
             na_out(['ok' => true, 'submitted' => $done]);
         }
 
+        // Auto-assign: match each selected finished submission to a class student by name, searching every class.
+        // Without "topics" it only previews the matches; with {class: topicSlug} it files them and reports the counts.
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'auto-assign' && $method === 'POST') {
+            na_locked();
+            $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
+            $topics = is_array($in['topics'] ?? null) ? $in['topics'] : null;
+            $matches = []; // class slug => list of [sid, studentId]
+            $titles = [];
+            $notFound = 0;
+            foreach (Spr::rosterOptions() as $c) {
+                $titles[$c['slug']] = $c['title'];
+            }
+            foreach ($ids as $sid) {
+                $s = Exams::getSubmission($examId, $sid);
+                if ($s === null || ($s['status'] ?? '') === 'working') {
+                    $notFound++;
+                    continue;
+                }
+                $best = Spr::suggestStudents(trim(($s['firstName'] ?? '') . ' ' . ($s['lastName'] ?? '')), 2, 0.85);
+                // No match, or two equally good ones (a name clash): leave it for the teacher.
+                if (!$best || (isset($best[1]) && $best[1]['score'] >= $best[0]['score'])) {
+                    $notFound++;
+                    continue;
+                }
+                $matches[$best[0]['class']][] = [$sid, $best[0]['id']];
+            }
+            if ($topics === null) {
+                $classes = [];
+                foreach (Spr::rosterOptions() as $c) {
+                    if (isset($matches[$c['slug']])) {
+                        $classes[] = ['slug' => $c['slug'], 'title' => $c['title'], 'topics' => $c['topics'], 'count' => count($matches[$c['slug']])];
+                    }
+                }
+                na_out(['classes' => $classes, 'located' => array_sum(array_map('count', $matches)), 'notFound' => $notFound]);
+            }
+            $assigned = 0;
+            foreach ($matches as $class => $list) {
+                $topic = is_string($topics[$class] ?? null) ? $topics[$class] : '';
+                foreach ($list as [$sid, $studentId]) {
+                    try {
+                        Spr::assignSubmission($examId, $sid, $class, $studentId, $topic);
+                        $assigned++;
+                    } catch (StorageException $e) {
+                        $notFound++;
+                    }
+                }
+            }
+            na_out(['ok' => true, 'assigned' => $assigned, 'notFound' => $notFound]);
+        }
+
+        // Remove several attempts at once.
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'bulk-delete' && $method === 'POST') {
+            $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
+            $removed = 0;
+            foreach ($ids as $sid) {
+                if (Exams::getSubmission($examId, $sid) !== null) {
+                    Exams::deleteSubmission($examId, $sid);
+                    $removed++;
+                }
+            }
+            na_out(['ok' => true, 'removed' => $removed]);
+        }
+
         if ($n >= 4 && $api[2] === 'submissions') {
             $sid = $api[3];
             $sub = Exams::getSubmission($examId, $sid);
