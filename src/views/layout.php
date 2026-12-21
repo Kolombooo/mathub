@@ -97,7 +97,7 @@ unset($_SESSION['flash']);
     <nav>
         <?= $themeToggle('theme-toggle theme-toggle-compact') ?>
         <?php if (Auth::isLoggedIn()): ?>
-            <a href="/admin"><?= View::tr('Teacher panel') ?></a>
+            <a href="/newadmin"><?= View::tr('Teacher panel') ?></a>
         <?php else: ?>
             <a href="/admin/login"><?= View::tr('Teacher login') ?></a>
         <?php endif; ?>
