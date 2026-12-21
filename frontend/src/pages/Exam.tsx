@@ -1,5 +1,5 @@
 import { Alert, Badge, Button, Card, Dropdown, Empty, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Switch, Typography, Spin, Tag } from 'antd';
-import { CheckCircleFilled, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
+import { CheckCircleFilled, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, enc, getCsrf, type ExamSummary, type PaperSummary, type RosterOption } from '../api';
@@ -44,6 +44,7 @@ export function ExamPage() {
   const [roster, setRoster] = useState<RosterState>({ mode: 'free', class: '', topic: '', students: [] });
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [paperId, setPaperId] = useState('');
   useBeforeUnload(dirty);
 
@@ -118,6 +119,9 @@ export function ExamPage() {
           <Space wrap>
             {tab === 'results' ? null : (
               <>
+                <Button icon={<FullscreenOutlined />} onClick={() => setSharing(true)} disabled={exam.variantKeys.length === 0}>
+                  {t('Show for students')}
+                </Button>
                 <Dropdown
                   trigger={['click']}
                   menu={{
@@ -262,6 +266,7 @@ export function ExamPage() {
         {tab === 'paper' && <PaperTab data={data} onChanged={reload} />}
         {tab === 'results' && <ResultsTab examId={examId} />}
       </Page>
+      <ShareModal open={sharing} onClose={() => setSharing(false)} exam={exam} dirty={dirty} />
       <Modal
         open={removing}
         title={t('Delete exam {name}?', { name: exam.title })}
@@ -282,6 +287,40 @@ export function ExamPage() {
         {data.submissionCount > 0 ? t('This permanently deletes the exam with its {n} submissions, marks and uploaded drawings. The paper stays. It cannot be undone.', { n: data.submissionCount }) : t('The paper stays in your library.')}
       </Modal>
     </>
+  );
+}
+
+function ShareModal({ open, onClose, exam, dirty }: { open: boolean; onClose: () => void; exam: ExamData['exam']; dirty: boolean }) {
+  const { t } = useI18n();
+  const url = `${window.location.origin}/`;
+  const limit = exam.settings.timeLimitMin;
+  const big = { fontSize: 'clamp(28px, 5vw, 56px)', fontWeight: 600, lineHeight: 1.2, wordBreak: 'break-all' as const };
+  const label = { color: 'var(--ant-color-text-tertiary)', fontSize: 16, marginBottom: 4 };
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} width="min(1100px, 94vw)" centered title={exam.title}>
+      <Space direction="vertical" size={32} style={{ width: '100%', padding: '8px 0 16px' }}>
+        {dirty && <Alert type="warning" showIcon message={t('You have unsaved changes. Save the exam to show the saved codes and time limit.')} />}
+        <div>
+          <div style={label}>{t('Open this page')}</div>
+          <div style={big}>{url}</div>
+        </div>
+        <div>
+          <div style={label}>{t('Time limit')}</div>
+          <div style={big}>{limit > 0 ? t('{n} minutes', { n: limit }) : t('No time limit')}</div>
+        </div>
+        <div>
+          <div style={label}>{exam.variantKeys.length > 1 ? t('Codes') : t('Code')}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 24 }}>
+            {exam.variantKeys.map((k) => (
+              <div key={k}>
+                {exam.variantKeys.length > 1 && <div style={{ fontSize: 18 }}>{t('Variant')} {k}</div>}
+                <div style={{ ...big, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: '0.04em' }}>{exam.codesByVariant[k] || '—'}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Space>
+    </Modal>
   );
 }
 
