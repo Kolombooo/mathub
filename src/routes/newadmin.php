@@ -922,6 +922,25 @@ try {
             exit;
         }
 
+        // Force-submit students who are still working: their autosaved work is filed as a submission.
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'force-submit' && $method === 'POST') {
+            $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
+            $done = 0;
+            foreach ($ids as $sid) {
+                $s = Exams::getSubmission($examId, $sid);
+                if ($s === null || ($s['status'] ?? '') !== 'working') {
+                    continue;
+                }
+                try {
+                    Exams::submit($examId, $sid, ['answers' => [], 'events' => []], []);
+                    $done++;
+                } catch (StorageException $e) {
+                    // already submitted meanwhile: skip
+                }
+            }
+            na_out(['ok' => true, 'submitted' => $done]);
+        }
+
         if ($n >= 4 && $api[2] === 'submissions') {
             $sid = $api[3];
             $sub = Exams::getSubmission($examId, $sid);

@@ -45,7 +45,7 @@ export function ClassPage() {
   const run = useAction();
   const { refreshNav, session } = useApp();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'students' ? 'students' : 'topics';
+  const tab = params.get('tab') === 'topics' ? 'topics' : 'students';
   const { data, error, loading, reload } = useLoad<ClassData>(`classes/${enc(classSlug)}`);
   const [newTopic, setNewTopic] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -85,7 +85,7 @@ export function ClassPage() {
       value: (r) => r.recordStudents ?? -1,
       render: (r) =>
         r.recordStudents == null ? '—' : r.recordStudents > 0 ? (
-          <a onClick={() => setParams({ tab: 'students' })}>{t('{n} students', { n: r.recordStudents })}</a>
+          <a onClick={() => setParams({})}>{t('{n} students', { n: r.recordStudents })}</a>
         ) : (
           <Typography.Text type="secondary">{t('None')}</Typography.Text>
         ),
@@ -150,7 +150,7 @@ export function ClassPage() {
           { key: 'students', label: `${t('Students')}${data?.students != null ? ` (${data.students})` : ''}` },
         ]}
         activeTab={tab}
-        onTab={(k) => setParams(k === 'students' ? { tab: 'students' } : {})}
+        onTab={(k) => setParams(k === 'topics' ? { tab: 'topics' } : {})}
       />
       <Page>
         {tab === 'topics' ? (

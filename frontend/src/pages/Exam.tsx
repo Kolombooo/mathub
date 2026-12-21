@@ -416,6 +416,7 @@ function ResultsTab({ examId }: { examId: string }) {
   const markedRows = rows.filter((r) => r.status === 'marked' && r.score != null && r.max);
   const avg = markedRows.length ? markedRows.reduce((s, r) => s + (r.score as number), 0) / markedRows.length : null;
   const avgMax = markedRows.length ? markedRows.reduce((s, r) => s + (r.max as number), 0) / markedRows.length : null;
+  const selectedWorking = rows.filter((r) => selected.includes(r.id) && r.status === 'working');
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);
   const order = { submitted: 0, working: 1, marked: 2 } as const;
   const sorted = [...shown].sort((a, b) => order[a.status] - order[b.status] || (a.submittedAt ?? 0) - (b.submittedAt ?? 0) || a.name.localeCompare(b.name));
@@ -524,18 +525,6 @@ function ResultsTab({ examId }: { examId: string }) {
           <span className="live-dot" />
           {t('Live, updated {n} s ago', { n: ago })}
         </span>
-        <form ref={formRef} method="post" action={`/newadmin/api/exams/${enc(examId)}/submissions/export`} target="_blank">
-          <input type="hidden" name="csrf_token" value={getCsrf()} />
-          {selected.map((s) => (
-            <input key={s} type="hidden" name="sids[]" value={s} />
-          ))}
-          <Button icon={<ExportOutlined />} htmlType="submit" disabled={selected.length === 0}>
-            {selected.length ? t('Export {n}', { n: selected.length }) : t('Export')}
-          </Button>
-        </form>
-        <Button type="primary" onClick={markNext} disabled={counts.submitted === 0}>
-          {t('Mark next')}
-        </Button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 0, background: 'var(--ant-color-bg-container, #fff)' }}>
         <Stat label={t('To mark')} value={counts.submitted} color="#faad14" />
@@ -603,6 +592,50 @@ function ResultsTab({ examId }: { examId: string }) {
       >
         {t('Their answers, marks and uploads are deleted for good. They can start again with the code.')}
       </Modal>
+      {selected.length > 0 && (
+        <div
+          style={{
+            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 100, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+            padding: '12px 24px', background: 'var(--ant-color-bg-container, #fff)', borderTop: '1px solid var(--ant-color-split)', boxShadow: '0 -2px 8px rgba(0,0,0,0.08)',
+          }}
+        >
+          <span style={{ marginRight: 'auto' }}>{t('{n} selected', { n: selected.length })}</span>
+          <Button onClick={() => setSelected([])}>{t('Clear selection')}</Button>
+          <Button
+            danger
+            disabled={selectedWorking.length === 0}
+            onClick={() =>
+              Modal.confirm({
+                title: t('Force submit {n} working students?', { n: selectedWorking.length }),
+                content: t('Their autosaved work is submitted now. They cannot continue the exam.'),
+                okText: t('Force submit'),
+                cancelText: t('Cancel'),
+                okButtonProps: { danger: true },
+                onOk: async () => {
+                  const r = await run(() => api.post(`exams/${enc(examId)}/submissions/force-submit`, { sids: selectedWorking.map((x) => x.id) }), t('Submitted.'));
+                  if (r.ok) {
+                    setSelected([]);
+                    reload();
+                    refreshNav();
+                  }
+                },
+              })
+            }
+          >
+            {t('Force submit')}
+          </Button>
+          <form ref={formRef} method="post" action={`/newadmin/api/exams/${enc(examId)}/submissions/export`} target="_blank" style={{ margin: 0 }}>
+            <input type="hidden" name="csrf_token" value={getCsrf()} />
+            {selected.map((s) => (
+              <input key={s} type="hidden" name="sids[]" value={s} />
+            ))}
+            <Button icon={<ExportOutlined />} htmlType="submit">{t('Export {n}', { n: selected.length })}</Button>
+          </form>
+          <Button type="primary" onClick={markNext} disabled={counts.submitted === 0}>
+            {t('Mark next')}
+          </Button>
+        </div>
+      )}
     </Space>
   );
 }
