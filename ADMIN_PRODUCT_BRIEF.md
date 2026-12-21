@@ -35,9 +35,10 @@ MatHub is a self-hosted site for **one teacher**. They publish class materials (
 ## 3. Domain model (the vocabulary the UI must make clear)
 
 ```
-Class ──< Topic ──< Material (Markdown page, with images/PDF/file links)
-  │         └──< Topic files (uploaded images/PDFs/other)
-  └──< Student (private roster, encrypted)  ──< Progress record (per topic)
+Class ─┬─< Topic ──< Material (Markdown page, with images/PDF/file links)
+       │       └──< Topic files (uploaded images/PDFs/other)
+       └─< Student (private roster, encrypted) ──< Progress record (one per student per topic)
+       (Topics and Students are PEERS inside a class; see below)
 
 Exam content (library item; kind = Written | Essay | Code)
   └──< Variant (A, B, C… up to 26)  ──< Question / Assignment
@@ -50,6 +51,7 @@ Exam (global, not tied to any class)
 ```
 
 Key facts to keep straight:
+- **A class holds two peer collections: topics and students.** They sit at the same level. Students are not a sub-feature of topics or a hidden side area. Inside a class the teacher chooses whether they are browsing **topics** (and their materials) or **students** (and their records). The UI should make that choice explicit and easy to switch, and neither side should feel secondary. A student's records still link to a topic (one record belongs to one student and one topic), so there are cross-links between the two sides.
 - **Exams are global.** Not tied to a class, topic or lesson. A student only needs the code.
 - **Exam content is separate from the exam.** The same content can be reused by many exams. Editing content changes it for every exam using it. A content that an exam uses cannot be deleted.
 - **Variants** are alternative versions of the same content (A/B/…, e.g. to reduce copying). Each variant has its **own exam code**. A student's variant is determined by the code they type. In a multi-variant exam, submissions show which variant the student got, and each variant has its own maximum score.
@@ -76,6 +78,8 @@ For each: what the teacher must be able to see and do, plus the rules and edge c
 - **Records-locked session**: student records are unlocked by the password at login. A session started before the feature existed is "locked" and the teacher must log out and back in to use them. Several screens must handle a locked state gracefully (see §4.5, and the roster pickers in §4.3).
 
 ### 4.2 Classes, topics, materials (the "content" side)
+
+**Class workspace.** Opening a class gives the teacher a choice of what to browse: **Topics** (→ materials, files) or **Students** (→ roster, records, exam results; see §4.6). These are peers. The class-level settings (name, page language) and the link to the public class page belong to the class as a whole, not to either side. Class and topic lists are tables with filtering (§4.8).
 
 **Classes**
 - List classes, each with counts (topics, materials).
@@ -113,7 +117,7 @@ A library of reusable, titled content, each of one **kind**, chosen at creation:
 | **Essay** | One long-form writing page (rich-text editor, word/letter count) | By hand |
 | **Code** | A list of programming assignments with an in-browser editor and Run | By hand (no automatic tests) |
 
-**Library list**: title, kind, number of variants, number of questions, total points, and how many exams use it. Create new content (title + kind). Open, duplicate and delete it. Delete is blocked while an exam uses it.
+**Library list** (a table with filtering, §4.8): title, kind, number of variants, number of questions, total points, and how many exams use it. Create new content (title + kind). Open, duplicate and delete it. Delete is blocked while an exam uses it.
 
 **Building content** (this is the area the teacher finds hardest). The builder must support:
 
@@ -148,7 +152,7 @@ A library of reusable, titled content, each of one **kind**, chosen at creation:
 
 ### 4.4 Exams (the "run it" side)
 
-**Exam list** (global): title, published/draft state, code(s), whether it has content, and a results summary (number **to mark**, number **still working**, total submissions). Create a new exam, open one, delete one.
+**Exam list** (global; a table with filtering, §4.8): title, published/draft state, code(s), whether it has content, and a results summary (number **to mark**, number **still working**, total submissions). Create a new exam, open one, delete one.
 
 **Creating/configuring an exam** (setup):
 - **Title**.
@@ -173,7 +177,7 @@ A library of reusable, titled content, each of one **kind**, chosen at creation:
 
 **Results list for one exam**
 - Summary: how many **to mark**, **working**, **marked**, and the average score of marked ones. Show max score (per variant if several).
-- Filter by status (All / To mark / Still working / Marked).
+- Filter by status (All / To mark / Still working / Marked) as a quick shortcut, on top of the general column filtering in §4.8 (name, variant, status, score range, time, flags, assigned student, and so on).
 - Ordering is a work queue: oldest unmarked first, then people still writing, then marked.
 - Per row: student name, variant (if several), status, score / max, timing (started and elapsed while working; submitted time and duration afterwards), and **flags** (count and total time away).
 - A primary **"Mark next"** action jumps to the oldest unmarked submission.
@@ -201,10 +205,10 @@ A library of reusable, titled content, each of one **kind**, chosen at creation:
   - **Suggests the closest-named students** (with a similarity %), and the best match is preselected but still needs confirming.
   - Depends on unlocked records (locked and empty states as above).
 
-### 4.6 Student progress records (private, encrypted)
+### 4.6 Students and progress records (private, encrypted)
 
-Per class, only the teacher sees these.
-- **Roster**: add students by pasting names, one per line (names already in the class are skipped). Rename or delete a student (deleting removes all their records, so confirm).
+Students are a **peer collection to topics inside a class** (see §3 and §4.2): the teacher picks "Students" instead of "Topics" when browsing a class. Only the teacher sees any of this.
+- **Roster**: shown as a table (§4.8). Add students by pasting names, one per line (names already in the class are skipped). Rename or delete a student (deleting removes all their records, so confirm). Useful columns to offer where the data exists: name, number of records (total and per topic), most recent record, number of linked exam submissions, latest exam result.
 - **Per student, per topic**: add, edit and delete **Markdown records**. Each has a timestamp. **Editing a record overwrites its timestamp** with the edit time. Records are shown **one student and one topic at a time** (by design, for privacy and focus). Show the number of records per topic.
 - Everything is encrypted. The class's records are readable only while the session is unlocked.
 - **States to design**: locked session (needs re-login), recovery code display, and no topics (a student's records need a class topic first).
@@ -220,6 +224,26 @@ Per class, only the teacher sees these.
 - **Resilience**: some features rely on external CDNs that school networks may block (the visual Markdown editor). The panel must remain usable when they fail.
 - **Keyboard and accessibility**: forms must be keyboard-operable, state must not rely on color alone (badges carry text), and focus should be managed on dialogs and menus.
 
+### 4.8 Tables and filtering (applies everywhere)
+
+Whenever the panel shows a table or list of records (classes, topics, materials, files, students, student records, exam content, exams, submissions, and any other), the teacher must be able to **filter by any column**, and the filtering must be **highly customizable**. This is a product-wide requirement, not a per-screen feature, so design it once as a consistent system.
+
+What "very customizable" means:
+- **Every column is filterable**, with a filter type that fits its data:
+  - text (contains, starts with, equals, does not contain),
+  - number and score (equals, greater/less than, between),
+  - date and time (before, after, between, relative ranges such as "today" or "last 7 days"),
+  - status or enumerated values (pick one or several: *To mark / Working / Marked*, *Published / Draft*, kind, language, variant),
+  - yes/no (has flags, is assigned, is published),
+  - counts (for example "has more than 0 submissions to mark").
+- **Several filters at once**, combined (all of them must match), with the ability to **add, edit, disable and remove** each one individually and **clear all** in one step. Offer "any of" for multi-value filters. Make the active filters visible at a glance, and show how many rows match out of how many exist.
+- **Quick filters** (status chips such as *To mark*) are welcome as shortcuts on top of the full system. They must not replace it.
+- **Sorting** by any column, and **choosing which columns are visible** (and their order), are expected companions, since filtering is only useful on columns you can see.
+- **Saving and reusing** a set of filters (a named view, such as "Unmarked flagged submissions") is desirable, as is remembering the teacher's last filters, sort and columns per table.
+- **Search**: a free-text search across the table's text columns, next to the column filters.
+- **Predictable behavior**: an empty result needs its own state ("nothing matches these filters" with a one-step way to clear them), distinct from "nothing exists yet". Filters must survive the live refresh of the results list, and selection for export must apply to the visible, filtered rows with a clear count (and an explicit way to select all matching rows).
+- Tables must remain usable with Czech text, on narrow screens, and for keyboard and screen-reader users.
+
 ---
 
 ## 5. Key workflows to design for
@@ -231,7 +255,8 @@ Per class, only the teacher sees these.
 5. **Mark**: from a "to mark" queue, move through submissions quickly, score each question, comment, mark, go to the next. This is the highest-volume repeated task, so speed matters.
 6. **Close the loop**: assign submissions to class students so results land in their records → export ZIP/PDFs.
 7. **Reuse**: duplicate content or add a variant → attach to a new exam with a new code.
-8. **Student records**: after a lesson, quickly add a note for a student on a topic.
+8. **Student records**: open a class, switch from Topics to Students, find the student (search or filter), and add a note on a topic. The reverse also happens: start from a topic and see which students have records on it.
+9. **Find things in bulk**: filter any table, for example "all submissions with flags and a score under 50%", "students with no records on this topic", or "exams that are published and have submissions to mark".
 
 ---
 
@@ -241,6 +266,7 @@ Per class, only the teacher sees these.
 - No exam content yet. An exam with no content selected. A content that is used (can't delete). A locked content (submissions exist).
 - Exam draft vs published. A published exam with nobody started yet.
 - Submission states: working, to mark, marked. Late submission. Flagged versus clean.
+- A table whose filters match nothing, versus a table with no data at all.
 - Student records: locked session, no classes with students, class with no topics, no records yet.
 - Visual editor unavailable (plain Markdown fallback).
 - First run with the default password still active.
@@ -280,4 +306,21 @@ Per class, only the teacher sees these.
 
 ## 10. For reference only: how it's organized today
 
-A flat sidebar with three entries (**Classes**, **Exams**, **Exam content library**), plus Account and Log out. Classes hold topics and materials, with a separate student-records area per class. An exam has three tabs (**Setup / Questions / Results**), and results lead to a per-submission marking page. Pain points: the navigation feels arbitrary. The content-versus-exam split is confusing, and exam building is cumbersome. These are the starting points for improvement, not structures to keep.
+A flat sidebar with three entries (**Classes**, **Exams**, **Exam content library**), plus Account and Log out. Classes open straight into topics and materials, and the student-records area is a secondary button on the class page. The redesign makes topics and students peers. Tables today have only simple status chips on the results list and no real filtering. An exam has three tabs (**Setup / Questions / Results**), and results lead to a per-submission marking page. Pain points: the navigation feels arbitrary. The content-versus-exam split is confusing, and exam building is cumbersome. These are the starting points for improvement, not structures to keep.
+
+---
+
+## 11. Technical changes (ignore for UI design)
+
+Not for the designer. These are notes for whoever implements the new design, listing backend or data work the requirements above will probably need. Nothing here should limit the UI design.
+
+1. **Table filtering, sorting and column visibility** (§4.8): the lists are server-rendered today with no query parameters except the results status chip. A generic, reusable mechanism is needed: either server-side (query parameters or a JSON endpoint that applies filter, sort and search) or client-side over a full data set. Storage is plain files without a database, so large tables (submissions) will likely be filtered in memory per request or in the browser.
+2. **Encrypted student data and filtering**: student names and records exist only in encrypted form (`spr.enc`) and are readable only in an unlocked session. Any filtering or sorting on student columns (name, record counts, last record) has to run after decryption, server-side during an unlocked session or client-side. Never in a way that writes plaintext to disk or logs. Locked sessions need a defined response.
+3. **Students as peers of topics** (§4.2, §4.6): the student routes and views (`/admin/classes/<class>/spr/...`) are nested under the class but hidden behind a button. They need to move to a first-class position, with a class-level view that switches between Topics and Students. Back-links and breadcrumbs change accordingly. Redirects from the old URLs are advisable.
+4. **New or derived columns**: several useful columns do not exist yet and would have to be computed or stored: per-student record counts and last-record time, per-student linked exam submissions and latest result, topic and material created/modified dates (only file modification times exist today, and the order lives in `meta.json`), per-exam last activity, and per-submission "assigned to" name (requires decrypting the roster).
+5. **Saved views and table preferences** (§4.8): remembering filters, sort order and visible columns per table needs somewhere to persist (browser local storage, or a small settings file under `data/` if it should follow the teacher across devices).
+6. **Live refresh vs. filters and selection**: the 20-second page reload on the results list will discard filter and selection state. It needs to become a data-only refresh (polling a JSON endpoint) that preserves the table state.
+7. **Bulk selection across filtered rows**: export currently posts the ticked submission ids. "Select all matching" across a filtered set needs either the full id list or the filter definition sent to the export endpoint.
+8. **Interaction model** (only if the redesign moves beyond page reloads): inline editing, autosave and optimistic updates need JSON endpoints in place of today's form posts with redirects. Keep CSRF protection on all of them.
+9. **Redirects and routing**: if the information architecture changes (flatter navigation, exam setup/questions/results regrouped, content authoring unified), keep the old `/admin/...` URLs redirecting. Exam and content routes already redirect for older layouts.
+10. **Translations**: every new label, filter operator, empty state and message must be added to both `lang/cs.json` and `lang/en.json`.
