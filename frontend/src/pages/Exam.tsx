@@ -403,6 +403,8 @@ function ResultsTab({ examId }: { examId: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [assigning, setAssigning] = useState<ResultRow | null>(null);
   const [removing, setRemoving] = useState<ResultRow | null>(null);
+  const [auto, setAuto] = useState<{ classes: { slug: string; title: string; topics: { slug: string; title: string }[]; count: number }[]; located: number; notFound: number } | null>(null);
+  const [autoTopics, setAutoTopics] = useState<Record<string, string>>({});
   const [tick, setTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -592,6 +594,36 @@ function ResultsTab({ examId }: { examId: string }) {
       >
         {t('Their answers, marks and uploads are deleted for good. They can start again with the code.')}
       </Modal>
+      <Modal
+        open={!!auto}
+        title={t('Auto-assign to students')}
+        okText={t('Assign')}
+        cancelText={t('Cancel')}
+        okButtonProps={{ disabled: !auto || auto.classes.some((c) => !autoTopics[c.slug]) }}
+        onCancel={() => setAuto(null)}
+        onOk={async () => {
+          const r = await run<{ assigned: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected, topics: autoTopics }));
+          setAuto(null);
+          if (r.ok && r.data) {
+            const msg = t('Auto-assigned {a}, could not locate {n}.', { a: r.data.assigned, n: r.data.notFound });
+            if (r.data.notFound > 0) message.warning(msg); else message.success(msg);
+            setSelected([]);
+            reload();
+          }
+        }}
+      >
+        {auto && (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Typography.Text type="secondary">{t('Found {a} students by name, {n} could not be located. Choose the topic each class\u2019s results go to.', { a: auto.located, n: auto.notFound })}</Typography.Text>
+            {auto.classes.map((c) => (
+              <div key={c.slug}>
+                <div>{c.title} ({c.count})</div>
+                <Select style={{ width: '100%' }} value={autoTopics[c.slug] || undefined} options={c.topics.map((x) => ({ value: x.slug, label: x.title }))} onChange={(v) => setAutoTopics((m) => ({ ...m, [c.slug]: v }))} />
+              </div>
+            ))}
+          </Space>
+        )}
+      </Modal>
       {selected.length > 0 && (
         <div
           style={{
@@ -623,6 +655,42 @@ function ResultsTab({ examId }: { examId: string }) {
             }
           >
             {t('Force submit')}
+          </Button>
+          <Button
+            danger
+            onClick={() =>
+              Modal.confirm({
+                title: t('Remove {n} attempts?', { n: selected.length }),
+                content: t('Their answers, marks and uploads are deleted for good. They can start again with the code.'),
+                okText: t('Remove attempt'),
+                cancelText: t('Cancel'),
+                okButtonProps: { danger: true },
+                onOk: async () => {
+                  const r = await run(() => api.post(`exams/${enc(examId)}/submissions/bulk-delete`, { sids: selected }), t('Attempt removed.'));
+                  if (r.ok) {
+                    setSelected([]);
+                    reload();
+                    refreshNav();
+                  }
+                },
+              })
+            }
+          >
+            {t('Remove attempt')}
+          </Button>
+          <Button
+            onClick={async () => {
+              const r = await run<{ classes: { slug: string; title: string; topics: { slug: string; title: string }[]; count: number }[]; located: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected }));
+              if (!r.ok || !r.data) return;
+              if (r.data.classes.length === 0) {
+                message.warning(t('Auto-assigned {a}, could not locate {n}.', { a: 0, n: r.data.notFound }));
+                return;
+              }
+              setAutoTopics(Object.fromEntries(r.data.classes.map((c) => [c.slug, c.topics[0]?.slug ?? ''])));
+              setAuto(r.data);
+            }}
+          >
+            {t('Auto-assign')}
           </Button>
           <form ref={formRef} method="post" action={`/newadmin/api/exams/${enc(examId)}/submissions/export`} target="_blank" style={{ margin: 0 }}>
             <input type="hidden" name="csrf_token" value={getCsrf()} />
