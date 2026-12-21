@@ -7,3 +7,5 @@ content/*
 data/*
 !data/.htaccess
 *.md
+frontend/node_modules
+public/assets/newadmin

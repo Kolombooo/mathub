@@ -1,0 +1,1017 @@
+<?php
+// /newadmin: the Ant Design teacher dashboard (single-page app, source in frontend/).
+//
+// Included from public/index.php before the other routes. It serves the SPA shell for every
+// /newadmin/... page and a JSON API under /newadmin/api/....
+//
+// DATA SAFETY: this file never touches files in content/ or data/ itself. Every read and every
+// write goes through the same Storage / Exams / Spr / Auth methods the classic /admin panel
+// uses, so the on-disk formats are exactly the ones already hosted. Read endpoints (GET) are
+// read-only: the students list files new roster-exam submissions as records, but only when some are waiting (Spr::syncExamsIfPending).
+// Destructive calls validate that their target exists and that slugs cannot escape their folder.
+
+if ($decoded === [] || $decoded[0] !== 'newadmin') {
+    return;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------------------------
+
+function na_out($data, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    exit;
+}
+
+function na_err(string $message, int $status = 400, array $extra = []): void
+{
+    na_out(['error' => $message] + $extra, $status);
+}
+
+function na_body(): array
+{
+    static $body = null;
+    if ($body === null) {
+        $ctype = (string)($_SERVER['CONTENT_TYPE'] ?? '');
+        if (stripos($ctype, 'application/json') !== false) {
+            $data = json_decode((string)file_get_contents('php://input'), true);
+            $body = is_array($data) ? $data : [];
+        } else {
+            $body = $_POST;
+        }
+    }
+    return $body;
+}
+
+function na_str(array $in, string $key, string $default = ''): string
+{
+    return isset($in[$key]) && (is_string($in[$key]) || is_numeric($in[$key])) ? (string)$in[$key] : $default;
+}
+
+/** A folder name coming from a URL or request body: no separators, no dot-names, never empty. */
+function na_slug(string $slug): string
+{
+    if ($slug === '' || $slug[0] === '.' || preg_match('#[/\\\\\x00]#', $slug) || strlen($slug) > 200) {
+        na_err(I18n::ui('Not found'), 404);
+    }
+    return $slug;
+}
+
+function na_class(string $classSlug): array
+{
+    $classSlug = na_slug($classSlug);
+    $title = Storage::getClassTitle($classSlug);
+    if ($title === null) {
+        na_err(I18n::ui('Class not found.'), 404);
+    }
+    return [$classSlug, $title];
+}
+
+function na_topic(string $classSlug, string $topicSlug): array
+{
+    [$classSlug, $classTitle] = na_class($classSlug);
+    $topicSlug = na_slug($topicSlug);
+    $title = Storage::getTopicTitle($classSlug, $topicSlug);
+    if ($title === null) {
+        na_err(I18n::ui('Topic not found.'), 404);
+    }
+    return [$classSlug, $classTitle, $topicSlug, $title];
+}
+
+function na_locked(): void
+{
+    if (!Spr::isUnlocked()) {
+        na_err(I18n::ui('Student records are locked. Log out and log in again to unlock them.'), 423, ['locked' => true]);
+    }
+}
+
+function na_csrf_ok(): bool
+{
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? null);
+    return Csrf::verify(is_string($token) ? $token : null);
+}
+
+function na_mtime(string $path): ?int
+{
+    $t = @filemtime($path);
+    return $t === false ? null : (int)$t;
+}
+
+function na_session_info(): array
+{
+    $loggedIn = Auth::isLoggedIn();
+    return [
+        'authenticated' => $loggedIn,
+        'username' => $loggedIn ? Auth::username() : null,
+        'csrf' => Csrf::token(),
+        'lang' => I18n::defaultLang(),
+        'languages' => I18n::available(),
+        'sprUnlocked' => $loggedIn && Spr::isUnlocked(),
+        'recoveryPending' => $loggedIn && Spr::pendingRecoveryCode() !== null,
+        'defaultPassword' => $loggedIn && Auth::usesDefaultPassword(),
+    ];
+}
+
+function na_count_materials(string $classSlug, string $topicSlug): int
+{
+    return count(Storage::listMaterials($classSlug, $topicSlug));
+}
+
+/** Record topics per student, as {topicSlug: [studentId, ...]} (unlocked only). */
+function na_records_by_topic(string $classSlug): array
+{
+    $out = [];
+    foreach (Spr::allRecords($classSlug) as $r) {
+        $out[$r['topic']][$r['student']] = true;
+    }
+    return array_map('array_keys', $out);
+}
+
+function na_exam_summary(array $exam): array
+{
+    $stats = Exams::submissionStats($exam['id']);
+    $codes = [];
+    foreach ($exam['codes'] as $variant => $code) {
+        $codes[] = ['variant' => $variant, 'code' => $code];
+    }
+    return [
+        'id' => $exam['id'],
+        'title' => $exam['title'],
+        'published' => !empty($exam['published']),
+        'lang' => $exam['lang'],
+        'createdAt' => $exam['createdAt'] ?? null,
+        'paper' => !empty($exam['contentId']) && $exam['contentTitle'] !== null
+            ? ['id' => $exam['contentId'], 'title' => $exam['contentTitle'], 'kind' => $exam['kind']]
+            : null,
+        'codes' => $codes,
+        'variantCount' => count($exam['variantKeys']),
+        'toMark' => $stats['toMark'],
+        'working' => $stats['working'],
+        'marked' => $stats['marked'],
+        'flagged' => $stats['flagged'],
+        'total' => $stats['total'],
+        'rosterClass' => Exams::rosterOf($exam)['class'] ?? null,
+    ];
+}
+
+function na_paper_summary(array $c, array $usage): array
+{
+    $variants = [];
+    foreach ($c['variants'] as $v) {
+        $variants[] = [
+            'key' => $v['key'],
+            'questions' => count($v['questions']),
+            'points' => round(array_sum(array_map(fn($q) => (float)($q['points'] ?? 0), $v['questions'])), 2),
+        ];
+    }
+    return [
+        'id' => $c['id'],
+        'title' => $c['title'],
+        'kind' => $c['kind'],
+        'variants' => $variants,
+        'usedBy' => $usage[$c['id']] ?? 0,
+        'updatedAt' => $c['updatedAt'] ?? null,
+    ];
+}
+
+function na_usage_counts(): array
+{
+    $usage = [];
+    foreach (Exams::allExams() as $e) {
+        if (!empty($e['contentId'])) {
+            $usage[$e['contentId']] = ($usage[$e['contentId']] ?? 0) + 1;
+        }
+    }
+    return $usage;
+}
+
+/** Number of finished or running attempts across every exam that uses this paper. */
+function na_paper_submission_count(string $contentId): int
+{
+    $n = 0;
+    foreach (Exams::contentUsage($contentId) as $e) {
+        $n += Exams::submissionCount($e['id']);
+    }
+    return $n;
+}
+
+/**
+ * Roster for an exam from the request body. Returns false when the request did not mention a
+ * roster (keep what the exam has), null for "free choice", or the roster snapshot.
+ */
+function na_roster_from(array $in)
+{
+    $r = $in['roster'] ?? null;
+    if (!is_array($r)) {
+        return false;
+    }
+    $mode = (string)($r['mode'] ?? '');
+    if ($mode === 'free') {
+        return null;
+    }
+    if ($mode !== 'class') {
+        return false;
+    }
+    $class = (string)($r['class'] ?? '');
+    $topic = (string)($r['topic'] ?? '');
+    $ids = array_values(array_filter((array)($r['students'] ?? []), 'is_string'));
+    $known = $class !== '' && Storage::classExists($class) && in_array($topic, array_column(Storage::listTopics($class), 'slug'), true);
+    $students = $known ? array_values(array_filter(Spr::listStudents($class), fn($s) => in_array($s['id'], $ids, true))) : [];
+    if (!$students) {
+        throw new StorageException(I18n::ui('Choose a class, a topic and at least one student.'));
+    }
+    return ['class' => $class, 'topic' => $topic, 'students' => $students];
+}
+
+function na_assigned_name(array $exam, array $sub): ?array
+{
+    $studentId = $sub['studentId'] ?? null;
+    if (empty($studentId)) {
+        return null;
+    }
+    $class = $sub['studentClass'] ?? (Exams::rosterOf($exam)['class'] ?? null);
+    $name = null;
+    foreach (Exams::rosterOf($exam)['students'] ?? [] as $s) {
+        if ($s['id'] === $studentId) {
+            $name = $s['name'];
+        }
+    }
+    if ($name === null && $class !== null && Spr::isUnlocked() && Storage::classExists($class)) {
+        try {
+            $name = Spr::getStudent($class, $studentId)['name'] ?? null;
+        } catch (StorageException $e) {
+            $name = null;
+        }
+    }
+    return $name === null ? null : ['id' => $studentId, 'name' => $name, 'class' => $class, 'topic' => $sub['studentTopic'] ?? null];
+}
+
+/** @return array<string, mixed> what the marking screen needs about one submission */
+function na_submission_view(array $exam, array $sub): array
+{
+    $events = [];
+    foreach ((array)($sub['events'] ?? []) as $e) {
+        [$label, $flagged] = Exams::describeEvent($e);
+        $events[] = ['at' => (int)$e['at'], 'label' => $label, 'flagged' => $flagged];
+    }
+    return [
+        'id' => $sub['id'],
+        'firstName' => $sub['firstName'],
+        'lastName' => $sub['lastName'],
+        'variant' => $sub['variant'] ?? null,
+        'status' => $sub['status'],
+        'startedAt' => $sub['startedAt'] ?? null,
+        'submittedAt' => $sub['submittedAt'] ?? null,
+        'durationSec' => $sub['durationSec'] ?? null,
+        'late' => !empty($sub['late']),
+        'overtimeSec' => $sub['overtimeSec'] ?? null,
+        'answers' => (object)(array)($sub['answers'] ?? []),
+        'scores' => (object)(array)($sub['scores'] ?? []),
+        'autoScores' => (object)(array)($sub['autoScores'] ?? []),
+        'comment' => (string)($sub['comment'] ?? ''),
+        'events' => $events,
+        'flags' => Exams::flagSummary($sub),
+        'assigned' => na_assigned_name($exam, $sub),
+        'total' => round(Exams::totalScore($sub), 2),
+    ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// SPA shell: every page under /newadmin that is not the API
+// ---------------------------------------------------------------------------------------------
+
+if (($decoded[1] ?? '') !== 'api') {
+    if ($method !== 'GET') {
+        notFound();
+    }
+    $asset = static function (string $file): ?string {
+        $disk = dirname(__DIR__, 2) . '/public/assets/newadmin/' . $file;
+        return is_file($disk) ? '/assets/newadmin/' . $file . '?v=' . filemtime($disk) : null;
+    };
+    $js = $asset('app.js');
+    $css = $asset('app.css');
+    header('Cache-Control: no-store');
+    ?>
+<!DOCTYPE html>
+<html lang="<?= View::e(I18n::defaultLang()) ?>">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MatHub</title>
+<?php if ($css): ?><link rel="stylesheet" href="<?= View::e($css) ?>"><?php endif; ?>
+</head>
+<body>
+<div id="root"></div>
+<?php if ($js): ?>
+<script type="module" src="<?= View::e($js) ?>"></script>
+<?php else: ?>
+<p style="font:16px system-ui;padding:32px">The /newadmin frontend has not been built yet. Run <code>npm install &amp; npm run build</code> in the <code>frontend/</code> folder (the Docker image does this for you).</p>
+<?php endif; ?>
+</body>
+</html>
+    <?php
+    exit;
+}
+
+// ---------------------------------------------------------------------------------------------
+// JSON API
+// ---------------------------------------------------------------------------------------------
+
+$api = array_slice($decoded, 2);
+$n = count($api);
+$in = [];
+
+if ($method !== 'GET') {
+    if (!na_csrf_ok()) {
+        na_err(I18n::ui('Invalid CSRF token.'), 400, ['csrf' => true]);
+    }
+    $in = na_body();
+}
+
+try {
+    // ---- Session / auth (no login needed) ----------------------------------------------------
+    if ($n === 1 && $api[0] === 'session' && $method === 'GET') {
+        na_out(na_session_info());
+    }
+
+    if ($n === 1 && $api[0] === 'login' && $method === 'POST') {
+        $password = na_str($in, 'password');
+        if (!Auth::attempt(na_str($in, 'username'), $password)) {
+            na_err(I18n::ui('Invalid username or password.'), 401);
+        }
+        // Unlocks (or on first use creates) the key for the encrypted student records.
+        Spr::unlockOnLogin($password);
+        na_out(na_session_info());
+    }
+
+    if ($n === 1 && $api[0] === 'recover' && $method === 'POST') {
+        $new = na_str($in, 'newPassword');
+        if (strlen($new) < 8) {
+            na_err(I18n::ui('New password must be at least 8 characters.'), 422, ['field' => 'newPassword']);
+        }
+        if (!Spr::recover(na_str($in, 'code'), $new)) {
+            na_err(I18n::ui('Invalid recovery code.'), 422, ['field' => 'code']);
+        }
+        Auth::resetPassword($new);
+        Spr::regenerateRecoveryCode();
+        na_out(na_session_info());
+    }
+
+    if ($n === 1 && $api[0] === 'logout' && $method === 'POST') {
+        Auth::logout();
+        na_out(na_session_info());
+    }
+
+    // Everything else needs a logged-in teacher.
+    if (!Auth::isLoggedIn()) {
+        na_err(I18n::ui('Teacher login'), 401, ['authRequired' => true]);
+    }
+
+    // ---- Account / recovery code -------------------------------------------------------------
+    if ($n === 2 && $api[0] === 'account' && $api[1] === 'password' && $method === 'POST') {
+        $current = na_str($in, 'currentPassword');
+        $new = na_str($in, 'newPassword');
+        if (strlen($new) < 8) {
+            na_err(I18n::ui('New password must be at least 8 characters.'), 422, ['field' => 'newPassword']);
+        }
+        if (!Auth::changePassword($current, $new)) {
+            na_err(I18n::ui('Current password is incorrect.'), 422, ['field' => 'currentPassword']);
+        }
+        Spr::changePassword($current, $new);
+        na_out(na_session_info());
+    }
+
+    if ($n === 2 && $api[0] === 'recovery-code') {
+        if ($api[1] === 'current' && $method === 'GET') {
+            $code = Spr::pendingRecoveryCode();
+            na_out(['code' => $code]);
+        }
+        if ($api[1] === 'acknowledge' && $method === 'POST') {
+            Spr::clearPendingRecoveryCode();
+            na_out(na_session_info());
+        }
+        if ($api[1] === 'regenerate' && $method === 'POST') {
+            na_out(['code' => Spr::regenerateRecoveryCode()] + na_session_info());
+        }
+    }
+
+    // ---- Navigation badge + Today ------------------------------------------------------------
+    if ($n === 1 && $api[0] === 'nav' && $method === 'GET') {
+        $toMark = 0;
+        foreach (Exams::allExams() as $e) {
+            $toMark += Exams::submissionStats($e['id'])['toMark'];
+        }
+        na_out(['classes' => Storage::listClasses(), 'toMark' => $toMark]);
+    }
+
+    if ($n === 1 && $api[0] === 'today' && $method === 'GET') {
+        $running = [];
+        $queue = [];
+        $toFinish = [];
+        $toMarkTotal = 0;
+        foreach (Exams::allExams() as $e) {
+            $subs = Exams::listSubmissions($e['id']);
+            $summary = na_exam_summary($e);
+            if (!empty($e['published']) && $summary['working'] > 0) {
+                $running[] = $summary + ['submitted' => $summary['total'] - $summary['working']];
+            }
+            if ($summary['toMark'] > 0) {
+                $oldest = null;
+                foreach ($subs as $s) {
+                    if (($s['status'] ?? '') === 'submitted' && ($oldest === null || (int)$s['submittedAt'] < $oldest)) {
+                        $oldest = (int)$s['submittedAt'];
+                    }
+                }
+                $toMarkTotal += $summary['toMark'];
+                $queue[] = ['id' => $e['id'], 'title' => $e['title'], 'waiting' => $summary['toMark'], 'oldestAt' => $oldest];
+            }
+            if (empty($e['published'])) {
+                $toFinish[] = ['id' => $e['id'], 'title' => $e['title'], 'state' => !empty($e['contentId']) && $e['contentTitle'] !== null ? 'ready' : 'needs_paper'];
+            }
+        }
+        usort($queue, fn($a, $b) => ($a['oldestAt'] ?? PHP_INT_MAX) <=> ($b['oldestAt'] ?? PHP_INT_MAX));
+        na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish]);
+    }
+
+    // ---- Classes -----------------------------------------------------------------------------
+    if ($api[0] === 'classes') {
+        if ($n === 1 && $method === 'GET') {
+            $rows = [];
+            foreach (Storage::listClasses() as $c) {
+                $topics = Storage::listTopics($c['slug']);
+                $students = null;
+                if (Spr::isUnlocked()) {
+                    try {
+                        $students = count(Spr::listStudents($c['slug']));
+                    } catch (StorageException $e) {
+                        $students = null;
+                    }
+                }
+                $rows[] = [
+                    'slug' => $c['slug'],
+                    'title' => $c['title'],
+                    'lang' => Storage::getClassLang($c['slug']),
+                    'topics' => count($topics),
+                    'materials' => array_sum(array_map(fn($t) => na_count_materials($c['slug'], $t['slug']), $topics)),
+                    'students' => $students,
+                ];
+            }
+            na_out(['classes' => $rows]);
+        }
+        if ($n === 1 && $method === 'POST') {
+            $slug = Storage::createClass(na_str($in, 'title'));
+            na_out(['slug' => $slug], 201);
+        }
+
+        [$classSlug, $classTitle] = na_class($api[1] ?? '');
+
+        if ($n === 2 && $method === 'GET') {
+            $byTopic = Spr::isUnlocked() ? na_records_by_topic($classSlug) : null;
+            $topics = [];
+            foreach (Storage::listTopics($classSlug) as $t) {
+                $topics[] = [
+                    'slug' => $t['slug'],
+                    'title' => $t['title'],
+                    'lang' => Storage::getTopicLang($classSlug, $t['slug']),
+                    'materials' => na_count_materials($classSlug, $t['slug']),
+                    'files' => count(Storage::listUploads($classSlug, $t['slug'])),
+                    'recordStudents' => $byTopic === null ? null : count($byTopic[$t['slug']] ?? []),
+                ];
+            }
+            $studentCount = null;
+            if (Spr::isUnlocked()) {
+                try {
+                    $studentCount = count(Spr::listStudents($classSlug));
+                } catch (StorageException $e) {
+                    $studentCount = null;
+                }
+            }
+            na_out([
+                'slug' => $classSlug,
+                'title' => $classTitle,
+                'lang' => Storage::getClassLang($classSlug),
+                'topics' => $topics,
+                'students' => $studentCount,
+                'languages' => I18n::available(),
+            ]);
+        }
+        if ($n === 2 && $method === 'PUT') {
+            if (isset($in['title'])) {
+                Storage::renameClass($classSlug, na_str($in, 'title'));
+            }
+            if (isset($in['lang'])) {
+                Storage::setClassLang($classSlug, na_str($in, 'lang'));
+            }
+            na_out(['ok' => true]);
+        }
+        if ($n === 2 && $method === 'DELETE') {
+            // Same call as /admin. The class was verified to exist (and its slug to be a plain
+            // folder name) above, so this can never be pointed at the content root.
+            Storage::deleteClass($classSlug);
+            na_out(['ok' => true]);
+        }
+
+        // Topics
+        if (($api[2] ?? '') === 'topics') {
+            if ($n === 3 && $method === 'POST') {
+                $slug = Storage::createTopic($classSlug, na_str($in, 'title'));
+                na_out(['slug' => $slug], 201);
+            }
+            if ($n === 4 && $api[3] === 'order' && $method === 'POST') {
+                $existing = array_column(Storage::listTopics($classSlug), 'slug');
+                $given = array_values(array_filter((array)($in['order'] ?? []), fn($s) => is_string($s) && in_array($s, $existing, true)));
+                $given = array_values(array_unique($given));
+                // Anything the client did not mention keeps its place at the end: nothing is dropped.
+                Storage::reorderTopics($classSlug, array_merge($given, array_values(array_diff($existing, $given))));
+                na_out(['ok' => true]);
+            }
+            [, , $topicSlug, $topicTitle] = na_topic($classSlug, $api[3] ?? '');
+
+            if ($n === 4 && $method === 'GET') {
+                $dir = Config::contentDir() . '/' . $classSlug . '/' . $topicSlug;
+                $materials = [];
+                foreach (Storage::listMaterials($classSlug, $topicSlug) as $m) {
+                    $materials[] = $m + ['changedAt' => na_mtime($dir . '/' . $m['slug'] . '.md')];
+                }
+                $byTopic = Spr::isUnlocked() ? na_records_by_topic($classSlug) : null;
+                na_out([
+                    'class' => ['slug' => $classSlug, 'title' => $classTitle],
+                    'topic' => [
+                        'slug' => $topicSlug,
+                        'title' => $topicTitle,
+                        'lang' => Storage::getTopicLang($classSlug, $topicSlug),
+                        'recordStudents' => $byTopic === null ? null : count($byTopic[$topicSlug] ?? []),
+                    ],
+                    'materials' => $materials,
+                    'uploads' => Storage::listUploads($classSlug, $topicSlug),
+                    'languages' => I18n::available(),
+                ]);
+            }
+            if ($n === 4 && $method === 'PUT') {
+                if (isset($in['title'])) {
+                    Storage::renameTopic($classSlug, $topicSlug, na_str($in, 'title'));
+                }
+                if (isset($in['lang'])) {
+                    Storage::setTopicLang($classSlug, $topicSlug, na_str($in, 'lang'));
+                }
+                na_out(['ok' => true]);
+            }
+            if ($n === 4 && $method === 'DELETE') {
+                Storage::deleteTopic($classSlug, $topicSlug);
+                na_out(['ok' => true]);
+            }
+
+            // Materials
+            if (($api[4] ?? '') === 'materials') {
+                if ($n === 5 && $method === 'POST') {
+                    $slug = Storage::saveMaterial($classSlug, $topicSlug, null, na_str($in, 'title'), na_str($in, 'body'));
+                    na_out(['slug' => $slug], 201);
+                }
+                if ($n === 6 && $api[5] === 'order' && $method === 'POST') {
+                    $existing = array_column(Storage::listMaterials($classSlug, $topicSlug), 'slug');
+                    $given = array_values(array_unique(array_filter((array)($in['order'] ?? []), fn($s) => is_string($s) && in_array($s, $existing, true))));
+                    Storage::reorderMaterials($classSlug, $topicSlug, array_merge($given, array_values(array_diff($existing, $given))));
+                    na_out(['ok' => true]);
+                }
+                if ($n === 6) {
+                    $materialSlug = na_slug($api[5]);
+                    $content = Storage::getMaterialContent($classSlug, $topicSlug, $materialSlug);
+                    if ($content === null) {
+                        na_err(I18n::ui('Not found'), 404);
+                    }
+                    if ($method === 'GET') {
+                        na_out([
+                            'slug' => $materialSlug,
+                            'title' => Storage::getMaterialTitle($classSlug, $topicSlug, $materialSlug),
+                            // Same split the classic editor does: the first "# Title" line is the title.
+                            'body' => preg_replace('/^#\s+.*\r?\n\r?\n?/', '', $content, 1),
+                            'class' => ['slug' => $classSlug, 'title' => $classTitle],
+                            'topic' => ['slug' => $topicSlug, 'title' => $topicTitle],
+                        ]);
+                    }
+                    if ($method === 'PUT') {
+                        $slug = Storage::saveMaterial($classSlug, $topicSlug, $materialSlug, na_str($in, 'title'), na_str($in, 'body'));
+                        na_out(['slug' => $slug]);
+                    }
+                    if ($method === 'DELETE') {
+                        Storage::deleteMaterial($classSlug, $topicSlug, $materialSlug);
+                        na_out(['ok' => true]);
+                    }
+                }
+            }
+
+            // Uploads
+            if (($api[4] ?? '') === 'uploads') {
+                if ($n === 5 && $method === 'POST') {
+                    if (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+                        na_err(I18n::ui('No file uploaded.'));
+                    }
+                    na_out(Storage::saveUpload($classSlug, $topicSlug, $_FILES['file']['tmp_name'], $_FILES['file']['name']), 201);
+                }
+                if ($n === 6 && $method === 'DELETE') {
+                    Storage::deleteUpload($classSlug, $topicSlug, na_slug($api[5]));
+                    na_out(['ok' => true]);
+                }
+            }
+        }
+
+        // Students and their records (encrypted; teacher session must be unlocked)
+        if (($api[2] ?? '') === 'students') {
+            na_locked();
+            if ($n === 3 && $method === 'GET') {
+                $added = Spr::syncExamsIfPending($classSlug); // files new roster-exam submissions as records, only when some are waiting
+                $topics = Storage::listTopics($classSlug);
+                $titles = array_column($topics, 'title', 'slug');
+                $records = Spr::allRecords($classSlug);
+                $byStudent = [];
+                foreach ($records as $r) {
+                    $byStudent[$r['student']][] = $r;
+                }
+                $rows = [];
+                foreach (Spr::listStudents($classSlug) as $s) {
+                    $recs = $byStudent[$s['id']] ?? [];
+                    $exams = array_values(array_filter($recs, fn($r) => !empty($r['src'])));
+                    usort($exams, fn($a, $b) => $b['ts'] <=> $a['ts']);
+                    $latest = null;
+                    if ($exams) {
+                        [$examId, $sid] = array_pad(explode('/', (string)$exams[0]['src'], 2), 2, '');
+                        $sub = Exams::getSubmission($examId, $sid);
+                        $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
+                        if ($sub !== null && $exam !== null && ($sub['status'] ?? '') === 'marked') {
+                            $latest = ['score' => round(Exams::totalScore($sub), 2), 'max' => round(Exams::maxScore($exam), 2), 'topic' => $titles[$exams[0]['topic']] ?? null];
+                        }
+                    }
+                    $rows[] = [
+                        'id' => $s['id'],
+                        'name' => $s['name'],
+                        'records' => count($recs),
+                        'topicsWithRecords' => count(array_unique(array_column($recs, 'topic'))),
+                        'lastRecordAt' => $recs ? max(array_column($recs, 'ts')) : null,
+                        'exams' => count($exams),
+                        'latest' => $latest,
+                    ];
+                }
+                na_out(['students' => $rows, 'topicCount' => count($topics), 'syncedExams' => $added]);
+            }
+            if ($n === 3 && $method === 'POST') {
+                $result = Spr::addStudents($classSlug, na_str($in, 'names'));
+                na_out($result);
+            }
+            if ($n >= 4) {
+                $studentId = na_slug($api[3]);
+                $student = Spr::getStudent($classSlug, $studentId);
+                if ($student === null) {
+                    na_err(I18n::ui('Student not found.'), 404);
+                }
+                if ($n === 4 && $method === 'GET') {
+                    $topics = [];
+                    $counts = Spr::recordCounts($classSlug, $studentId);
+                    foreach (Storage::listTopics($classSlug) as $t) {
+                        $topics[] = ['slug' => $t['slug'], 'title' => $t['title'], 'count' => $counts[$t['slug']] ?? 0];
+                    }
+                    $topicSlug = (string)($_GET['topic'] ?? '');
+                    $records = in_array($topicSlug, array_column($topics, 'slug'), true) ? Spr::listRecords($classSlug, $studentId, $topicSlug) : [];
+                    na_out(['student' => $student, 'class' => ['slug' => $classSlug, 'title' => $classTitle], 'topics' => $topics, 'records' => $records]);
+                }
+                if ($n === 4 && $method === 'PUT') {
+                    Spr::renameStudent($classSlug, $studentId, na_str($in, 'name'));
+                    na_out(['ok' => true]);
+                }
+                if ($n === 4 && $method === 'DELETE') {
+                    Spr::deleteStudent($classSlug, $studentId);
+                    na_out(['ok' => true]);
+                }
+                if (($api[4] ?? '') === 'records') {
+                    $topicSlug = na_slug(na_str($in, 'topic') ?: (string)($_GET['topic'] ?? ''));
+                    if (!in_array($topicSlug, array_column(Storage::listTopics($classSlug), 'slug'), true)) {
+                        na_err(I18n::ui('Topic not found.'), 404);
+                    }
+                    if ($n === 5 && $method === 'POST') {
+                        Spr::addRecord($classSlug, $studentId, $topicSlug, na_str($in, 'text'));
+                        na_out(['ok' => true], 201);
+                    }
+                    if ($n === 6) {
+                        // The record must belong to this student and topic.
+                        $recordId = na_slug($api[5]);
+                        if (!in_array($recordId, array_column(Spr::listRecords($classSlug, $studentId, $topicSlug), 'id'), true)) {
+                            na_err(I18n::ui('Not found'), 404);
+                        }
+                        if ($method === 'PUT') {
+                            Spr::editRecord($classSlug, $recordId, na_str($in, 'text'));
+                            na_out(['ok' => true]);
+                        }
+                        if ($method === 'DELETE') {
+                            Spr::deleteRecord($classSlug, $recordId);
+                            na_out(['ok' => true]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Papers (exam content library) -------------------------------------------------------
+    if ($api[0] === 'papers') {
+        if ($n === 1 && $method === 'GET') {
+            $usage = na_usage_counts();
+            na_out(['papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents())]);
+        }
+        if ($n === 1 && $method === 'POST') {
+            $id = Exams::createContent(na_str($in, 'title'), [], na_str($in, 'kind', 'written'));
+            na_out(['id' => $id], 201);
+        }
+
+        $paperId = (string)($api[1] ?? '');
+        $content = Exams::getContent($paperId);
+        if ($content === null) {
+            na_err(I18n::ui('Exam content not found.'), 404);
+        }
+        $variant = Exams::resolveVariant($content, (string)($_GET['variant'] ?? ($in['variant'] ?? '')));
+
+        if ($n === 2 && $method === 'GET') {
+            $usedBy = array_map(fn($e) => ['id' => $e['id'], 'title' => $e['title']], Exams::contentUsage($paperId));
+            na_out([
+                'id' => $paperId,
+                'title' => $content['title'],
+                'kind' => $content['kind'],
+                'variantKeys' => Exams::variantKeys($content),
+                'variant' => $variant,
+                'questions' => Exams::variantQuestions($content, $variant),
+                'types' => Exams::typesForKind($content['kind']),
+                'usedBy' => $usedBy,
+                'submissionCount' => na_paper_submission_count($paperId),
+                'codeLanguages' => Exams::CODE_LANGUAGES,
+            ]);
+        }
+        if ($n === 2 && $method === 'PUT') {
+            $questions = $in['questions'] ?? null;
+            if (!is_array($questions)) {
+                na_err(I18n::ui('This is not a valid questions file.'));
+            }
+            // Safety net: never wipe a variant by accident. An empty list is only accepted when
+            // the client says so explicitly (the teacher removed every question on purpose).
+            if (!$questions && Exams::variantQuestions($content, $variant) && empty($in['allowEmpty'])) {
+                na_err(I18n::ui('Nothing was saved: the list of questions was empty.'), 409);
+            }
+            Exams::saveContent($paperId, na_str($in, 'title', $content['title']), $questions, $variant);
+            na_out(['ok' => true]);
+        }
+        if ($n === 2 && $method === 'DELETE') {
+            Exams::deleteContent($paperId); // refuses while an exam uses it
+            na_out(['ok' => true]);
+        }
+        if ($n === 3 && $api[2] === 'duplicate' && $method === 'POST') {
+            $title = trim(na_str($in, 'title')) ?: $content['title'] . ' (copy)';
+            na_out(['id' => Exams::duplicateContent($content, mb_substr($title, 0, 200))], 201);
+        }
+        if ($n === 3 && $api[2] === 'variants' && $method === 'POST') {
+            $from = na_str($in, 'copyFrom');
+            na_out(['variant' => Exams::addVariant($paperId, $from === '' ? null : $from)], 201);
+        }
+        if ($n === 4 && $api[2] === 'variants') {
+            $key = $api[3];
+            if (!in_array($key, Exams::variantKeys($content), true)) {
+                na_err(I18n::ui('Variant not found.'), 404);
+            }
+            if ($method === 'DELETE') {
+                Exams::deleteVariant($paperId, $key);
+                na_out(['ok' => true]);
+            }
+        }
+        if ($n === 5 && $api[2] === 'variants' && $api[4] === 'export' && $method === 'GET') {
+            $key = $api[3];
+            if (!in_array($key, Exams::variantKeys($content), true)) {
+                na_err(I18n::ui('Variant not found.'), 404);
+            }
+            $json = json_encode(Exams::exportVariant($content, $key), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $paperId) . '-variant-' . $key . '.json"');
+            header('X-Content-Type-Options: nosniff');
+            echo $json;
+            exit;
+        }
+        if ($n === 5 && $api[2] === 'variants' && $api[4] === 'import' && $method === 'POST') {
+            $f = $_FILES['file'] ?? null;
+            if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ($f['size'] ?? 0) > 5 * 1024 * 1024) {
+                na_err(I18n::ui('Choose a JSON file (up to 5 MB).'));
+            }
+            $count = Exams::importVariant($paperId, $api[3], (string)file_get_contents($f['tmp_name']), (string)($_POST['mode'] ?? 'replace') !== 'append');
+            na_out(['imported' => $count]);
+        }
+    }
+
+    // ---- Exams -------------------------------------------------------------------------------
+    if ($api[0] === 'exams') {
+        $rosterOptions = fn() => Spr::isUnlocked() ? Spr::rosterOptions() : null;
+
+        if ($n === 1 && $method === 'GET') {
+            na_out(['exams' => array_map('na_exam_summary', Exams::listExams())]);
+        }
+        if ($n === 1 && $method === 'POST') {
+            $roster = na_roster_from($in);
+            $id = Exams::createExam(na_str($in, 'title'), na_str($in, 'contentId'), na_str($in, 'lang') ?: null);
+            if ($roster) {
+                Exams::setRoster($id, $roster);
+            }
+            na_out(['id' => $id], 201);
+        }
+        if ($n === 2 && $api[1] === 'options' && $method === 'GET') {
+            $usage = na_usage_counts();
+            na_out([
+                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents()),
+                'languages' => I18n::available(),
+                'rosterOptions' => $rosterOptions(),
+            ]);
+        }
+
+        $examId = (string)($api[1] ?? '');
+        $exam = Exams::validId($examId) ? Exams::getExam($examId) : null;
+        if ($exam === null) {
+            na_err(I18n::ui('Exam not found.'), 404);
+        }
+
+        if ($n === 2 && $method === 'GET') {
+            $usage = na_usage_counts();
+            $paper = null;
+            if (!empty($exam['contentId']) && ($content = Exams::getContent($exam['contentId'])) !== null) {
+                $paper = na_paper_summary($content, $usage);
+            }
+            na_out([
+                'exam' => na_exam_summary($exam) + [
+                    'codesByVariant' => (object)$exam['codes'],
+                    'variantKeys' => $exam['variantKeys'],
+                    'settings' => Exams::settingsOf($exam),
+                    'roster' => Exams::rosterOf($exam),
+                ],
+                'paperDetail' => $paper,
+                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents()),
+                'languages' => I18n::available(),
+                'rosterOptions' => $rosterOptions(),
+                'submissionCount' => Exams::submissionCount($examId),
+            ]);
+        }
+        if ($n === 2 && $method === 'PUT') {
+            $roster = na_roster_from($in);
+            $codes = !empty($in['generate']) || !is_array($in['codes'] ?? null) ? [] : array_map('strval', $in['codes']);
+            $s = is_array($in['settings'] ?? null) ? $in['settings'] : [];
+            Exams::saveExam(
+                $examId,
+                na_str($in, 'title', $exam['title']),
+                !empty($in['published']),
+                ['monitor' => !empty($s['monitor']), 'fullscreen' => !empty($s['fullscreen']), 'timeLimitMin' => (int)($s['timeLimitMin'] ?? 0)],
+                na_str($in, 'lang', $exam['lang']),
+                na_str($in, 'contentId', (string)($exam['contentId'] ?? '')),
+                $codes
+            );
+            if ($roster !== false) {
+                Exams::setRoster($examId, $roster);
+            }
+            na_out(['ok' => true]);
+        }
+        if ($n === 2 && $method === 'DELETE') {
+            Exams::deleteExam($examId);
+            na_out(['ok' => true]);
+        }
+        if ($n === 3 && $api[2] === 'paper' && $method === 'POST') {
+            // Pick an existing paper or start a new blank one for an exam that has none.
+            if (na_str($in, 'contentId') !== '') {
+                Exams::attachContent($examId, na_str($in, 'contentId'));
+            } else {
+                $cid = Exams::createContent(na_str($in, 'title') ?: $exam['title'], [], na_str($in, 'kind', 'written'));
+                Exams::attachContent($examId, $cid);
+            }
+            na_out(['ok' => true]);
+        }
+
+        if ($n === 3 && $api[2] === 'results' && $method === 'GET') {
+            $maxByVariant = [];
+            foreach ($exam['variantKeys'] as $k) {
+                $maxByVariant[$k] = round(Exams::maxScore(Exams::getExam($examId, $k)), 2);
+            }
+            $rows = [];
+            foreach (Exams::listSubmissions($examId) as $sub) {
+                $variant = Exams::resolveVariant(['variants' => array_map(fn($k) => ['key' => $k], $exam['variantKeys'])], $sub['variant'] ?? null);
+                $rows[] = [
+                    'id' => $sub['id'],
+                    'name' => trim($sub['firstName'] . ' ' . $sub['lastName']),
+                    'variant' => $variant,
+                    'status' => $sub['status'] ?? 'submitted',
+                    'score' => ($sub['status'] ?? '') === 'working' ? null : round(Exams::totalScore($sub), 2),
+                    'max' => $maxByVariant[$variant] ?? null,
+                    'startedAt' => $sub['startedAt'] ?? null,
+                    'submittedAt' => $sub['submittedAt'] ?? null,
+                    'durationSec' => $sub['durationSec'] ?? null,
+                    'flags' => Exams::flagSummary($sub),
+                    'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
+                    'assigned' => na_assigned_name($exam, $sub),
+                ];
+            }
+            na_out(['exam' => na_exam_summary($exam) + ['variantKeys' => $exam['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions()]);
+        }
+
+        // Export selected submissions as a ZIP, streamed to the client (nothing is kept on the server).
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'export' && $method === 'POST') {
+            $ids = array_values(array_filter((array)($_POST['sids'] ?? $in['sids'] ?? []), 'is_string'));
+            @set_time_limit(0);
+            SubmissionExport::stream($examId, $ids);
+            exit;
+        }
+
+        if ($n >= 4 && $api[2] === 'submissions') {
+            $sid = $api[3];
+            $sub = Exams::getSubmission($examId, $sid);
+            if ($sub === null) {
+                na_err(I18n::ui('Unknown submission.'), 404);
+            }
+            $subExam = Exams::getExam($examId, $sub['variant'] ?? null); // the variant this student sat
+
+            if ($n === 4 && $method === 'GET') {
+                $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted'));
+                usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
+                $ids = array_column($queue, 'id');
+                $pos = array_search($sid, $ids, true);
+                $items = array_map(fn($x) => [
+                    'id' => $x['id'],
+                    'name' => trim($x['firstName'] . ' ' . $x['lastName']),
+                    'variant' => $x['variant'] ?? null,
+                    'submittedAt' => $x['submittedAt'] ?? null,
+                    'flagged' => Exams::flagSummary($x)['count'] > 0,
+                ], $queue);
+                $live = ($sub['status'] ?? '') === 'working' ? (Exams::readDraft($examId, $sid) ?? ['answers' => []]) : ['answers' => []];
+                na_out([
+                    'exam' => ['id' => $examId, 'title' => $exam['title'], 'variantKeys' => $exam['variantKeys'], 'kind' => $subExam['kind'] ?? 'written'],
+                    'questions' => $subExam['questions'],
+                    'maxScore' => round(Exams::maxScore($subExam), 2),
+                    'submission' => na_submission_view($subExam, $sub),
+                    'liveDraft' => (object)($live['answers'] ?? []),
+                    'queue' => $items,
+                    'queuePosition' => $pos === false ? null : $pos,
+                    'rosterOptions' => $rosterOptions(),
+                    'filesBase' => '/admin/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
+                ]);
+            }
+
+            if ($n === 4 && $method === 'PUT') {
+                $scores = [];
+                $given = is_array($in['scores'] ?? null) ? $in['scores'] : [];
+                foreach ($subExam['questions'] as $q) {
+                    $v = $given[$q['id']] ?? null;
+                    $v = str_replace(',', '.', trim((string)$v));
+                    // Blank = not scored yet. Scores are not capped at the question's points so
+                    // teachers can award bonus points (same as /admin).
+                    $scores[$q['id']] = $v !== '' && is_numeric($v) ? round((float)$v, 2) : null;
+                }
+                $action = na_str($in, 'action', 'save');
+                $comment = mb_substr(na_str($in, 'comment'), 0, 5000);
+                // Locked read-modify-write, exactly as in /admin: a late beacon cannot overwrite the marks.
+                Exams::mutateSubmission($examId, $sid, function (array $s) use ($scores, $comment, $action): array {
+                    $s['scores'] = $scores;
+                    $s['comment'] = $comment;
+                    if ($s['status'] !== 'working') {
+                        if ($action === 'mark') {
+                            $s['status'] = 'marked';
+                            $s['markedAt'] = time();
+                        } elseif ($action === 'unmark') {
+                            $s['status'] = 'submitted';
+                        }
+                    }
+                    return $s;
+                });
+                $next = null;
+                if ($action === 'mark') {
+                    $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted' && $x['id'] !== $sid));
+                    usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
+                    $next = $queue[0]['id'] ?? null;
+                }
+                na_out(['ok' => true, 'next' => $next]);
+            }
+
+            if ($n === 4 && $method === 'DELETE') {
+                Exams::deleteSubmission($examId, $sid);
+                na_out(['ok' => true]);
+            }
+
+            if ($n === 5 && $api[4] === 'assign' && $method === 'POST') {
+                na_locked();
+                if (na_str($in, 'student') === '') {
+                    Spr::assignSubmission($examId, $sid, null, null, null);
+                } else {
+                    Spr::assignSubmission($examId, $sid, na_str($in, 'class'), na_str($in, 'student'), na_str($in, 'topic'));
+                }
+                na_out(['ok' => true]);
+            }
+        }
+    }
+
+    na_err(I18n::ui('Not found'), 404);
+} catch (StorageException $e) {
+    na_err($e->getMessage(), 400);
+} catch (Throwable $e) {
+    error_log('newadmin: ' . $e);
+    na_err(I18n::ui('Something went wrong.'), 500);
+}

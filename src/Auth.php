@@ -49,6 +49,18 @@ final class Auth
         $_SESSION['username'] = $user['username'];
     }
 
+    /** True while the account still uses the documented default password (read-only check). */
+    public static function usesDefaultPassword(): bool
+    {
+        $user = self::loadUser();
+        return password_verify('changeme', $user['password_hash'] ?? '');
+    }
+
+    public static function username(): string
+    {
+        return (string)(self::loadUser()['username'] ?? '');
+    }
+
     public static function logout(): void
     {
         $_SESSION = [];
