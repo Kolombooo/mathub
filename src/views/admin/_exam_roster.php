@@ -3,7 +3,6 @@
 // and $roster (the exam's current roster or null). Shared by the new-exam form and the exam setup form.
 $rid = 'roster-' . bin2hex(random_bytes(3));
 $selClass = $roster['class'] ?? '';
-$selTopic = $roster['topic'] ?? '';
 $selIds = array_column($roster['students'] ?? [], 'id');
 ?>
 <fieldset class="settings roster" id="<?= $rid ?>">
@@ -39,13 +38,6 @@ $selIds = array_column($roster['students'] ?? [], 'id');
             </label>
             <?php foreach ($rosterOptions as $c): ?>
                 <div class="roster-for" data-class="<?= View::e($c['slug']) ?>" hidden>
-                    <label><?= View::tr('Record topic') ?>
-                        <select name="roster_topic[<?= View::e($c['slug']) ?>]" disabled>
-                            <?php foreach ($c['topics'] as $t): ?>
-                                <option value="<?= View::e($t['slug']) ?>" <?= ($c['slug'] === $selClass && $t['slug'] === $selTopic) ? 'selected' : '' ?>><?= View::e($t['title']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
                     <p class="muted"><strong><?= View::tr('Students') ?></strong>
                         <label class="check"><input type="checkbox" data-all> <?= View::tr('Select all students') ?></label></p>
                     <?php foreach ($c['students'] as $s): ?>

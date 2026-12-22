@@ -25,14 +25,13 @@ function rosterFromPost()
         return false;
     }
     $class = (string)($_POST['roster_class'] ?? '');
-    $topic = (string)(($_POST['roster_topic'] ?? [])[$class] ?? '');
     $ids = (array)(($_POST['roster_students'] ?? [])[$class] ?? []);
-    $known = Storage::classExists($class) && in_array($topic, array_column(Storage::listTopics($class), 'slug'), true);
+    $known = Storage::classExists($class);
     $students = $known ? array_values(array_filter(Spr::listStudents($class), fn($s) => in_array($s['id'], $ids, true))) : [];
     if (!$students) {
-        throw new StorageException(I18n::ui('Choose a class, a topic and at least one student.'));
+        throw new StorageException(I18n::ui('Choose a class and at least one student.'));
     }
-    return ['class' => $class, 'topic' => $topic, 'students' => $students];
+    return ['class' => $class, 'students' => $students];
 }
 
 // All exams: /admin/exams --------------------------------------------------
@@ -227,11 +226,11 @@ if (count($decoded) >= 5 && $decoded[3] === 'submissions') {
                 throw new StorageException(I18n::ui('Student records are locked. Log out and log in again to unlock them.'));
             }
             if (($_POST['student'] ?? '') === '') {
-                Spr::assignSubmission($examId, $sid, null, null, null);
+                Spr::assignSubmission($examId, $sid, null, null);
                 flash('success', I18n::ui('Submission detached from the student.'));
             } else {
                 $class = (string)($_POST['class'] ?? '');
-                Spr::assignSubmission($examId, $sid, $class, (string)$_POST['student'], (string)(($_POST['topic'] ?? [])[$class] ?? ''));
+                Spr::assignSubmission($examId, $sid, $class, (string)$_POST['student']);
                 flash('success', I18n::ui('Submission assigned to the student.'));
             }
         } catch (StorageException $e) {

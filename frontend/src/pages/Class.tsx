@@ -16,7 +16,6 @@ interface TopicRow {
   lang: string;
   materials: number;
   files: number;
-  recordStudents: number | null;
 }
 interface ClassData {
   slug: string;
@@ -30,10 +29,9 @@ interface StudentRow {
   id: string;
   name: string;
   records: number;
-  topicsWithRecords: number;
   lastRecordAt: number | null;
   exams: number;
-  latest: { score: number; max: number; topic: string | null } | null;
+  latest: { score: number; max: number } | null;
 }
 
 const langName = (code: string) => ({ cs: 'Čeština', en: 'English' } as Record<string, string>)[code] ?? code;
@@ -78,18 +76,6 @@ export function ClassPage() {
     { key: 'lang', title: t('Language'), kind: 'select', value: (r) => langName(r.lang), render: (r) => langName(r.lang) },
     { key: 'materials', title: t('Materials'), kind: 'number' },
     { key: 'files', title: t('Files'), kind: 'number' },
-    {
-      key: 'records',
-      title: t('Records'),
-      kind: 'number',
-      value: (r) => r.recordStudents ?? -1,
-      render: (r) =>
-        r.recordStudents == null ? '—' : r.recordStudents > 0 ? (
-          <a onClick={() => setParams({})}>{t('{n} students', { n: r.recordStudents })}</a>
-        ) : (
-          <Typography.Text type="secondary">{t('None')}</Typography.Text>
-        ),
-    },
     {
       key: 'menu',
       title: '',
@@ -347,7 +333,7 @@ export function TopicSettingsModal({
           if (r.ok) onDeleted();
         }}
       >
-        <p>{t('This permanently deletes the topic with its materials and files. Student records for it are kept but hidden. It cannot be undone.')}</p>
+        <p>{t('This permanently deletes the topic with its materials and files. It cannot be undone.')}</p>
         <p>{t('Type the topic name to confirm:')}</p>
         <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={topic?.title} />
       </Modal>
@@ -400,7 +386,7 @@ function StudentsTab({ classSlug, reloadKey, onAdd }: { classSlug: string; reloa
   const navigate = useNavigate();
   const run = useAction();
   const { session } = useApp();
-  const { data, error, loading, reload } = useLoad<{ students: StudentRow[]; topicCount: number }>(session.sprUnlocked ? `classes/${enc(classSlug)}/students?k=${reloadKey}` : null);
+  const { data, error, loading, reload } = useLoad<{ students: StudentRow[] }>(session.sprUnlocked ? `classes/${enc(classSlug)}/students?k=${reloadKey}` : null);
   const [renaming, setRenaming] = useState<StudentRow | null>(null);
   const [removing, setRemoving] = useState<StudentRow | null>(null);
   const [form] = Form.useForm();
@@ -417,15 +403,14 @@ function StudentsTab({ classSlug, reloadKey, onAdd }: { classSlug: string; reloa
   const cols: Col<StudentRow>[] = [
     { key: 'name', title: t('Student'), kind: 'text', render: (r) => <Link to={`/newadmin/classes/${enc(classSlug)}/students/${enc(r.id)}`}>{r.name}</Link> },
     { key: 'records', title: t('Records'), kind: 'number' },
-    { key: 'topicsWithRecords', title: t('Topics with records'), kind: 'number', render: (r) => `${r.topicsWithRecords} ${t('of')} ${data?.topicCount ?? 0}` },
     { key: 'lastRecordAt', title: t('Last record'), kind: 'date', value: (r) => r.lastRecordAt ?? 0, render: (r) => fmtDate(r.lastRecordAt) },
     { key: 'exams', title: t('Exams'), kind: 'number' },
     {
       key: 'latest',
       title: t('Latest result'),
       kind: 'text',
-      value: (r) => (r.latest ? `${r.latest.score} / ${r.latest.max} ${r.latest.topic ?? ''}` : ''),
-      render: (r) => (r.latest ? `${String(r.latest.score).replace('.', ',')} / ${r.latest.max}${r.latest.topic ? ', ' + r.latest.topic : ''}` : '—'),
+      value: (r) => (r.latest ? `${r.latest.score} / ${r.latest.max}` : ''),
+      render: (r) => (r.latest ? `${String(r.latest.score).replace('.', ',')} / ${r.latest.max}` : '—'),
     },
     {
       key: 'menu',

@@ -32,7 +32,7 @@ interface MarkData {
     comment: string;
     events: { at: number; label: string; flagged: boolean }[];
     flags: { count: number; awaySec: number };
-    assigned: { id: string; name: string; class: string | null; topic: string | null } | null;
+    assigned: { id: string; name: string; class: string | null } | null;
     total: number;
   };
   liveDraft: Record<string, { code: string; at: number }>;
@@ -149,7 +149,7 @@ export function MarkingPage() {
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <Typography.Title level={4} style={{ margin: 0, fontWeight: 500 }}>
-                {sub.assigned?.class ? <Link to={`/newadmin/classes/${enc(sub.assigned.class)}/students/${enc(sub.assigned.id)}${sub.assigned.topic ? `?topic=${enc(sub.assigned.topic)}` : ''}`} className="hover-underline" style={{ color: 'inherit' }}>{name}</Link> : name}
+                {sub.assigned?.class ? <Link to={`/newadmin/classes/${enc(sub.assigned.class)}/students/${enc(sub.assigned.id)}`} className="hover-underline" style={{ color: 'inherit' }}>{name}</Link> : name}
               </Typography.Title>
               <span>
                 <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: working ? '#1890ff' : sub.status === 'marked' ? '#52c41a' : '#faad14', marginRight: 8 }} />

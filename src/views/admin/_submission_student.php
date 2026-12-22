@@ -3,13 +3,11 @@
 // Expects $sub, $subBase, $rosterOptions (null = student records locked).
 $curClass = $sub['studentClass'] ?? null;
 $curId = $sub['studentId'] ?? null;
-$curTopic = $sub['studentTopic'] ?? '';
 $curName = null;
 if ($curId !== null && $curClass !== null && Spr::isUnlocked()) {
     $curName = (Spr::getStudent($curClass, $curId)['name'] ?? null);
 }
 $suggestions = ($rosterOptions && $curId === null) ? Spr::suggestStudents(trim($sub['firstName'] . ' ' . $sub['lastName'])) : [];
-$rosterTopic = Exams::rosterOf($exam)['topic'] ?? null;
 $aid = 'assign-' . bin2hex(random_bytes(3));
 ?>
 <section class="panel assign-student" id="<?= $aid ?>">
@@ -52,13 +50,6 @@ $aid = 'assign-' . bin2hex(random_bytes(3));
                             <option value="" <?= $curId === null ? 'selected' : '' ?>><?= View::tr('— not assigned —') ?></option>
                             <?php foreach ($c['students'] as $s): ?>
                                 <option value="<?= View::e($s['id']) ?>" <?= ($c['slug'] === $curClass && $s['id'] === $curId) ? 'selected' : '' ?>><?= View::e($s['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-                    <label><?= View::tr('Record topic') ?>
-                        <select name="topic[<?= View::e($c['slug']) ?>]" disabled>
-                            <?php foreach ($c['topics'] as $t): ?>
-                                <option value="<?= View::e($t['slug']) ?>" <?= $t['slug'] === ($c['slug'] === $curClass ? $curTopic : (($sub['studentClass'] ?? null) === null && $c['slug'] === (Exams::rosterOf($exam)['class'] ?? null) ? $rosterTopic : '')) ? 'selected' : '' ?>><?= View::e($t['title']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>

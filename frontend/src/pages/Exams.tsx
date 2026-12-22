@@ -181,8 +181,8 @@ export function RosterPicker({
   onChange,
 }: {
   options: RosterOption[] | null;
-  value: { mode: 'free' | 'class'; class: string; topic: string; students: string[] };
-  onChange: (v: { mode: 'free' | 'class'; class: string; topic: string; students: string[] }) => void;
+  value: { mode: 'free' | 'class'; class: string; students: string[] };
+  onChange: (v: { mode: 'free' | 'class'; class: string; students: string[] }) => void;
 }) {
   const { t } = useI18n();
   const [showAll, setShowAll] = useState(false);
@@ -209,15 +209,8 @@ export function RosterPicker({
                 style={{ width: '100%' }}
                 value={value.class || undefined}
                 options={options.map((c) => ({ value: c.slug, label: c.title }))}
-                onChange={(slug) => {
-                  const c = options.find((x) => x.slug === slug);
-                  onChange({ ...value, class: slug, topic: c?.topics[0]?.slug ?? '', students: [] });
-                }}
+                onChange={(slug) => onChange({ ...value, class: slug, students: [] })}
               />
-            </div>
-            <div>
-              <div style={{ marginBottom: 4 }}>{t('Results go to topic')}</div>
-              <Select style={{ width: '100%' }} value={value.topic || undefined} options={(cls?.topics ?? []).map((x) => ({ value: x.slug, label: x.title }))} onChange={(v) => onChange({ ...value, topic: v })} />
             </div>
           </div>
           <div style={{ margin: '16px 0 4px' }}>{t('Students ({a} of {b} selected)', { a: value.students.length, b: students.length })}</div>
@@ -254,7 +247,7 @@ export function NewExamModal({ open, onClose, onCreated }: { open: boolean; onCl
   const run = useAction();
   const [form] = Form.useForm();
   const [opts, setOpts] = useState<Options | null>(null);
-  const [roster, setRoster] = useState<{ mode: 'free' | 'class'; class: string; topic: string; students: string[] }>({ mode: 'free', class: '', topic: '', students: [] });
+  const [roster, setRoster] = useState<{ mode: 'free' | 'class'; class: string; students: string[] }>({ mode: 'free', class: '', students: [] });
   useEffect(() => {
     if (open) api.get<Options>('exams/options').then(setOpts).catch(() => {});
   }, [open]);
@@ -270,7 +263,7 @@ export function NewExamModal({ open, onClose, onCreated }: { open: boolean; onCl
       width={560}
       afterClose={() => {
         form.resetFields();
-        setRoster({ mode: 'free', class: '', topic: '', students: [] });
+        setRoster({ mode: 'free', class: '', students: [] });
       }}
     >
       <Form
@@ -283,7 +276,7 @@ export function NewExamModal({ open, onClose, onCreated }: { open: boolean; onCl
               title: v.title,
               contentId: v.contentId || '',
               lang: v.lang,
-              roster: { mode: roster.mode, class: roster.class, topic: roster.topic, students: roster.students },
+              roster: { mode: roster.mode, class: roster.class, students: roster.students },
             }),
           );
           if (r.ok) {
