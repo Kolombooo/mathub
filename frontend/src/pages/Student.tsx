@@ -6,6 +6,8 @@ import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
 import { useAction, useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
+import { Markdown, renderMarkdown } from '../components/Markdown';
+import { FilePdfOutlined } from '@ant-design/icons';
 
 interface StudentData {
   student: { id: string; name: string };
@@ -40,6 +42,25 @@ export function StudentPage() {
   if (error) return <Page><Alert type="error" showIcon message={error.message} /></Page>;
 
   const activeTopic = data?.topics.find((x) => x.slug === topic);
+  const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Opens a print-ready page; "Save as PDF" in the print dialog produces the file.
+  const exportPdf = () => {
+    if (!data) return;
+    const recs = [...data.records].sort((a, b) => a.ts - b.ts);
+    const title = `${data.student.name} – ${activeTopic?.title ?? ''}`;
+    const body = recs.map((r) => `<section><div class="d">${esc(fmtDate(r.ts))} ${esc(fmtTime(r.ts))}</div>${renderMarkdown(r.text)}</section>`).join('');
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{font:14px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;color:#000;max-width:760px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#555;margin-bottom:20px}section{padding:10px 0;border-top:1px solid #ddd;break-inside:avoid}
+.d{color:#666;font-size:12px;margin-bottom:4px}pre{background:#f5f5f5;padding:8px;overflow:auto}code{background:#f5f5f5}
+table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{max-width:100%}
+</style></head><body><h1>${esc(data.student.name)}</h1><div class="sub">${esc(data.class.title)} · ${esc(activeTopic?.title ?? '')}</div>${body || '<p>' + esc(t('No records for this topic yet.')) + '</p>'}</body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
+  };
   return (
     <>
       <PageHeader
@@ -67,7 +88,7 @@ export function StudentPage() {
               </div>
             ))}
           </Card>
-          <Card title={activeTopic ? `${t('Records')}: ${activeTopic.title}` : t('Records')} loading={loading && !data}>
+          <Card title={activeTopic ? `${t('Records')}: ${activeTopic.title}` : t('Records')} extra={activeTopic && <Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!data?.records.length}>{t('Export PDF')}</Button>} loading={loading && !data}>
             {!activeTopic ? (
               <Empty description={t('Choose a topic to see its records.')} />
             ) : (
@@ -98,15 +119,16 @@ export function StudentPage() {
                         <a key="d" style={{ color: '#ff4d4f' }} onClick={() => setRemoving(rec.id)}>{t('Delete')}</a>,
                       ]}
                     >
-                      <List.Item.Meta title={<Typography.Text type="secondary">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>} description={
-                        <div style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>
+                      <div style={{ width: '100%' }}>
+                        <Typography.Text type="secondary" className="record-date">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>
+                        <div className="record-text" style={{ marginTop: 4 }}>
                           {rec.src && rec.src.includes('/') ? (
-                            <Link to={`/newadmin/exams/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}>{rec.text}</Link>
+                            <Link to={`/newadmin/exams/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}><Markdown text={rec.text} /></Link>
                           ) : (
-                            rec.text
+                            <Markdown text={rec.text} />
                           )}
                         </div>
-                      } />
+                      </div>
                     </List.Item>
                   )}
                 />

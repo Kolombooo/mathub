@@ -448,6 +448,7 @@ export const cs: Record<string, string> = {
   'Who takes it': 'Kdo ho píše',
   'Without records': 'Bez záznamů',
   Working: 'Pracuje',
+  'Export PDF': 'Exportovat do PDF',
   'Write a record (Markdown is fine)…': 'Napište záznam (Markdown je v pořádku)…',
   Written: 'Písemný',
   'You are still using the default password. Choose your own before you continue.': 'Stále používáte výchozí heslo. Než budete pokračovat, zvolte si vlastní.',
