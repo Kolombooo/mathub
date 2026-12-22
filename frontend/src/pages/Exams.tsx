@@ -88,6 +88,19 @@ export function ExamsPage() {
             menu={{
               items: [
                 { key: 'setup', label: t('Set up'), onClick: () => navigate(`/newadmin/exams/${enc(r.id)}`) },
+                ...(r.published
+                  ? [{
+                      key: 'unpublish',
+                      label: t('Unpublish'),
+                      onClick: async () => {
+                        const res = await run(() => api.post(`exams/${enc(r.id)}/publish`, { published: false }), t('Exam unpublished.'));
+                        if (res.ok) {
+                          reload();
+                          refreshNav();
+                        }
+                      },
+                    }]
+                  : []),
                 { key: 'del', label: t('Delete exam…'), danger: true, onClick: () => setRemoving(r) },
               ],
             }}

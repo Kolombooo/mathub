@@ -19,3 +19,17 @@ pre.code-answer { background: var(--ant-color-fill-quaternary, #fafafa); padding
 .q-list-item.active { background: var(--ant-color-primary-bg, #e6f7ff); border-left-color: #1890ff; }
 .student-list-item { cursor: pointer; padding: 8px 12px; }
 .student-list-item.active { background: var(--ant-color-primary-bg, #e6f7ff); }
+
+a.hover-underline:hover { text-decoration: underline; }
+pre.code-answer .tok-keyword { color: #d73a49; }
+pre.code-answer .tok-constant, pre.code-answer .tok-number { color: #005cc5; }
+pre.code-answer .tok-string { color: #22863a; }
+pre.code-answer .tok-comment { color: #8b949e; font-style: italic; }
+pre.code-answer .tok-builtin { color: #6f42c1; }
+pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
+[data-theme="dark"] pre.code-answer .tok-keyword { color: #ff7b72; }
+[data-theme="dark"] pre.code-answer .tok-constant, [data-theme="dark"] pre.code-answer .tok-number { color: #79c0ff; }
+[data-theme="dark"] pre.code-answer .tok-string { color: #7ee787; }
+[data-theme="dark"] pre.code-answer .tok-builtin { color: #d2a8ff; }
+[data-theme="dark"] pre.code-answer .tok-def, [data-theme="dark"] pre.code-answer .tok-decorator { color: #e3b341; }
+

@@ -873,6 +873,10 @@ try {
             }
             na_out(['ok' => true]);
         }
+        if ($n === 3 && $api[2] === 'publish' && $method === 'POST') {
+            Exams::setPublished($examId, !empty($in['published']));
+            na_out(['ok' => true]);
+        }
         if ($n === 2 && $method === 'DELETE') {
             Exams::deleteExam($examId);
             na_out(['ok' => true]);

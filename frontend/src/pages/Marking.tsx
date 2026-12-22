@@ -1,11 +1,12 @@
 import { Alert, Button, Card, Input, InputNumber, Select, Space, Spin, Tag, Typography } from 'antd';
-import { ArrowLeftOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, FlagOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CheckOutlined, CopyOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, FlagOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, enc, type Question, type RosterOption } from '../api';
 import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useIsMobile, useLoad } from '../hooks';
+import { highlightPython } from '../highlight';
 import { fmtClock, fmtDuration, fmtScore } from '../util';
 import { AssignModal } from './Exam';
 import { App as AntApp } from 'antd';
@@ -147,7 +148,9 @@ export function MarkingPage() {
         <Space direction="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <Typography.Title level={4} style={{ margin: 0, fontWeight: 500 }}>{name}</Typography.Title>
+              <Typography.Title level={4} style={{ margin: 0, fontWeight: 500 }}>
+                {sub.assigned?.class ? <Link to={`/newadmin/classes/${enc(sub.assigned.class)}/students/${enc(sub.assigned.id)}${sub.assigned.topic ? `?topic=${enc(sub.assigned.topic)}` : ''}`} className="hover-underline" style={{ color: 'inherit' }}>{name}</Link> : name}
+              </Typography.Title>
               <span>
                 <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: working ? '#1890ff' : sub.status === 'marked' ? '#52c41a' : '#faad14', marginRight: 8 }} />
                 {working ? t('Still working') : sub.status === 'marked' ? t('Marked') : t('To mark')}
@@ -366,11 +369,39 @@ function Answer({ q, answer, draft, filesBase }: { q: Question; answer: any; dra
       return answer && String(answer).trim() !== '' ? <div className="essay-paper" dangerouslySetInnerHTML={{ __html: String(answer) }} /> : none;
     case 'code': {
       const code = draft ? draft.code : answer;
-      return code && String(code).trim() !== '' ? <pre className="code-answer">{String(code)}</pre> : none;
+      return code && String(code).trim() !== '' ? <CodeBlock code={String(code)} /> : none;
     }
     default:
       return answer == null || String(answer).trim() === '' ? none : <div style={{ whiteSpace: 'pre-wrap' }}>{String(answer)}</div>;
   }
+}
+
+function CodeBlock({ code }: { code: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const html = useMemo(() => highlightPython(code), [code]);
+  return (
+    <div style={{ position: 'relative' }}>
+      <Button
+        size="small"
+        style={{ position: 'absolute', top: 6, right: 6, zIndex: 1 }}
+        icon={copied ? <CheckOutlined /> : <CopyOutlined />}
+        aria-label={t('Copy')}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          } catch {
+            /* clipboard unavailable */
+          }
+        }}
+      >
+        {copied ? t('Copied') : t('Copy')}
+      </Button>
+      <pre className="code-answer" style={{ paddingRight: 90 }}><code dangerouslySetInnerHTML={{ __html: html }} /></pre>
+    </div>
+  );
 }
 
 function Verdict({ ok, children }: { ok: boolean; children: React.ReactNode }) {
