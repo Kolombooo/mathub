@@ -103,7 +103,6 @@ export interface PaperSummary {
 export interface RosterOption {
   slug: string;
   title: string;
-  topics: { slug: string; title: string }[];
   students: { id: string; name: string }[];
 }
 

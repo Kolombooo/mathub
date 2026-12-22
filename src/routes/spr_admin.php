@@ -88,16 +88,8 @@ try {
         }
         $studentUrl = $sprBase . '/students/' . rawurlencode($studentId);
 
-        // One student: topic picker, or the records of one topic.
+        // One student: all their records.
         if ($n === 6 && $method === 'GET') {
-            $topics = Storage::listTopics($classSlug);
-            $topicSlug = (string)($_GET['topic'] ?? '');
-            $topic = null;
-            foreach ($topics as $t) {
-                if ($t['slug'] === $topicSlug) {
-                    $topic = $t;
-                }
-            }
             View::render('admin/spr_student', [
                 'title' => $student['name'],
                 'classSlug' => $classSlug,
@@ -105,10 +97,7 @@ try {
                 'student' => $student,
                 'studentUrl' => $studentUrl,
                 'sprBase' => $sprBase,
-                'topics' => $topics,
-                'counts' => Spr::recordCounts($classSlug, $studentId),
-                'topic' => $topic,
-                'records' => $topic === null ? [] : Spr::listRecords($classSlug, $studentId, $topic['slug']),
+                'records' => Spr::listRecords($classSlug, $studentId),
             ]);
             exit;
         }
@@ -130,19 +119,15 @@ try {
         // Records
         if ($n >= 7 && $decoded[6] === 'records' && $method === 'POST') {
             requireCsrf();
-            $topicSlug = (string)($_POST['topic'] ?? '');
-            if (!in_array($topicSlug, array_column(Storage::listTopics($classSlug), 'slug'), true)) {
-                notFound();
-            }
-            $back = $studentUrl . '?topic=' . rawurlencode($topicSlug);
+            $back = $studentUrl;
             if ($n === 7) {
-                Spr::addRecord($classSlug, $studentId, $topicSlug, (string)($_POST['text'] ?? ''));
+                Spr::addRecord($classSlug, $studentId, (string)($_POST['text'] ?? ''));
                 flash('success', I18n::ui('Record added.'));
                 redirect($back);
             }
             $recordId = $decoded[7];
-            // The record must belong to this student and topic.
-            $owned = array_column(Spr::listRecords($classSlug, $studentId, $topicSlug), 'id');
+            // The record must belong to this student.
+            $owned = array_column(Spr::listRecords($classSlug, $studentId), 'id');
             if (!in_array($recordId, $owned, true)) {
                 notFound();
             }

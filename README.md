@@ -69,11 +69,11 @@ logged-in teacher:
 
 - Add students by pasting names, one per line (names already in the class are
   skipped); rename or delete students (deleting removes their records).
-- Per student and class topic, add Markdown records. Editing a record
-  overwrites its timestamp with the edit time. Records are only shown for one
-  student and one topic at a time.
+- Per student, add Markdown records (not tied to a topic). Editing a record
+  overwrites its timestamp with the edit time. Older records that carry a topic
+  are shown together with the rest.
 
-Everything (names, records, topic links) is encrypted with libsodium in
+Everything (names, records) is encrypted with libsodium in
 `content/<class>/spr.enc`. A random master key encrypts the data and is stored
 only wrapped by a key derived from the teacher password (Argon2id) and by a
 one-time **recovery code**, shown after the first login after this feature is

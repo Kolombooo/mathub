@@ -2,7 +2,7 @@
 
 /**
  * Student progress records (SPR): private per-class student lists and
- * per-student, per-topic records, encrypted at rest.
+ * per-student records, encrypted at rest.
  *
  * Key design (envelope encryption):
  *  - A random 32-byte master key encrypts all SPR data (libsodium secretbox).
@@ -12,7 +12,7 @@
  *  - The unwrapped master key lives in the server-side PHP session from login
  *    until logout.
  *
- * Per class, everything (names, records, topic links) is one encrypted blob in
+ * Per class, everything (names, records) is one encrypted blob in
  * content/<class>/spr.enc, so it is renamed/deleted together with the class.
  */
 final class Spr
@@ -234,7 +234,7 @@ final class Spr
 
     // ---------- Class data ----------
 
-    /** @return array{students: list<array{id: string, name: string}>, records: list<array{id: string, student: string, topic: string, text: string, ts: int}>} */
+    /** @return array{students: list<array{id: string, name: string}>, records: list<array{id: string, student: string, text: string, ts: int}>} */
     private static function load(string $classSlug): array
     {
         $empty = ['students' => [], 'records' => [], 'synced' => []];
@@ -480,14 +480,14 @@ final class Spr
 
     // ---------- Exam submissions -> records ----------
 
-    /** @return list<array{slug: string, title: string, topics: list<array{slug: string, title: string}>, students: list<array{id: string, name: string}>}> classes with at least one student */
+    /** @return list<array{slug: string, title: string, students: list<array{id: string, name: string}>}> classes with at least one student */
     public static function rosterOptions(): array
     {
         $out = [];
         foreach (Storage::listClasses() as $c) {
             $students = self::listStudents($c['slug']);
             if ($students) {
-                $out[] = ['slug' => $c['slug'], 'title' => $c['title'], 'topics' => Storage::listTopics($c['slug']), 'students' => $students];
+                $out[] = ['slug' => $c['slug'], 'title' => $c['title'], 'students' => $students];
             }
         }
         return $out;
@@ -496,7 +496,7 @@ final class Spr
     /**
      * Finished roster-exam submissions of this class that should be filed as records (pure read).
      *
-     * @return array<string, array{student: string, topic: string, text: string, ts: int}>
+     * @return array<string, array{student: string, text: string, ts: int}>
      */
     private static function pendingSubmissions(string $classSlug): array
     {
@@ -505,13 +505,11 @@ final class Spr
             $roster = Exams::rosterOf($exam);
             foreach (Exams::listSubmissions($exam['id']) as $sub) {
                 $class = $sub['studentClass'] ?? $roster['class'];
-                $topic = (string)($sub['studentTopic'] ?? $roster['topic']);
-                if ($class !== $classSlug || empty($sub['studentId']) || ($sub['status'] ?? '') === 'working' || !Storage::topicExists($classSlug, $topic)) {
+                if ($class !== $classSlug || empty($sub['studentId']) || ($sub['status'] ?? '') === 'working') {
                     continue;
                 }
                 $pending[$exam['id'] . '/' . $sub['id']] = [
                     'student' => (string)$sub['studentId'],
-                    'topic' => $topic,
                     'text' => self::submissionText($exam, $sub),
                     'ts' => (int)($sub['submittedAt'] ?? time()),
                 ];
@@ -584,9 +582,9 @@ final class Spr
     /**
      * Teacher action (needs the unlocked key): attaches a finished submission, of any exam, to a
      * class student, or with $class = null detaches it. Re-assigning moves the record: it is
-     * moved to the new student (and class/topic).
+     * moved to the new student (and class).
      */
-    public static function assignSubmission(string $examId, string $sid, ?string $class, ?string $studentId, ?string $topic): void
+    public static function assignSubmission(string $examId, string $sid, ?string $class, ?string $studentId): void
     {
         $sub = Exams::getSubmission($examId, $sid);
         $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
@@ -597,11 +595,10 @@ final class Spr
             throw new StorageException(I18n::ui('An unfinished attempt cannot be assigned to a student yet.'));
         }
         if ($class === null) {
-            $studentId = $topic = null;
+            $studentId = null;
         } else {
-            $topics = Storage::classExists($class) ? array_column(Storage::listTopics($class), 'slug') : [];
-            if ($studentId === null || self::getStudent($class, $studentId) === null || !in_array((string)$topic, $topics, true)) {
-                throw new StorageException(I18n::ui('Choose a class, a topic and a student.'));
+            if ($studentId === null || !Storage::classExists($class) || self::getStudent($class, $studentId) === null) {
+                throw new StorageException(I18n::ui('Choose a class and a student.'));
             }
         }
         $key = $examId . '/' . $sid;
@@ -616,28 +613,27 @@ final class Spr
             });
         }
         if ($class !== null) {
-            self::mutate($class, function (array &$data) use ($key, $studentId, $topic, $text, $sub) {
+            self::mutate($class, function (array &$data) use ($key, $studentId, $text, $sub) {
                 foreach ($data['records'] as &$r) {
                     if (($r['src'] ?? null) === $key) {
                         $r['student'] = $studentId; // same record, new owner
-                        $r['topic'] = $topic;
                         $data['synced'][$key] = true;
                         return;
                     }
                 }
                 unset($r);
                 $data['synced'][$key] = true;
-                $data['records'][] = ['id' => bin2hex(random_bytes(6)), 'src' => $key, 'student' => $studentId, 'topic' => $topic, 'text' => $text, 'ts' => (int)($sub['submittedAt'] ?? time())];
+                $data['records'][] = ['id' => bin2hex(random_bytes(6)), 'src' => $key, 'student' => $studentId, 'text' => $text, 'ts' => (int)($sub['submittedAt'] ?? time())];
             });
         }
-        Exams::setSubmissionStudent($examId, $sid, $class, $studentId, $topic);
+        Exams::setSubmissionStudent($examId, $sid, $class, $studentId);
     }
 
     /**
      * Read-only: every record of a class (students must already be unlocked). Used by the
      * /newadmin overview; it never writes anything.
      *
-     * @return list<array{id: string, student: string, topic: string, text: string, ts: int, src?: string}>
+     * @return list<array{id: string, student: string, text: string, ts: int, src?: string}>
      */
     public static function allRecords(string $classSlug): array
     {
@@ -646,43 +642,30 @@ final class Spr
 
     // ---------- Records ----------
 
-    /** @return array<string, int> topic slug => number of records, for one student */
-    public static function recordCounts(string $classSlug, string $studentId): array
-    {
-        $counts = [];
-        foreach (self::load($classSlug)['records'] as $r) {
-            if ($r['student'] === $studentId) {
-                $counts[$r['topic']] = ($counts[$r['topic']] ?? 0) + 1;
-            }
-        }
-        return $counts;
-    }
-
-    /** @return list<array{id: string, student: string, topic: string, text: string, ts: int}> newest first */
-    public static function listRecords(string $classSlug, string $studentId, string $topicSlug): array
+    /** @return list<array{id: string, student: string, text: string, ts: int, src?: string}> newest first */
+    public static function listRecords(string $classSlug, string $studentId): array
     {
         $out = array_values(array_filter(
             self::load($classSlug)['records'],
-            fn($r) => $r['student'] === $studentId && $r['topic'] === $topicSlug
+            fn($r) => $r['student'] === $studentId
         ));
         usort($out, fn($a, $b) => $b['ts'] <=> $a['ts']);
         return $out;
     }
 
-    public static function addRecord(string $classSlug, string $studentId, string $topicSlug, string $text): void
+    public static function addRecord(string $classSlug, string $studentId, string $text): void
     {
         $text = trim(str_replace("\r\n", "\n", $text));
         if ($text === '') {
             throw new StorageException(I18n::ui('Record text cannot be empty.'));
         }
-        self::mutate($classSlug, function (array &$data) use ($studentId, $topicSlug, $text) {
+        self::mutate($classSlug, function (array &$data) use ($studentId, $text) {
             if (!in_array($studentId, array_column($data['students'], 'id'), true)) {
                 throw new StorageException(I18n::ui('Student not found.'));
             }
             $data['records'][] = [
                 'id' => bin2hex(random_bytes(6)),
                 'student' => $studentId,
-                'topic' => $topicSlug,
                 'text' => $text,
                 'ts' => time(),
             ];

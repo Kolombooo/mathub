@@ -13,7 +13,7 @@ import { App as AntApp } from 'antd';
 
 interface TopicData {
   class: { slug: string; title: string };
-  topic: { slug: string; title: string; lang: string; recordStudents: number | null };
+  topic: { slug: string; title: string; lang: string };
   materials: { slug: string; title: string; changedAt: number | null }[];
   uploads: { filename: string; size: number; url: string }[];
   languages: { code: string; name: string }[];
@@ -107,9 +107,6 @@ export function TopicPage() {
         title={data?.topic.title ?? '…'}
         extra={
           <>
-            {data?.topic.recordStudents ? (
-              <Link to={`/newadmin/classes/${enc(classSlug)}?tab=students`}>{t('{n} students with records', { n: data.topic.recordStudents })}</Link>
-            ) : null}
             <Button icon={<SettingOutlined />} onClick={() => setSettings(true)}>
               {t('Topic settings')}
             </Button>
