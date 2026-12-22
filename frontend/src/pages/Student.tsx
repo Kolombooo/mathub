@@ -98,7 +98,15 @@ export function StudentPage() {
                         <a key="d" style={{ color: '#ff4d4f' }} onClick={() => setRemoving(rec.id)}>{t('Delete')}</a>,
                       ]}
                     >
-                      <List.Item.Meta title={<Typography.Text type="secondary">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>} description={<div style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>{rec.text}</div>} />
+                      <List.Item.Meta title={<Typography.Text type="secondary">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>} description={
+                        <div style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>
+                          {rec.src && rec.src.includes('/') ? (
+                            <Link to={`/newadmin/exams/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}>{rec.text}</Link>
+                          ) : (
+                            rec.text
+                          )}
+                        </div>
+                      } />
                     </List.Item>
                   )}
                 />

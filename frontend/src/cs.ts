@@ -97,6 +97,7 @@ export const cs: Record<string, string> = {
   'Copy link': 'Kopírovat odkaz',
   'Copy of variant': 'Kopie varianty',
   Copy: 'Kopírovat',
+  Copied: 'Zkopírováno',
   'Correct:': 'Správně:',
   'Create a new recovery code': 'Vytvořit nový obnovovací kód',
   'Create a new recovery code?': 'Vytvořit nový obnovovací kód?',

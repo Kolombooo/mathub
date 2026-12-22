@@ -691,6 +691,19 @@ final class Exams
         self::writeJson(self::examDir($examId) . '/exam.json', $exam);
     }
 
+    public static function setPublished(string $examId, bool $published): void
+    {
+        $exam = self::rawExam($examId);
+        if ($exam === null) {
+            throw new StorageException(I18n::ui('Exam not found.'));
+        }
+        if ($published && empty($exam['contentId'])) {
+            throw new StorageException(I18n::ui('Select an exam content before publishing.'));
+        }
+        $exam['published'] = $published;
+        self::writeJson(self::examDir($examId) . '/exam.json', $exam);
+    }
+
     public static function deleteExam(string $examId): void
     {
         $dir = self::examDir($examId);

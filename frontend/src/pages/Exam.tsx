@@ -117,7 +117,9 @@ export function ExamPage() {
         tag={tag}
         extra={
           <Space wrap>
-            {tab === 'results' ? null : (
+            {tab === 'results' ? (
+              exam.published ? <Button danger loading={saving} onClick={() => save(false)}>{t('Unpublish')}</Button> : null
+            ) : (
               <>
                 <Button icon={<FullscreenOutlined />} onClick={() => setSharing(true)} disabled={exam.variantKeys.length === 0}>
                   {t('Show for students')}
@@ -127,6 +129,7 @@ export function ExamPage() {
                   menu={{
                     items: [
                       { key: 'results', label: t('Open results'), onClick: () => setParams({ tab: 'results' }) },
+                      ...(exam.published ? [{ key: 'unpublish', label: t('Unpublish'), onClick: () => save(false) }] : []),
                       { key: 'del', label: t('Delete exam…'), danger: true, onClick: () => setRemoving(true) },
                     ],
                   }}
