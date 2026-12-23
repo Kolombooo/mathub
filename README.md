@@ -27,30 +27,23 @@ php -S localhost:8000 -t public public/router.php
 
 Then open http://localhost:8000.
 
-## Admin panel
+## Teacher dashboard (`/newadmin`)
 
-Visit `/admin/login`. A default account is created automatically on first
-run:
+Visit `/newadmin`. A default account is created automatically on first run:
 
 - username: `teacher`
 - password: `changeme`
 
-**Change the password immediately** via `/admin/account` after your first
-login.
+If you are still on the default password, the dashboard makes you choose your own on first login.
 
-From the admin panel you can:
+`/newadmin` is a teacher dashboard built with React and Ant Design: Today, classes and topics, materials, student records, papers, exams, a marking queue, Czech/English and light/dark/phone layouts. From it you can:
 
-- Create/rename/delete classes and topics
-- Write materials with a WYSIWYG Markdown editor (drag-and-drop image
-  upload, and a button to attach PDFs/other files as links)
-- Reorder materials within a topic
+- Create/rename/delete classes and topics, and reorder them
+- Write materials with a WYSIWYG Markdown editor (drag-and-drop image upload, and a button to attach PDFs/other files as links), and reorder materials within a topic
 - Manage uploaded files per topic
+- Build papers and exams, and mark submissions
 
-## Teacher dashboard (`/newadmin`)
-
-`/newadmin` is a redesigned teacher dashboard built with React and Ant Design: Today, classes and topics, student records, papers, exams, a marking queue, Czech/English and light/dark/phone layouts. The classic `/admin` panel is unchanged and keeps working.
-
-It reads and writes the same files as `/admin` (`content/`, `data/`) through the existing `Storage`, `Exams`, `Spr` and `Auth` classes, so the on-disk format does not change and both panels can be used side by side. The JSON API lives in `src/routes/newadmin.php`. Every request is authenticated and mutating requests need the session's CSRF token. If you are still on the default password, the dashboard makes you choose your own on first login.
+It reads and writes files in `content/` and `data/` through the `Storage`, `Exams`, `Spr` and `Auth` classes. The JSON API lives in `src/routes/newadmin.php`. Every request is authenticated and mutating requests need the session's CSRF token. The former server-rendered `/admin` panel was removed; `GET /admin...` redirects to `/newadmin`, and the old code is in git history.
 
 The front-end source is in `frontend/` and has to be built once; the Docker image does this for you.
 
@@ -89,10 +82,10 @@ password or the recovery code the data cannot be decrypted. Requires the PHP
 There are two object types:
 
 - **Exam content** – a titled series of questions, kept in the teacher's
-  library (admin → *Exam content library*). Build it once, reuse it.
+  library (*Papers* in the teacher dashboard). Build it once, reuse it.
 - **Exam** – global: not tied to any class, topic or lesson. It has its own
   **code**, its own language and uses exactly one exam content (one content can
-  serve several exams). Teachers manage them under admin → *Exams*.
+  serve several exams). Teachers manage them under *Exams* in the teacher dashboard.
 
 Students have no accounts: they type the exam code on the home page, then their name and surname, and start.
 
@@ -197,8 +190,7 @@ migration (marker `data/.exam_global_v3`) moves `data/exams/<class>/<exam>/` to
 `data/exams/<exam>/` (an id used in two classes gets a `-2` suffix), keeps every
 submission, file and draft, gives each exam its class's language as its own and
 drops its topic/material. Browser-side drafts are keyed by the exam id only
-now, so avoid upgrading while students are mid-exam. Old `/admin/classes/<class>/exams/...`
-links redirect.
+now, so avoid upgrading while students are mid-exam.
 
 **Upgrading from the per-class-code layout:** on first request the app runs a
 non-destructive migration (marker file `data/.exam_architecture_v2`). Each

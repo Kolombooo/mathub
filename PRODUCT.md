@@ -16,7 +16,7 @@ MatHub is a self-hosted material hub where one teacher publishes class materials
 Simple and self-hosted: one teacher owns everything. Content is plain files under `content/` and `data/`, backed up by copying directories, with no student accounts and no vendor. A hosted LMS (Google Classroom, Moodle) cannot truthfully claim this.
 
 ## Operating Context
-Teacher works in an admin panel (`/admin`) with a WYSIWYG Markdown editor, drag-and-drop image upload and a reusable exam content library. Students use the public site: browse classes, topics and materials, or type an exam code on the home page. An exam is one page; answers stay in the browser and are submitted in a single request at the end.
+Teacher works in a dashboard (`/newadmin`) with a WYSIWYG Markdown editor, drag-and-drop image upload and a reusable exam content library. Students use the public site: browse classes, topics and materials, or type an exam code on the home page. An exam is one page; answers stay in the browser and are submitted in a single request at the end.
 
 ## Capabilities and Constraints
 - PHP 8.0+, Composer (`league/commonmark`), file-based storage, Apache/Docker deployment.
@@ -30,7 +30,6 @@ Teacher works in an admin panel (`/admin`) with a WYSIWYG Markdown editor, drag-
 
 ## Known Pain Points (confirmed by the teacher)
 - Building exams is the roughest part of the teacher workflow.
-- Admin navigation (structure of `/admin`) is unsatisfying.
 - The public student side (home, browsing, material pages, exam flow) is fine as is; do not restructure it.
 - Specifics of what is wrong are not yet captured; resolve them in `shape` before redesigning.
 

@@ -19,6 +19,6 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: { '/newadmin/api': 'http://localhost:8000', '/media': 'http://localhost:8000', '/admin': 'http://localhost:8000' },
+    proxy: { '/newadmin/api': 'http://localhost:8000', '/media': 'http://localhost:8000' },
   },
 });

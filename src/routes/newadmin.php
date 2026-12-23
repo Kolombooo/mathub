@@ -5,8 +5,8 @@
 // /newadmin/... page and a JSON API under /newadmin/api/....
 //
 // DATA SAFETY: this file never touches files in content/ or data/ itself. Every read and every
-// write goes through the same Storage / Exams / Spr / Auth methods the classic /admin panel
-// uses, so the on-disk formats are exactly the ones already hosted. Read endpoints (GET) are
+// write goes through the Storage / Exams / Spr / Auth classes, so the on-disk formats are the
+// ones already hosted (the classic /admin panel that used them too has been removed). Read endpoints (GET) are
 // read-only: the students list files new roster-exam submissions as records, but only when some are waiting (Spr::syncExamsIfPending).
 // Destructive calls validate that their target exists and that slugs cannot escape their folder.
 
@@ -497,7 +497,7 @@ try {
             na_out(['ok' => true]);
         }
         if ($n === 2 && $method === 'DELETE') {
-            // Same call as /admin. The class was verified to exist (and its slug to be a plain
+            // The class was verified to exist (and its slug to be a plain
             // folder name) above, so this can never be pointed at the content root.
             Storage::deleteClass($classSlug);
             na_out(['ok' => true]);
@@ -573,7 +573,7 @@ try {
                         na_out([
                             'slug' => $materialSlug,
                             'title' => Storage::getMaterialTitle($classSlug, $topicSlug, $materialSlug),
-                            // Same split the classic editor does: the first "# Title" line is the title.
+                            // The first "# Title" line is the title.
                             'body' => preg_replace('/^#\s+.*\r?\n\r?\n?/', '', $content, 1),
                             'class' => ['slug' => $classSlug, 'title' => $classTitle],
                             'topic' => ['slug' => $topicSlug, 'title' => $topicTitle],
@@ -986,6 +986,29 @@ try {
             }
             $subExam = Exams::getExam($examId, $sub['variant'] ?? null); // the variant this student sat
 
+            // A file the student uploaded with the submission (a drawing). Same headers as the
+            // original /admin route: student uploads are untrusted, so only known-safe image
+            // types are rendered inline and everything else downloads.
+            if ($n === 6 && $api[4] === 'files' && $method === 'GET') {
+                $file = Exams::submissionFile($examId, $sid, $api[5]);
+                if ($file === null) {
+                    na_err(I18n::ui('Not found'), 404);
+                }
+                $name = basename($api[5]);
+                header('X-Content-Type-Options: nosniff');
+                header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+                if ($file['inline']) {
+                    header('Content-Type: ' . ($file['ext'] === 'jpg' ? 'image/jpeg' : 'image/' . $file['ext']));
+                    header('Content-Disposition: inline; filename="' . $name . '"');
+                } else {
+                    header('Content-Type: application/octet-stream');
+                    header('Content-Disposition: attachment; filename="' . $name . '"');
+                }
+                header('Content-Length: ' . filesize($file['path']));
+                readfile($file['path']);
+                exit;
+            }
+
             if ($n === 4 && $method === 'GET') {
                 $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted'));
                 usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
@@ -1008,7 +1031,7 @@ try {
                     'queue' => $items,
                     'queuePosition' => $pos === false ? null : $pos,
                     'rosterOptions' => $rosterOptions(),
-                    'filesBase' => '/admin/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
+                    'filesBase' => '/newadmin/api/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
                 ]);
             }
 
@@ -1019,12 +1042,12 @@ try {
                     $v = $given[$q['id']] ?? null;
                     $v = str_replace(',', '.', trim((string)$v));
                     // Blank = not scored yet. Scores are not capped at the question's points so
-                    // teachers can award bonus points (same as /admin).
+                    // teachers can award bonus points.
                     $scores[$q['id']] = $v !== '' && is_numeric($v) ? round((float)$v, 2) : null;
                 }
                 $action = na_str($in, 'action', 'save');
                 $comment = mb_substr(na_str($in, 'comment'), 0, 5000);
-                // Locked read-modify-write, exactly as in /admin: a late beacon cannot overwrite the marks.
+                // Locked read-modify-write, a late beacon cannot overwrite the marks.
                 Exams::mutateSubmission($examId, $sid, function (array $s) use ($scores, $comment, $action): array {
                     $s['scores'] = $scores;
                     $s['comment'] = $comment;
