@@ -788,8 +788,8 @@
         (data.assignment.questions || []).forEach(function (q) { state.qtypes[q.id] = q.type; });
         applyDeadline(data.deadlineAt, data.serverTime);
         if (!resumed) { state.answers = {}; state.codeAt = {}; }
-        if (state.type !== 'exam') {
-            // Classwork/homework: the server holds the saved work. It wins over this browser's copy.
+        if (state.type !== 'exam' || data.answers) {
+            // Classwork/homework (or a reopened exam): the server holds the saved work. It wins over this browser's copy.
             var saved = data.answers || {};
             var base = {};
             Object.keys(state.answers || {}).forEach(function (k) { base[k] = state.answers[k]; });

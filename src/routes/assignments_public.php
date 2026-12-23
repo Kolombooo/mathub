@@ -159,8 +159,9 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
         // Code autosaved on the server (code exams): {questionId: {code, at}}.
         'drafts' => (object)((Assignments::readDraft($assignmentId, $sid)['answers'] ?? [])),
     ];
-    if (!$isExam) {
-        // Classwork/homework: the saved answers come back so the work can be continued or looked at again.
+    if (!$isExam || (!$readOnly && !empty($sub['unlockedAt']))) {
+        // Classwork/homework, or an exam the teacher reopened: the saved answers come back so the work can
+        // be continued (or looked at again). An ordinary exam never gets its answers back.
         $out['answers'] = (object)Assignments::answersForStudent($assignment, $sub);
         $out['drafts'] = (object)[];
     }
@@ -186,7 +187,9 @@ if ($method === 'GET' && count($decoded) === 5 && $decoded[0] === 'assignments' 
     [, $assignmentId, , $sid, $name] = $decoded;
     session_write_close();
     $assignment = Assignments::getAssignment($assignmentId);
-    $file = $assignment !== null && Assignments::typeOf($assignment) !== 'exam' && preg_match('/^[A-Za-z0-9_-]+\.png$/', $name)
+    $fileSub = $assignment !== null ? Assignments::getSubmission($assignmentId, $sid) : null;
+    $mayView = $assignment !== null && (Assignments::typeOf($assignment) !== 'exam' || (($fileSub['status'] ?? '') === 'working' && !empty($fileSub['unlockedAt'])));
+    $file = $mayView && preg_match('/^[A-Za-z0-9_-]+\.png$/', $name)
         ? Assignments::submissionFile($assignmentId, $sid, $name) : null;
     if ($file === null) {
         notFound();
