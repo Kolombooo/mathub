@@ -16,6 +16,18 @@ if (str_starts_with($oauthPath, '/oauth/') || str_starts_with($oauthPath, '/.wel
     exit;
 }
 
+// Keep PHP sessions in the data volume. The default location (/var/lib/php/sessions) lives inside the
+// container, so a rebuild/restart would wipe every session mid-exam: students' CSRF tokens (and the teacher's
+// login) would stop matching and submitting would fail. data/ is a mounted volume and survives rebuilds.
+$sessionDir = dirname(__DIR__) . '/data/sessions';
+if (!is_dir($sessionDir)) {
+    @mkdir($sessionDir, 0700, true);
+}
+if (is_dir($sessionDir) && is_writable($sessionDir)) {
+    session_save_path($sessionDir);
+    ini_set('session.gc_maxlifetime', '86400'); // custom path: PHP's own GC is the only cleaner
+}
+
 session_start();
 
 require dirname(__DIR__) . '/vendor/autoload.php';
