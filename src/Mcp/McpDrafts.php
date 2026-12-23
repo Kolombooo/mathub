@@ -1,0 +1,61 @@
+<?php
+
+/**
+ * Staged marks. The MCP server can only write here, never to a submission.
+ * A draft is one file per submission in data/mcp/drafts/<exam>/<sid>.json. The
+ * teacher sees it in the marking screen, loads it into the form, and saves with
+ * the normal marking flow; only then do marks reach the submission.
+ */
+final class McpDrafts
+{
+    private static function path(string $examId, string $sid): ?string
+    {
+        if (!Exams::validId($examId) || !preg_match('/^[a-f0-9]{20}$/', $sid)) {
+            return null;
+        }
+        return Config::dataDir() . '/mcp/drafts/' . $examId . '/' . $sid . '.json';
+    }
+
+    public static function get(string $examId, string $sid): ?array
+    {
+        $path = self::path($examId, $sid);
+        if ($path === null || !is_file($path)) {
+            return null;
+        }
+        $d = json_decode((string)file_get_contents($path), true);
+        return is_array($d) ? $d : null;
+    }
+
+    /** @param array<string,float|int> $scores @param array<string,string> $rationale */
+    public static function put(string $examId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
+    {
+        $path = self::path($examId, $sid);
+        if ($path === null) {
+            throw new StorageException('Invalid submission.');
+        }
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0770, true);
+        }
+        $draft = ['scores' => $scores, 'comment' => $comment, 'rationale' => $rationale, 'createdAt' => time(), 'tokenId' => $tokenId];
+        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (file_put_contents($tmp, json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX) === false || !rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new StorageException('Could not stage marks.');
+        }
+        return $draft;
+    }
+
+    public static function delete(string $examId, string $sid): void
+    {
+        $path = self::path($examId, $sid);
+        if ($path !== null) {
+            @unlink($path);
+        }
+    }
+
+    public static function count(string $examId): int
+    {
+        return Exams::validId($examId) ? count(glob(Config::dataDir() . '/mcp/drafts/' . $examId . '/*.json') ?: []) : 0;
+    }
+}

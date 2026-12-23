@@ -14,3 +14,4 @@
 # /newadmin frontend build output (built by `npm run build` in frontend/, and by the Docker image)
 /public/assets/newadmin/
 /frontend/node_modules/
+/data/mcp/

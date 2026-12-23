@@ -4,12 +4,12 @@ final class Config
 {
     public static function contentDir(): string
     {
-        return dirname(__DIR__) . '/content';
+        return rtrim((string)(getenv('MATHUB_CONTENT_DIR') ?: dirname(__DIR__) . '/content'), '/');
     }
 
     public static function dataDir(): string
     {
-        return dirname(__DIR__) . '/data';
+        return rtrim((string)(getenv('MATHUB_DATA_DIR') ?: dirname(__DIR__) . '/data'), '/');
     }
 
     public static function usersFile(): string
