@@ -72,14 +72,6 @@ final class Auth
         return !empty($_SESSION['authenticated']);
     }
 
-    public static function requireLogin(): void
-    {
-        if (!self::isLoggedIn()) {
-            header('Location: /admin/login');
-            exit;
-        }
-    }
-
     public static function changePassword(string $currentPassword, string $newPassword): bool
     {
         $user = self::loadUser();
