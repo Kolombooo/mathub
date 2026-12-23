@@ -74,6 +74,7 @@ src/                    PHP classes (classmap autoloaded)
   Storage.php           Classes/topics/materials/uploads on disk (+ StorageException)
   Assignments.php             Papers ("exam content"), exams, submissions, scoring, guard events, drafts, essay sanitizer
   Spr.php               Encrypted student records + roster matching
+  Backup.php            Streamed ZIP backup of content/ + data/
   SubmissionExport.php  ZIP of PDFs / source files
   Mcp/                  MCP server, gateway, OAuth, tokens, drafts (see §11)
   routes/               newadmin.php (teacher API+SPA shell), assignments_public.php, mcp.php, oauth.php
@@ -156,14 +157,14 @@ Endpoints (prefix `/newadmin/api/`):
 |---|---|
 | Session/auth | `GET session`; `POST login`, `recover`, `logout`; `POST account/password`; `GET recovery-code/current`; `POST recovery-code/acknowledge`, `recovery-code/regenerate` |
 | Claude/MCP | `GET mcp` (url + connections); `POST mcp/tokens`; `DELETE mcp/connections/{id}` |
-| Overview | `GET nav` (class list + toMark badge); `GET today`; `GET storage` (`Storage::usage`: sizes of content/ and data/ by category + 10 largest uploads) |
+| Overview | `GET nav` (class list + toMark badge); `GET today`; `GET storage` (`Storage::usage`: sizes of content/ and data/ by category + 10 largest uploads); `POST storage/backup` (`Backup::stream`: ZIP of content/ + data/, minus MCP tokens/OAuth state, locks, temp files) |
 | Classes | `GET/POST classes`; `GET/PUT/DELETE classes/{c}` |
 | Topics | `…/classes/{c}/topics` (GET/POST), `POST …/topics/order`, `…/topics/{t}` (GET/PUT/DELETE) |
 | Materials | `…/topics/{t}/materials` (GET/POST), `POST …/materials/order`, `…/materials/{m}` (GET/PUT/DELETE) |
 | Uploads | `…/topics/{t}/uploads` (GET/POST), `DELETE …/uploads/{file}` |
 | Students (SPR, needs unlock) | `…/classes/{c}/students` (GET, POST bulk add by names), `…/students/{id}` (GET/PUT rename/DELETE), `…/students/{id}/records` (POST), `…/records/{rid}` (PUT/DELETE) |
 | Papers | `GET/POST papers`; `GET/PUT/DELETE papers/{id}` (`?variant=`); `POST papers/{id}/duplicate`; `POST papers/{id}/variants`; `DELETE papers/{id}/variants/{key}`; `GET papers/{id}/variants/{key}/export`; `POST …/import` |
-| Assignments | `GET/POST assignments`; `GET assignments/options`; `GET/PUT/DELETE assignments/{id}`; `POST assignments/{id}/publish`; `POST assignments/{id}/paper` (attach or create paper); `GET assignments/{id}/results` |
+| Assignments | `GET/POST assignments`; `GET assignments/options`; `GET/PUT/DELETE assignments/{id}`; `POST assignments/{id}/publish`; `POST assignments/{id}/paper` (attach or create paper); `GET assignments/{id}/results` (rows + `questionStats` from `Assignments::questionStats`: per variant/question average, blank/unmarked counts, option counts, common wrong answers); `POST assignments/{id}/claude-drafts/accept` (bulk: `Assignments::markFromDraft` applies each staged draft over the auto-scores and marks it; drafts leaving a question unscored are skipped) |
 | Submissions | `POST assignments/{id}/submissions/export` (ZIP), `force-submit`, `auto-assign`, `bulk-delete`; `GET/PUT/DELETE assignments/{id}/submissions/{sid}` (PUT = save scores/comment, `action: mark` marks it and returns `next`); `GET …/{sid}/files/{name}`; `DELETE …/{sid}/claude-draft`; `POST …/{sid}/assign` |
 
 Marking flow: a submission has `status` `working` → `submitted` → `marked`. Marking queue = `submitted` submissions ordered by `submittedAt`; the GET response includes `questions`, `queue`, `queuePosition`, `claudeDraft` (from `McpDrafts`), `liveDraft`.

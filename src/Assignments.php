@@ -1254,6 +1254,128 @@ final class Assignments
     }
 
     /**
+     * Applies marks staged by Claude to a submitted (not yet marked) attempt and marks it,
+     * exactly like loading the draft in the marking screen and pressing Mark. The draft only
+     * overlays the existing (automatic) scores. Returns false, changing nothing, when the
+     * attempt is not waiting to be marked or some question would stay unscored.
+     *
+     * @param array<string,mixed> $draftScores
+     */
+    public static function markFromDraft(string $assignmentId, string $sid, array $draftScores, string $draftComment): bool
+    {
+        $assignment = self::getAssignmentForSubmission($assignmentId, $sid);
+        if ($assignment === null) {
+            return false;
+        }
+        $done = false;
+        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $draftScores, $draftComment, &$done): ?array {
+            if (($sub['status'] ?? '') !== 'submitted') {
+                return null;
+            }
+            $scores = [];
+            foreach ($assignment['questions'] as $q) {
+                $id = $q['id'];
+                $v = $draftScores[$id] ?? null;
+                if (is_numeric($v)) {
+                    $scores[$id] = round((float)$v, 2);
+                } elseif (isset($sub['scores'][$id]) && is_numeric($sub['scores'][$id])) {
+                    $scores[$id] = round((float)$sub['scores'][$id], 2);
+                } else {
+                    return null; // would leave a question unscored
+                }
+            }
+            $sub['scores'] = $scores;
+            if (trim($draftComment) !== '') {
+                $sub['comment'] = mb_substr($draftComment, 0, 5000);
+            }
+            $sub['status'] = 'marked';
+            $sub['markedAt'] = time();
+            $done = true;
+            return $sub;
+        });
+        return $done;
+    }
+
+    /**
+     * Per-question statistics over the submitted and marked attempts, per variant: average
+     * score, how many left it blank or are still unscored, how often each option was chosen
+     * and the most common wrong typed answers. For the teacher only (it shows correct answers).
+     */
+    public static function questionStats(string $assignmentId): array
+    {
+        $base = self::getAssignment($assignmentId);
+        if ($base === null) {
+            return [];
+        }
+        $keys = $base['variantKeys'];
+        $byVariant = array_fill_keys($keys, []);
+        foreach (self::listSubmissions($assignmentId) as $sub) {
+            if (!in_array($sub['status'] ?? '', ['submitted', 'marked'], true)) {
+                continue;
+            }
+            $byVariant[self::resolveVariant(['variants' => array_map(fn($k) => ['key' => $k], $keys)], $sub['variant'] ?? null)][] = $sub;
+        }
+        $out = [];
+        foreach ($keys as $key) {
+            $subs = $byVariant[$key];
+            $questions = [];
+            foreach ((self::getAssignment($assignmentId, $key)['questions'] ?? []) as $q) {
+                $id = $q['id'];
+                $pts = (float)$q['points'];
+                $answered = 0;
+                $scored = 0;
+                $sum = 0.0;
+                $full = 0;
+                $choices = [];
+                foreach ($q['options'] ?? [] as $o) {
+                    $choices[$o['id']] = ['text' => $o['text'], 'correct' => !empty($o['correct']), 'count' => 0];
+                }
+                $wrong = [];
+                foreach ($subs as $sub) {
+                    $a = $sub['answers'][$id] ?? null;
+                    $blank = $a === null || $a === '' || $a === [] || (is_string($a) && trim(strip_tags($a)) === '');
+                    $score = $sub['scores'][$id] ?? null;
+                    if (!$blank) {
+                        $answered++;
+                        foreach ((array)(is_array($a) ? $a : [$a]) as $pick) {
+                            if (is_string($pick) && isset($choices[$pick])) {
+                                $choices[$pick]['count']++;
+                            }
+                        }
+                    }
+                    if ($score !== null && is_numeric($score)) {
+                        $scored++;
+                        $sum += (float)$score;
+                        if ($pts > 0 && (float)$score >= $pts) {
+                            $full++;
+                        }
+                        if (!$blank && is_string($a) && in_array($q['type'], ['short_text', 'number'], true) && (float)$score < $pts) {
+                            $n = self::norm($a);
+                            $wrong[$n] = ['text' => mb_substr(trim($a), 0, 80), 'count' => ($wrong[$n]['count'] ?? 0) + 1];
+                        }
+                    }
+                }
+                usort($wrong, fn($x, $y) => $y['count'] <=> $x['count']);
+                $questions[] = [
+                    'id' => $id,
+                    'type' => $q['type'],
+                    'text' => mb_substr(trim(strip_tags((string)$q['text'])), 0, 140),
+                    'points' => $pts,
+                    'answered' => $answered,
+                    'scored' => $scored,
+                    'unscored' => count($subs) - $scored,
+                    'full' => $full,
+                    'avg' => $scored > 0 ? round($sum / $scored, 2) : null,
+                    'choices' => array_values($choices),
+                    'commonWrong' => array_slice($wrong, 0, 3),
+                ];
+            }
+            $out[] = ['variant' => $key, 'count' => count($subs), 'questions' => $questions];
+        }
+        return $out;
+    }
+
+    /**
      * Finalises a submission. $payload is the decoded JSON body from the client
      * ({answers: {qid: value}, events: [...]}), $files is the $_FILES array
      * (keys "file_<qid>"). Throws StorageException when it cannot be accepted.

@@ -1,4 +1,6 @@
-import { Alert, Card, Col as GridCol, Row, Skeleton, Table, Tooltip } from 'antd';
+import { Alert, Button, Card, Col as GridCol, Row, Skeleton, Table, Tooltip } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
+import { getCsrf } from '../api';
 import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
 import { fmtBytes } from '../util';
@@ -87,6 +89,16 @@ export function StoragePage() {
             <div style={{ margin: '12px 0 16px', opacity: 0.7 }}>
               {t('Total')}: {fmtBytes(grand)}
             </div>
+            <Card title={t('Backup')} style={{ marginBottom: 16 }}>
+              <p style={{ marginTop: 0 }}>
+                {t('Download everything MatHub stores (classes, materials, uploads, papers, assignments, submissions and the encrypted student records) as one ZIP. Keep it private: it contains the account password hash and the wrapped record key. Claude connections are not included.')}
+              </p>
+              <form method="post" action="/newadmin/api/storage/backup" style={{ margin: 0 }}>
+                <input type="hidden" name="csrf_token" value={getCsrf()} />
+                <Button type="primary" icon={<DownloadOutlined />} htmlType="submit">{t('Download backup')}</Button>
+                <span style={{ marginInlineStart: 12, opacity: 0.7 }}>{t('About {size} before compression', { size: fmtBytes(grand) })}</span>
+              </form>
+            </Card>
             <Card title={t('10 largest uploaded files')}>
               <Table
                 size="small"

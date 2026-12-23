@@ -433,6 +433,14 @@ try {
         na_out(Storage::usage(10));
     }
 
+    // Whole-site backup (content/ + data/) streamed as a ZIP. POST so it is CSRF-protected.
+    if ($n === 2 && $api[0] === 'storage' && $api[1] === 'backup' && $method === 'POST') {
+        @set_time_limit(0);
+        session_write_close(); // do not hold the session lock while the archive streams
+        Backup::stream();
+        exit;
+    }
+
     if ($n === 1 && $api[0] === 'today' && $method === 'GET') {
         $running = [];
         $queue = [];
@@ -968,9 +976,10 @@ try {
                     'lastSeenAt' => ($sub['status'] ?? '') === 'working' ? (int)(($sub['beat']['last'] ?? null) ?: ($sub['startedAt'] ?? 0)) : null,
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
                     'assigned' => na_assigned_name($assignment, $sub),
+                    'hasDraft' => ($sub['status'] ?? '') === 'submitted' && McpDrafts::get($assignmentId, $sub['id']) !== null,
                 ];
             }
-            na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions()]);
+            na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions(), 'questionStats' => Assignments::questionStats($assignmentId)]);
         }
 
         // Export selected submissions as a ZIP, streamed to the client (nothing is kept on the server).
@@ -979,6 +988,30 @@ try {
             @set_time_limit(0);
             SubmissionExport::stream($assignmentId, $ids);
             exit;
+        }
+
+        // Accept the marks Claude staged: each draft is applied and the attempt marked, like loading
+        // and saving it by hand. Drafts that would leave a question unscored are skipped.
+        if ($n === 4 && $api[2] === 'claude-drafts' && $api[3] === 'accept' && $method === 'POST') {
+            $only = is_array($in['sids'] ?? null) ? array_values(array_filter($in['sids'], 'is_string')) : null;
+            $accepted = 0;
+            $skipped = 0;
+            foreach (Assignments::listSubmissions($assignmentId) as $s) {
+                if (($s['status'] ?? '') !== 'submitted' || ($only !== null && !in_array($s['id'], $only, true))) {
+                    continue;
+                }
+                $draft = McpDrafts::get($assignmentId, $s['id']);
+                if ($draft === null) {
+                    continue;
+                }
+                if (Assignments::markFromDraft($assignmentId, $s['id'], (array)($draft['scores'] ?? []), (string)($draft['comment'] ?? ''))) {
+                    McpDrafts::delete($assignmentId, $s['id']);
+                    $accepted++;
+                } else {
+                    $skipped++;
+                }
+            }
+            na_out(['ok' => true, 'accepted' => $accepted, 'skipped' => $skipped]);
         }
 
         // Force-submit students who are still working: their autosaved work is filed as a submission.

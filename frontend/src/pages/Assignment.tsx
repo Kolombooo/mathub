@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Switch, Typography, Spin, Tag } from 'antd';
+import { Alert, Badge, Button, Card, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Segmented, Select, Space, Switch, Table, Typography, Spin, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -467,9 +467,29 @@ interface ResultRow {
   unlocked: boolean;
   deadlineAt: number | null;
   assigned: { id: string; name: string; class: string | null } | null;
+  hasDraft: boolean;
+}
+interface QuestionStat {
+  id: string;
+  type: string;
+  text: string;
+  points: number;
+  answered: number;
+  scored: number;
+  unscored: number;
+  full: number;
+  avg: number | null;
+  choices: { text: string; correct: boolean; count: number }[];
+  commonWrong: { text: string; count: number }[];
+}
+interface VariantStats {
+  variant: string;
+  count: number;
+  questions: QuestionStat[];
 }
 interface ResultsData {
   assignment: AssignmentSummary & { variantKeys: string[] };
+  questionStats: VariantStats[];
   rows: ResultRow[];
   now: number;
   rosterOptions: RosterOption[] | null;
@@ -502,6 +522,7 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
   const markedRows = rows.filter((r) => r.status === 'marked' && r.score != null && r.max);
   const avg = markedRows.length ? markedRows.reduce((s, r) => s + (r.score as number), 0) / markedRows.length : null;
   const avgMax = markedRows.length ? markedRows.reduce((s, r) => s + (r.max as number), 0) / markedRows.length : null;
+  const draftCount = rows.filter((r) => r.hasDraft).length;
   const selectedWorking = rows.filter((r) => selected.includes(r.id) && r.status === 'working');
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);
   const order = { submitted: 0, working: 1, marked: 2 } as const;
@@ -617,6 +638,28 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        {draftCount > 0 && (
+          <Button
+            onClick={() =>
+              Modal.confirm({
+                title: t('Accept Claude’s marks for {n} submissions?', { n: draftCount }),
+                content: t('Each attempt is marked with the scores and comment Claude staged. A draft that leaves a question unscored is skipped. Review them first if you are unsure.'),
+                okText: t('Accept and mark'),
+                cancelText: t('Cancel'),
+                onOk: async () => {
+                  const r = await run<{ accepted: number; skipped: number }>(() => api.post(`assignments/${enc(assignmentId)}/claude-drafts/accept`, {}));
+                  if (!r.ok || !r.data) return;
+                  if (r.data.skipped > 0) message.warning(t('Marked {a}, skipped {n} with unscored questions.', { a: r.data.accepted, n: r.data.skipped }));
+                  else message.success(t('Marked {a}.', { a: r.data.accepted }));
+                  reload();
+                  refreshNav();
+                },
+              })
+            }
+          >
+            {t('Accept Claude’s marks ({n})', { n: draftCount })}
+          </Button>
+        )}
         <span>
           <span className="live-dot" />
           {t('Live, updated {n} s ago', { n: ago })}
@@ -658,6 +701,7 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
           }
         />
       </Card>
+      <QuestionAnalytics stats={data?.questionStats ?? []} />
       <AssignModal
         assignmentId={assignmentId}
         row={assigning}
@@ -822,6 +866,74 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
         </div>
       )}
     </Space>
+  );
+}
+
+function QuestionAnalytics({ stats }: { stats: VariantStats[] }) {
+  const { t } = useI18n();
+  const shown = stats.filter((v) => v.count > 0);
+  if (!shown.length) return null;
+  return (
+    <Card title={t('How the questions went')}>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        {shown.map((v) => (
+          <div key={v.variant}>
+            {stats.length > 1 && <Typography.Title level={5}>{t('Variant')} {v.variant} · {t('{n} submissions', { n: v.count })}</Typography.Title>}
+            <Table<QuestionStat>
+              size="small"
+              pagination={false}
+              rowKey={(q) => q.id}
+              dataSource={v.questions}
+              scroll={{ x: true }}
+              columns={[
+                { title: '#', width: 40, render: (_: unknown, __: QuestionStat, i: number) => i + 1 },
+                { title: t('Question'), dataIndex: 'text', render: (x: string) => x || '—' },
+                {
+                  title: t('Average'),
+                  width: 220,
+                  render: (_: unknown, q: QuestionStat) =>
+                    q.avg == null || q.points <= 0 ? (
+                      <span style={{ opacity: 0.6 }}>{q.scored === 0 ? t('Not marked yet') : `${fmtScore(q.avg)}`}</span>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Progress percent={Math.round((q.avg / q.points) * 100)} size="small" style={{ margin: 0, minWidth: 110 }} status="normal" />
+                        <span style={{ whiteSpace: 'nowrap' }}>{fmtScore(q.avg)} / {fmtScore(q.points)}</span>
+                      </div>
+                    ),
+                },
+                { title: t('Blank'), width: 70, align: 'right' as const, render: (_: unknown, q: QuestionStat) => v.count - q.answered },
+                { title: t('Unmarked'), width: 90, align: 'right' as const, render: (_: unknown, q: QuestionStat) => q.unscored },
+                {
+                  title: t('Most common answers'),
+                  render: (_: unknown, q: QuestionStat) =>
+                    q.choices.length ? (
+                      <div>
+                        {q.choices.map((c, i) => (
+                          <div key={i} style={{ fontSize: 12 }}>
+                            <Tag color={c.correct ? 'green' : undefined} style={{ marginInlineEnd: 6 }}>{c.count}×</Tag>
+                            {c.text}
+                          </div>
+                        ))}
+                      </div>
+                    ) : q.commonWrong.length ? (
+                      <div>
+                        {q.commonWrong.map((c, i) => (
+                          <div key={i} style={{ fontSize: 12 }}>
+                            <Tag color="red" style={{ marginInlineEnd: 6 }}>{c.count}×</Tag>
+                            {c.text}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      '—'
+                    ),
+                },
+              ]}
+            />
+          </div>
+        ))}
+      </Space>
+    </Card>
   );
 }
 
