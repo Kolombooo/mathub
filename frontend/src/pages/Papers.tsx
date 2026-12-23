@@ -51,7 +51,7 @@ export function PapersPage() {
       key: 'usedBy',
       title: t('Used by'),
       kind: 'number',
-      render: (r) => (r.usedBy === 0 ? t('Not used') : r.usedBy === 1 ? t('1 exam') : t('{n} exams', { n: r.usedBy })),
+      render: (r) => (r.usedBy === 0 ? t('Not used') : r.usedBy === 1 ? t('1 assignment') : t('{n} assignments', { n: r.usedBy })),
     },
     {
       key: 'actions',
@@ -74,7 +74,7 @@ export function PapersPage() {
     <>
       <PageHeader
         title={t('Papers')}
-        subtitle={t("A paper is what's on the exam: the questions, essay prompt or code tasks. One paper can be used by many exams.")}
+        subtitle={t("A paper is what's on the assignment: the questions, essay prompt or code tasks. One paper can be used by many assignments.")}
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New paper')}</Button>}
       />
       <Page>
@@ -90,10 +90,10 @@ export function PapersPage() {
             { value: 'all', label: t('All papers') },
             { value: 'unused', label: t('Not used'), apply: (r) => r.filter((p) => p.usedBy === 0) },
           ]}
-          footer={t("A paper can't be deleted while an exam uses it.")}
+          footer={t("A paper can't be deleted while an assignment uses it.")}
           empty={
             <div style={{ textAlign: 'center' }}>
-              <p>{t('No papers yet. A paper holds the questions of an exam.')}</p>
+              <p>{t('No papers yet. A paper holds the questions of an assignment.')}</p>
               <Button type="primary" onClick={() => setCreating(true)}>{t('New paper')}</Button>
             </div>
           }
@@ -113,7 +113,7 @@ export function PapersPage() {
             }
           }}
         >
-          <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true, message: t('Exam content title cannot be empty.') }]}>
+          <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true, message: t('Paper title cannot be empty.') }]}>
             <Input autoFocus />
           </Form.Item>
           <Form.Item name="kind" label={t('Kind')} extra={t('The kind cannot be changed later.')}>
@@ -143,7 +143,7 @@ export function PapersPage() {
         {t('All its variants and questions are deleted. This cannot be undone.')}
       </Modal>
       <Modal open={!!blocked} title={t("This paper can't be deleted yet")} footer={<Button onClick={() => setBlocked(null)}>{t('Close')}</Button>} onCancel={() => setBlocked(null)}>
-        {t('{name} is used by {n} exam(s). Delete those exams or switch them to another paper first.', { name: blocked?.title ?? '', n: blocked?.usedBy ?? 0 })}
+        {t('{name} is used by {n} assignment(s). Delete those assignments or switch them to another paper first.', { name: blocked?.title ?? '', n: blocked?.usedBy ?? 0 })}
       </Modal>
     </>
   );

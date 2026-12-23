@@ -1,28 +1,34 @@
 <p class="breadcrumbs">
     <a href="/"><?= View::e(I18n::t($lang, 'breadcrumb.classes')) ?></a>
 </p>
-<h1><?= View::e($exam['title']) ?></h1>
+<h1><?= View::e($assignment['title']) ?></h1>
 
 <div id="exam-app"
-     data-start-url="/exams/<?= rawurlencode($exam['id']) ?>/start"
-     data-submit-url="/exams/<?= rawurlencode($exam['id']) ?>/submit/"
-     data-storage-key="mathub-exam-<?= View::e($exam['id']) ?>"
-     data-save-url="/exams/<?= rawurlencode($exam['id']) ?>/save/"
-     data-runner-url="/exams/code-runner?v=<?= (int)@filemtime(dirname(__DIR__) . '/runner/code_runner.html') ?>"
-     data-pyodide-base="<?= View::e(Exams::pyodideBase()) ?>"
-     data-event-url="/exams/<?= rawurlencode($exam['id']) ?>/event/"
-     data-settings="<?= View::e(json_encode(Exams::settingsOf($exam))) ?>"
+     data-start-url="/assignments/<?= rawurlencode($assignment['id']) ?>/start"
+     data-time-url="/assignments/<?= rawurlencode($assignment['id']) ?>/time/"
+     data-file-url="/assignments/<?= rawurlencode($assignment['id']) ?>/file/"
+     data-submit-url="/assignments/<?= rawurlencode($assignment['id']) ?>/submit/"
+     data-storage-key="mathub-exam-<?= View::e($assignment['id']) ?>"
+     data-save-url="/assignments/<?= rawurlencode($assignment['id']) ?>/save/"
+     data-runner-url="/assignments/code-runner?v=<?= (int)@filemtime(dirname(__DIR__) . '/runner/code_runner.html') ?>"
+     data-pyodide-base="<?= View::e(Assignments::pyodideBase()) ?>"
+     data-event-url="/assignments/<?= rawurlencode($assignment['id']) ?>/event/"
+     data-settings="<?= View::e(json_encode(Assignments::settingsOf($assignment))) ?>"
      data-csrf="<?= View::e(Csrf::token()) ?>">
 
     <?php
-    $examSettings = Exams::settingsOf($exam);
-    $examKind = $exam['kind'] ?? 'written';
-    $itemCount = count((array)($exam['questions'] ?? []));
+    $examSettings = Assignments::settingsOf($assignment);
+    $examKind = $assignment['kind'] ?? 'written';
+    $examType = Assignments::typeOf($assignment);
+    $itemCount = count((array)($assignment['questions'] ?? []));
     ?>
     <form id="exam-start" class="exam-start">
         <div class="exam-start-main">
             <p class="empty"><?= View::e(I18n::t($lang, 'exam.intro')) ?></p>
-            <?php $roster = Exams::rosterOf($exam); ?>
+            <?php if ($examType !== 'exam'): ?>
+            <p class="empty"><?= View::e(I18n::t($lang, 'exam.intro_return')) ?></p>
+            <?php endif; ?>
+            <?php $roster = Assignments::rosterOf($assignment); ?>
             <?php if ($roster !== null): ?>
             <label><?= View::e(I18n::t($lang, 'exam.student')) ?>
                 <select name="student_id" required>
@@ -46,13 +52,21 @@
         <aside class="exam-info" aria-label="<?= View::e(I18n::t($lang, 'exam.info_title')) ?>">
             <h2><?= View::e(I18n::t($lang, 'exam.info_title')) ?></h2>
             <dl>
+                <?php if ($examType === 'homework' && !empty($assignment['dueAt'])): ?>
+                    <dt><?= View::e(I18n::t($lang, 'exam.info_due')) ?></dt>
+                    <dd data-due="<?= (int)$assignment['dueAt'] ?>"><?= View::e(date('j. n. Y H:i', (int)$assignment['dueAt'])) ?></dd>
+                <?php elseif ($examType === 'exam'): ?>
                 <dt><?= View::e(I18n::t($lang, 'exam.info_time')) ?></dt>
                 <dd><?= $examSettings['timeLimitMin'] > 0
                     ? View::e(str_replace('{n}', (string)(int)$examSettings['timeLimitMin'], I18n::t($lang, 'exam.info_time_value')))
                     : View::e(I18n::t($lang, 'exam.info_no_limit')) ?></dd>
-                <?php if (count((array)($exam['variantKeys'] ?? [])) > 1): ?>
+                <?php else: ?>
+                <dt><?= View::e(I18n::t($lang, 'exam.info_time')) ?></dt>
+                <dd><?= View::e(I18n::t($lang, 'exam.info_no_limit')) ?></dd>
+                <?php endif; ?>
+                <?php if (count((array)($assignment['variantKeys'] ?? [])) > 1): ?>
                     <dt><?= View::e(I18n::t($lang, 'exam.info_variant')) ?></dt>
-                    <dd><?= View::e((string)($exam['variant'] ?? 'A')) ?></dd>
+                    <dd><?= View::e((string)($assignment['variant'] ?? 'A')) ?></dd>
                 <?php endif; ?>
                 <?php if ($examKind !== 'essay'): ?>
                     <dt><?= View::e(I18n::t($lang, $examKind === 'code' ? 'exam.info_assignments' : 'exam.info_questions')) ?></dt>
@@ -70,13 +84,13 @@
 
 <script type="application/json" id="exam-i18n"><?= json_encode($i18n, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php /* The 300 KB drawing library is only needed when the exam has a drawing question. */ ?>
-<?php if (array_filter((array)($exam['questions'] ?? []), fn($q) => ($q['type'] ?? '') === 'draw')): ?>
+<?php if (array_filter((array)($assignment['questions'] ?? []), fn($q) => ($q['type'] ?? '') === 'draw')): ?>
 <script src="<?= View::e(View::asset('/assets/vendor/fabric.min.js')) ?>"></script>
 <?php endif; ?>
-<?php if (($exam['kind'] ?? 'written') === 'essay'): ?>
+<?php if (($assignment['kind'] ?? 'written') === 'essay'): ?>
 <script src="<?= View::e(View::asset('/assets/exam_essay.js')) ?>"></script>
 <?php endif; ?>
-<?php if (($exam['kind'] ?? 'written') === 'code'): ?>
+<?php if (($assignment['kind'] ?? 'written') === 'code'): ?>
 <script src="<?= View::e(View::asset('/assets/vendor/codeeditor.min.js')) ?>"></script>
 <script src="<?= View::e(View::asset('/assets/exam_code.js')) ?>"></script>
 <?php endif; ?>

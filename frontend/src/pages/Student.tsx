@@ -126,7 +126,7 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
                         </Space>
                         <div className="record-text" style={{ marginTop: 4 }}>
                           {rec.src && rec.src.includes('/') ? (
-                            <Link to={`/newadmin/exams/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}><Markdown text={rec.text} /></Link>
+                            <Link to={`/newadmin/assignments/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}><Markdown text={rec.text} /></Link>
                           ) : (
                             <Markdown text={rec.text} />
                           )}

@@ -20,37 +20,39 @@ final class McpGateway
     public static function listAssignments(): array
     {
         $out = [];
-        foreach (Exams::allExams() as $exam) {
-            $stats = Exams::submissionStats($exam['id']);
+        foreach (Assignments::allAssignments() as $assignment) {
+            $stats = Assignments::submissionStats($assignment['id']);
             $out[] = [
-                'examId' => (string)$exam['id'],
-                'title' => (string)$exam['title'],
-                'kind' => (string)($exam['kind'] ?? 'written'),
-                'variants' => array_values($exam['variantKeys'] ?? ['A']),
-                'maxScore' => round(Exams::maxScore($exam), 2),
+                'examId' => (string)$assignment['id'],
+                'title' => (string)$assignment['title'],
+                'kind' => (string)($assignment['kind'] ?? 'written'),
+                'type' => Assignments::typeOf($assignment),
+                'variants' => array_values($assignment['variantKeys'] ?? ['A']),
+                'maxScore' => round(Assignments::maxScore($assignment), 2),
                 'toMark' => $stats['toMark'],
                 'marked' => $stats['marked'],
                 'working' => $stats['working'],
-                'stagedDrafts' => McpDrafts::count((string)$exam['id']),
+                'stagedDrafts' => McpDrafts::count((string)$assignment['id']),
             ];
         }
         return $out;
     }
 
     /** The marking scheme: questions with their correct answers. */
-    public static function assignment(string $examId, ?string $variant = null): ?array
+    public static function assignment(string $assignmentId, ?string $variant = null): ?array
     {
-        $exam = Exams::getExam($examId, $variant);
-        if ($exam === null) {
+        $assignment = Assignments::getAssignment($assignmentId, $variant);
+        if ($assignment === null) {
             return null;
         }
         return [
-            'examId' => (string)$exam['id'],
-            'title' => (string)$exam['title'],
-            'kind' => (string)($exam['kind'] ?? 'written'),
-            'variant' => (string)$exam['variant'],
-            'maxScore' => round(Exams::maxScore($exam), 2),
-            'questions' => array_map([self::class, 'question'], $exam['questions']),
+            'examId' => (string)$assignment['id'],
+            'title' => (string)$assignment['title'],
+            'kind' => (string)($assignment['kind'] ?? 'written'),
+                'type' => Assignments::typeOf($assignment),
+            'variant' => (string)$assignment['variant'],
+            'maxScore' => round(Assignments::maxScore($assignment), 2),
+            'questions' => array_map([self::class, 'question'], $assignment['questions']),
         ];
     }
 
@@ -78,10 +80,10 @@ final class McpGateway
     }
 
     /** @return list<array<string,mixed>> */
-    public static function listSubmissions(string $examId, string $status): array
+    public static function listSubmissions(string $assignmentId, string $status): array
     {
         $out = [];
-        foreach (Exams::listSubmissions($examId) as $sub) {
+        foreach (Assignments::listSubmissions($assignmentId) as $sub) {
             if ($status !== 'any' && ($sub['status'] ?? '') !== $status) {
                 continue;
             }
@@ -91,7 +93,7 @@ final class McpGateway
                 'status' => (string)$sub['status'],
                 'submittedAt' => $sub['submittedAt'] ?? null,
                 'late' => !empty($sub['late']),
-                'hasStagedMarks' => McpDrafts::get($examId, (string)$sub['id']) !== null,
+                'hasStagedMarks' => McpDrafts::get($assignmentId, (string)$sub['id']) !== null,
             ];
         }
         // Anonymous order: by submission time, not by name.
@@ -100,13 +102,13 @@ final class McpGateway
     }
 
     /** One submission: answers and existing marks, no identity. */
-    public static function submission(string $examId, string $sid): ?array
+    public static function submission(string $assignmentId, string $sid): ?array
     {
-        $sub = Exams::getSubmission($examId, $sid);
+        $sub = Assignments::getSubmission($assignmentId, $sid);
         if ($sub === null) {
             return null;
         }
-        $exam = Exams::getExam($examId, $sub['variant'] ?? null);
+        $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
         $answers = [];
         $files = [];
         foreach ((array)($sub['answers'] ?? []) as $qid => $a) {
@@ -116,16 +118,16 @@ final class McpGateway
             }
             $answers[(string)$qid] = $a;
         }
-        $draft = McpDrafts::get($examId, $sid);
+        $draft = McpDrafts::get($assignmentId, $sid);
         return [
             'submissionId' => (string)$sub['id'],
-            'examId' => $examId,
+            'examId' => $assignmentId,
             'variant' => $sub['variant'] ?? null,
             'status' => (string)$sub['status'],
             'submittedAt' => $sub['submittedAt'] ?? null,
             'late' => !empty($sub['late']),
-            'maxScore' => $exam === null ? null : round(Exams::maxScore($exam), 2),
-            'questions' => $exam === null ? [] : array_map([self::class, 'question'], $exam['questions']),
+            'maxScore' => $assignment === null ? null : round(Assignments::maxScore($assignment), 2),
+            'questions' => $assignment === null ? [] : array_map([self::class, 'question'], $assignment['questions']),
             'answers' => (object)$answers,
             'files' => (object)$files,
             'autoScores' => (object)(array)($sub['autoScores'] ?? []),
@@ -135,9 +137,9 @@ final class McpGateway
     }
 
     /** A drawing the student submitted, as raw PNG/JPEG bytes (inline-safe image types only). */
-    public static function image(string $examId, string $sid, string $file): ?array
+    public static function image(string $assignmentId, string $sid, string $file): ?array
     {
-        $f = Exams::submissionFile($examId, $sid, $file);
+        $f = Assignments::submissionFile($assignmentId, $sid, $file);
         if ($f === null || !$f['inline'] || filesize($f['path']) > 5 * 1024 * 1024) {
             return null;
         }
@@ -151,18 +153,18 @@ final class McpGateway
      * @param array<string,mixed> $scores qid => points
      * @param array<string,mixed> $rationale qid => short reason
      */
-    public static function stage(string $examId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
+    public static function stage(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
     {
-        $sub = Exams::getSubmission($examId, $sid);
+        $sub = Assignments::getSubmission($assignmentId, $sid);
         if ($sub === null) {
             throw new InvalidArgumentException('Unknown submission.');
         }
         if (($sub['status'] ?? '') !== 'submitted') {
             throw new InvalidArgumentException('Only submissions that are waiting to be marked (status "submitted") can receive staged marks.');
         }
-        $exam = Exams::getExam($examId, $sub['variant'] ?? null);
+        $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
         $points = [];
-        foreach ($exam['questions'] ?? [] as $q) {
+        foreach ($assignment['questions'] ?? [] as $q) {
             $points[(string)$q['id']] = (float)$q['points'];
         }
         $clean = [];
@@ -189,6 +191,6 @@ final class McpGateway
                 $why[(string)$qid] = mb_substr($text, 0, 1000);
             }
         }
-        return McpDrafts::put($examId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId);
+        return McpDrafts::put($assignmentId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId);
     }
 }

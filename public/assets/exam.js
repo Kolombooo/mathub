@@ -112,7 +112,10 @@
         submitting: false,
         done: false,
         deadline: null,    // local-clock ms when the time limit ends (null = no limit)
-        autoSubmit: null   // set by renderExam
+        autoSubmit: null,  // set by renderExam
+        type: 'exam',      // exam | classwork | homework
+        readOnly: false,   // handed-in classwork/homework: shown for looking only
+        qtypes: {}         // qid -> question type
     };
 
     var startForm = document.getElementById('exam-start');
@@ -210,7 +213,72 @@
     function setAnswer(qid, value) {
         state.answers[qid] = value;
         saveDraft();
+        queueSave(qid);
     }
+
+    // ------------------------------------------------------------------
+    // Server autosave for classwork and homework (exams only autosave code, see exam_code.js).
+    // Everything the student types is sent a moment later, so they can come back from any device.
+    // ------------------------------------------------------------------
+    var dirtyQ = {}, saveBusy = false, saveFails = 0, serverSaveTimer = null, saveBox = null;
+    function setSaveStatus(kind) {
+        if (state.type === 'exam') { return; }
+        if (!saveBox) { saveBox = el('div', { class: 'exam-autosave', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(saveBox); }
+        saveBox.classList.toggle('exam-autosave-error', kind === 'error');
+        saveBox.textContent = kind === 'saved' ? t('autosaved') : kind === 'error' ? t('autosave_failed') : t('autosaving');
+    }
+    function queueSave(qid) {
+        if (state.type === 'exam' || state.readOnly || state.qtypes[qid] === 'code') { return; }
+        dirtyQ[qid] = true;
+        setSaveStatus('pending');
+        clearTimeout(serverSaveTimer);
+        serverSaveTimer = setTimeout(function () { flushServerSave(false); }, 1500);
+    }
+    function blobToDataUrl(blob) {
+        return new Promise(function (resolve) {
+            var r = new FileReader();
+            r.onload = function () { resolve(String(r.result)); };
+            r.onerror = function () { resolve(''); };
+            r.readAsDataURL(blob);
+        });
+    }
+    function flushServerSave(unloading) {
+        if (state.type === 'exam' || state.readOnly || state.done || !state.sid) { return; }
+        if (saveBusy) { clearTimeout(serverSaveTimer); serverSaveTimer = setTimeout(function () { flushServerSave(false); }, 1000); return; }
+        var ids = Object.keys(dirtyQ);
+        if (!ids.length) { return; }
+        saveBusy = true;
+        var payload = {};
+        var jobs = ids.map(function (qid) {
+            if (state.qtypes[qid] === 'draw') {
+                var f = state.files[qid];
+                if (!f || !f.blob) { return Promise.resolve(); }
+                return blobToDataUrl(f.blob).then(function (png) { payload[qid] = { png: png, fabric: JSON.stringify(state.drawData[qid] || null) }; });
+            }
+            payload[qid] = state.answers[qid] === undefined ? '' : state.answers[qid];
+            return Promise.resolve();
+        });
+        Promise.all(jobs).then(function () {
+            var fd = new FormData();
+            fd.append('csrf_token', app.dataset.csrf);
+            fd.append('payload', JSON.stringify(payload));
+            return fetch(app.dataset.saveUrl + encodeURIComponent(state.sid), { method: 'POST', body: fd, credentials: 'same-origin', keepalive: !!unloading && JSON.stringify(payload).length < 60000 })
+                .then(function (res) { return res.json().catch(function () { return { ok: false }; }); });
+        }).catch(function () { return { ok: false }; }).then(function (data) {
+            saveBusy = false;
+            if (data && data.ok) {
+                saveFails = 0;
+                ids.forEach(function (qid) { delete dirtyQ[qid]; });
+                if (Object.keys(dirtyQ).length) { setSaveStatus('pending'); serverSaveTimer = setTimeout(function () { flushServerSave(false); }, 1500); } else { setSaveStatus('saved'); }
+            } else {
+                saveFails++;
+                setSaveStatus('error');
+                serverSaveTimer = setTimeout(function () { flushServerSave(false); }, Math.min(30000, 2000 * Math.pow(2, Math.min(saveFails, 4))));
+            }
+        });
+    }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { flushServerSave(true); } });
+    window.addEventListener('pagehide', function () { flushServerSave(true); });
 
     function isAnswered(q) {
         if (q.type === 'draw') { return !!state.files[q.id]; }
@@ -454,6 +522,7 @@
                 if (old && old.url) { URL.revokeObjectURL(old.url); }
                 state.files[q.id] = { blob: blob, name: 'drawing.png', url: URL.createObjectURL(blob) };
                 refresh();
+                queueSave(q.id);
             });
         });
         refresh();
@@ -647,7 +716,18 @@
         startForm.hidden = true;
         main.hidden = false;
         window.scrollTo(0, 0);
-        Guard.init({ root: root, exam: state.exam, resumed: !!resumeInfo, lastSeen: resumeInfo ? resumeInfo.lastSeen : null });
+        var note = assignmentNote();
+        if (note) { main.insertBefore(note, main.firstChild); }
+        if (state.readOnly) {
+            // Handed-in work: look, don't touch. (Code editors are made read-only by exam_code.js.)
+            submit.hidden = true;
+            submit.style.display = 'none';
+            errorBox.hidden = true;
+            if (state.exam.kind !== 'code') { root.inert = true; root.classList.add('exam-readonly'); }
+        }
+        if (state.type === 'exam') {
+            Guard.init({ root: root, exam: state.exam, resumed: !!resumeInfo, lastSeen: resumeInfo ? resumeInfo.lastSeen : null });
+        }
         resumeInfo = null;
         window.dispatchEvent(new Event('mathub-exam-rendered'));
     }
@@ -679,20 +759,59 @@
 
     var resumeInfo = null;
 
+    // A note above classwork/homework: due date, late warning, or "handed in".
+    function assignmentNote() {
+        if (state.type === 'exam') { return null; }
+        var lines = [];
+        var due = state.exam.dueAt;
+        if (state.readOnly) { lines.push(t('note_handed_in')); }
+        else if (state.type === 'homework' && due) {
+            var late = Date.now() + (state.serverOffset || 0) > due * 1000;
+            lines.push(late ? t('note_late') : t('note_due') + ' ' + new Date(due * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+        }
+        if (!state.readOnly) { lines.push(t('note_autosave')); }
+        return lines.length ? el('div', { class: 'flash ' + (lines[0] === t('note_late') ? 'flash-error' : 'flash-success'), text: lines.join(' ') }) : null;
+    }
+
+    function applyDeadline(deadlineAt, serverTime) {
+        // Server clock decides: remaining time = deadline - serverTime, applied to the local clock.
+        state.deadline = deadlineAt && serverTime ? Date.now() + (deadlineAt - serverTime) * 1000 : null;
+    }
+
     function begin(data, resumed) {
         state.sid = data.submissionId;
-        state.exam = data.exam;
-        var limitMin = parseInt((data.exam.settings || {}).timeLimitMin, 10) || 0;
-        // Server clock decides: remaining time = (startedAt + limit) - serverTime, applied to the local clock.
-        state.deadline = limitMin > 0 && data.startedAt && data.serverTime
-            ? Date.now() + ((data.startedAt + limitMin * 60) - data.serverTime) * 1000
-            : null;
+        state.exam = data.assignment;
+        state.type = data.assignment.type || 'exam';
+        state.readOnly = !!data.readOnly;
+        state.serverOffset = data.serverTime ? data.serverTime * 1000 - Date.now() : 0;
+        state.qtypes = {};
+        (data.assignment.questions || []).forEach(function (q) { state.qtypes[q.id] = q.type; });
+        applyDeadline(data.deadlineAt, data.serverTime);
         if (!resumed) { state.answers = {}; state.codeAt = {}; }
+        if (state.type !== 'exam') {
+            // Classwork/homework: the server holds the saved work. It wins over this browser's copy.
+            var saved = data.answers || {};
+            var base = {};
+            Object.keys(state.answers || {}).forEach(function (k) { base[k] = state.answers[k]; });
+            state.files = {};
+            state.drawData = {};
+            Object.keys(saved).forEach(function (qid) {
+                if (state.qtypes[qid] === 'draw') {
+                    var d = saved[qid] || {};
+                    if (d.file) { state.files[qid] = { url: app.dataset.fileUrl + encodeURIComponent(state.sid) + '/' + encodeURIComponent(qid) + '.png?t=' + Date.now(), name: 'drawing.png', existing: true }; }
+                    if (d.fabric) { try { state.drawData[qid] = JSON.parse(d.fabric); } catch (e) { /* unreadable: drawing can still be redone */ } }
+                } else {
+                    base[qid] = saved[qid];
+                }
+            });
+            state.answers = base;
+            dirtyQ = {};
+        }
         // Code autosaved on the server wins where it is newer than this browser's copy; where this
         // browser is newer, the code is sent up again once the editor is on screen.
         state.resumeDirty = [];
         var drafts = data.drafts || {};
-        (data.exam.questions || []).forEach(function (q) {
+        (data.assignment.questions || []).forEach(function (q) {
             if (q.type !== 'code') { return; }
             var server = drafts[q.id];
             var localAt = state.codeAt[q.id] || 0;
@@ -762,7 +881,7 @@
         fd.append('csrf_token', app.dataset.csrf);
         fd.append('payload', JSON.stringify({ answers: state.answers, events: Guard.events }));
         Object.keys(state.files).forEach(function (qid) {
-            fd.append('file_' + qid, state.files[qid].blob, state.files[qid].name);
+            if (state.files[qid].blob) { fd.append('file_' + qid, state.files[qid].blob, state.files[qid].name); }
         });
 
         postForm(app.dataset.submitUrl + encodeURIComponent(state.sid), fd).then(function (data) {
@@ -775,8 +894,9 @@
             main.innerHTML = '';
             main.appendChild(el('div', { class: 'exam-done' }, [
                 el('h2', { text: t('submitted_title') }),
-                el('p', { text: t('submitted_text') })
+                el('p', { text: t(state.type === 'exam' ? 'submitted_text' : 'submitted_text_again') })
             ]));
+            if (saveBox) { saveBox.remove(); saveBox = null; }
             window.scrollTo(0, 0);
         }).catch(function () {
             state.submitting = false;
@@ -797,28 +917,59 @@
         return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
     }
     function setupTimer() {
-        if (state.deadline === null || timerBox) { return; }
+        if (state.deadline === null || timerBox || state.readOnly || state.type !== 'exam') { return; }
         timerBox = el('div', { class: 'exam-timer', role: 'timer' });
         document.body.appendChild(timerBox);
         tickTimer();
         setInterval(tickTimer, 1000);
+        // The teacher can give extra time while the exam runs: ask the server once a minute.
+        setInterval(function () { checkTime(null); }, 60000);
+    }
+    // Asks the server for the (possibly extended) deadline. `done(changed)` runs afterwards, also when the request fails.
+    var checking = false, timeNote = null, timeNoteUntil = 0;
+    function checkTime(done) {
+        if (!state.sid || state.done || state.submitting || checking) { if (done) { done(false); } return; }
+        checking = true;
+        var fd = new FormData();
+        fd.append('csrf_token', app.dataset.csrf);
+        postForm(app.dataset.timeUrl + encodeURIComponent(state.sid), fd).then(function (data) {
+            checking = false;
+            var changed = false;
+            if (data && data.ok && data.serverTime) {
+                var before = state.deadline;
+                applyDeadline(data.deadlineAt, data.serverTime);
+                if (data.deadlineAt && before !== null && state.deadline - before > 5000) {
+                    changed = true;
+                    timeNote = t('time_added').replace('{n}', String(Math.round((state.deadline - before) / 60000)));
+                    timeNoteUntil = Date.now() + 15000;
+                }
+            }
+            if (done) { done(changed); }
+        }).catch(function () { checking = false; if (done) { done(false); } });
     }
     function tickTimer() {
         if (!timerBox) { return; }
         if (state.done) { timerBox.remove(); timerBox = null; return; }
+        if (state.deadline === null) { timerBox.remove(); timerBox = null; return; }
         var left = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
-        timerBox.textContent = t('time_left') + ' ' + fmtClock(left);
+        timerBox.textContent = t('time_left') + ' ' + fmtClock(left) + (Date.now() < timeNoteUntil && timeNote ? ' · ' + timeNote : '');
         timerBox.classList.toggle('exam-timer-low', left <= 300);
-        if (left === 0 && !state.submitting && state.autoSubmit) {
-            timerBox.textContent = t('time_up');
-            state.autoSubmit();
+        if (left === 0 && !state.submitting && state.autoSubmit && !checking) {
+            // Time is up on this clock: ask the server first, extra time may have been given since the last check.
+            checkTime(function () {
+                if (state.deadline !== null && state.deadline - Date.now() > 1000) { return; }
+                if (!state.submitting && state.autoSubmit) {
+                    if (timerBox) { timerBox.textContent = t('time_up'); }
+                    state.autoSubmit();
+                }
+            });
         }
     }
 
     // Server heartbeat: lets the server notice silence (browser frozen, script
     // blocked, page left) on ITS clock, and whether the guard scripts are running.
     function heartbeat() {
-        if (!state.exam || state.done || !state.sid) { return; }
+        if (!state.exam || state.done || state.readOnly || state.type !== 'exam' || !state.sid) { return; }
         var fd = new FormData();
         fd.append('csrf_token', app.dataset.csrf);
         fd.append('type', 'heartbeat');
@@ -833,7 +984,7 @@
     setInterval(function () { if (state.exam && !state.done) { writeDraft(); } }, 3000);
 
     window.addEventListener('beforeunload', function (e) {
-        if (state.exam && !state.done) {
+        if (state.exam && !state.done && state.type === 'exam') {
             e.preventDefault();
             e.returnValue = '';
         }

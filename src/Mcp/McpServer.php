@@ -77,7 +77,7 @@ final class McpServer
                     if (!in_array($status, ['submitted', 'marked', 'working', 'any'], true)) {
                         return self::fail('status must be submitted, marked, working or any.');
                     }
-                    if (Exams::getExam($str('examId')) === null) {
+                    if (Assignments::getAssignment($str('examId')) === null) {
                         return self::fail('Unknown exam.');
                     }
                     return self::text(['submissions' => McpGateway::listSubmissions($str('examId'), $status)]);

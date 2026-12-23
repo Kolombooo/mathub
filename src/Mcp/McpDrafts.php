@@ -8,17 +8,17 @@
  */
 final class McpDrafts
 {
-    private static function path(string $examId, string $sid): ?string
+    private static function path(string $assignmentId, string $sid): ?string
     {
-        if (!Exams::validId($examId) || !preg_match('/^[a-f0-9]{20}$/', $sid)) {
+        if (!Assignments::validId($assignmentId) || !preg_match('/^[a-f0-9]{20}$/', $sid)) {
             return null;
         }
-        return Config::dataDir() . '/mcp/drafts/' . $examId . '/' . $sid . '.json';
+        return Config::dataDir() . '/mcp/drafts/' . $assignmentId . '/' . $sid . '.json';
     }
 
-    public static function get(string $examId, string $sid): ?array
+    public static function get(string $assignmentId, string $sid): ?array
     {
-        $path = self::path($examId, $sid);
+        $path = self::path($assignmentId, $sid);
         if ($path === null || !is_file($path)) {
             return null;
         }
@@ -27,9 +27,9 @@ final class McpDrafts
     }
 
     /** @param array<string,float|int> $scores @param array<string,string> $rationale */
-    public static function put(string $examId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
+    public static function put(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
     {
-        $path = self::path($examId, $sid);
+        $path = self::path($assignmentId, $sid);
         if ($path === null) {
             throw new StorageException('Invalid submission.');
         }
@@ -46,16 +46,16 @@ final class McpDrafts
         return $draft;
     }
 
-    public static function delete(string $examId, string $sid): void
+    public static function delete(string $assignmentId, string $sid): void
     {
-        $path = self::path($examId, $sid);
+        $path = self::path($assignmentId, $sid);
         if ($path !== null) {
             @unlink($path);
         }
     }
 
-    public static function count(string $examId): int
+    public static function count(string $assignmentId): int
     {
-        return Exams::validId($examId) ? count(glob(Config::dataDir() . '/mcp/drafts/' . $examId . '/*.json') ?: []) : 0;
+        return Assignments::validId($assignmentId) ? count(glob(Config::dataDir() . '/mcp/drafts/' . $assignmentId . '/*.json') ?: []) : 0;
     }
 }

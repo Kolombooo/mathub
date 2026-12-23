@@ -12,8 +12,8 @@ import { MaterialEditor } from './pages/MaterialEditor';
 import { StudentPage } from './pages/Student';
 import { PapersPage } from './pages/Papers';
 import { PaperBuilder } from './pages/PaperBuilder';
-import { ExamsPage } from './pages/Exams';
-import { ExamPage } from './pages/Exam';
+import { AssignmentsPage } from './pages/Assignments';
+import { AssignmentPage } from './pages/Assignment';
 import { MarkingPage } from './pages/Marking';
 
 export function App({ initial }: { initial: Session }) {
@@ -40,7 +40,7 @@ export function App({ initial }: { initial: Session }) {
         <RecoveryCode />
       ) : (
         <Routes>
-          <Route path="/newadmin/exams/:examId/marking/:sid" element={<MarkingPage />} />
+          <Route path="/newadmin/assignments/:assignmentId/marking/:sid" element={<MarkingPage />} />
           <Route element={<Shell />}>
             <Route path="/newadmin" element={<Today />} />
             <Route path="/newadmin/classes" element={<ClassesPage />} />
@@ -51,8 +51,8 @@ export function App({ initial }: { initial: Session }) {
             <Route path="/newadmin/classes/:classSlug/topics/:topicSlug/materials/:materialSlug" element={<MaterialEditor />} />
             <Route path="/newadmin/papers" element={<PapersPage />} />
             <Route path="/newadmin/papers/:paperId" element={<PaperBuilder />} />
-            <Route path="/newadmin/exams" element={<ExamsPage />} />
-            <Route path="/newadmin/exams/:examId" element={<ExamPage />} />
+            <Route path="/newadmin/assignments" element={<AssignmentsPage />} />
+            <Route path="/newadmin/assignments/:assignmentId" element={<AssignmentPage />} />
             <Route path="/newadmin/settings" element={<Settings />} />
             <Route path="/newadmin/account" element={<Navigate to="/newadmin/settings" replace />} />
             <Route path="*" element={<Navigate to="/newadmin" replace />} />

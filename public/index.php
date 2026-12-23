@@ -22,7 +22,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 
 View::init(dirname(__DIR__) . '/src/views');
 Auth::ensureUserExists();
-Exams::migrate();
+Assignments::migrate();
 
 function redirect(string $path): void
 {
@@ -71,13 +71,13 @@ require dirname(__DIR__) . '/src/routes/newadmin.php';
 
 if ($method === 'GET' && $path === '/') {
     $lang = I18n::defaultLang();
-    $codeError = !empty($_SESSION['exams_code_error']);
-    unset($_SESSION['exams_code_error']);
+    $codeError = !empty($_SESSION['assignments_code_error']);
+    unset($_SESSION['assignments_code_error']);
     View::render('home', ['title' => I18n::t($lang, 'breadcrumb.classes'), 'lang' => $lang, 'classes' => Storage::listClasses(), 'codeError' => $codeError]);
     exit;
 }
 
-require dirname(__DIR__) . '/src/routes/exams_public.php';
+require dirname(__DIR__) . '/src/routes/assignments_public.php';
 
 if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'class') {
     $classSlug = $decoded[1];

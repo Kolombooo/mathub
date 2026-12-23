@@ -74,10 +74,16 @@ export interface Session {
   defaultPassword: boolean;
 }
 
-export interface ExamSummary {
+export type AssignmentType = 'exam' | 'classwork' | 'homework';
+
+export interface AssignmentSummary {
   id: string;
   title: string;
   published: boolean;
+  type: AssignmentType;
+  dueAt: number | null;
+  extraMinutes: number;
+  timeLimitMin: number;
   lang: string;
   createdAt: number | null;
   paper: { id: string; title: string; kind: string } | null;
