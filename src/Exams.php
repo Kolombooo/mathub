@@ -715,13 +715,13 @@ final class Exams
     // ---------- Roster (class members) ----------
     //
     // An exam is either free choice (students type any name; `roster` is null) or tied to
-    // members of one class: `roster` = {class, topic, students: [{id, name}]}. The student
+    // members of one class: `roster` = {class, students: [{id, name}]}. The student
     // list is encrypted in the SPR, but students must see names to pick from, so the teacher
     // (unlocked) snapshots the chosen names into exam.json when saving the exam. The `id` is the
     // opaque SPR student id; a submission remembers it and Spr::syncExams() later files it as a
     // record (the server cannot write to the encrypted data while no teacher is logged in).
 
-    /** @return array{class: string, topic: string, students: list<array{id: string, name: string}>}|null */
+    /** @return array{class: string, students: list<array{id: string, name: string}>}|null */
     public static function rosterOf(array $exam): ?array
     {
         $r = $exam['roster'] ?? null;
@@ -738,7 +738,7 @@ final class Exams
             return null;
         }
         usort($students, fn($a, $b) => strcasecmp($a['name'], $b['name']));
-        return ['class' => (string)$r['class'], 'topic' => (string)($r['topic'] ?? ''), 'students' => $students];
+        return ['class' => (string)$r['class'], 'students' => $students];
     }
 
     /** Sets (or, with null, clears) the exam's roster. */
@@ -751,7 +751,7 @@ final class Exams
         if ($roster === null) {
             unset($exam['roster']);
         } else {
-            $exam['roster'] = ['class' => $roster['class'], 'topic' => $roster['topic'], 'students' => array_values($roster['students'])];
+            $exam['roster'] = ['class' => $roster['class'], 'students' => array_values($roster['students'])];
         }
         self::writeJson(self::examDir($examId) . '/exam.json', $exam);
     }
@@ -1030,7 +1030,6 @@ final class Exams
             // Opaque student id from the exam's roster (null = free choice). Spr::syncExams() turns it into a record.
             'studentId' => $student !== null ? (string)$student['id'] : null,
             'studentClass' => $student['class'] ?? null,
-            'studentTopic' => $student['topic'] ?? null,
             'variant' => $variant,
             'status' => 'working',
             'startedAt' => time(),
@@ -1045,13 +1044,12 @@ final class Exams
         return $sid;
     }
 
-    /** Records which class student (and record topic) a submission belongs to; nulls clear it. Works for any exam. */
-    public static function setSubmissionStudent(string $examId, string $sid, ?string $class, ?string $studentId, ?string $topic): void
+    /** Records which class student a submission belongs to; nulls clear it. Works for any exam. */
+    public static function setSubmissionStudent(string $examId, string $sid, ?string $class, ?string $studentId): void
     {
-        $saved = self::mutateSubmission($examId, $sid, function (array $sub) use ($class, $studentId, $topic): array {
+        $saved = self::mutateSubmission($examId, $sid, function (array $sub) use ($class, $studentId): array {
             $sub['studentId'] = $studentId;
             $sub['studentClass'] = $class;
-            $sub['studentTopic'] = $topic;
             return $sub;
         });
         if ($saved === null) {

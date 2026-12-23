@@ -18,7 +18,7 @@ interface ExamData {
     codesByVariant: Record<string, string>;
     variantKeys: string[];
     settings: { monitor: boolean; fullscreen: boolean; timeLimitMin: number };
-    roster: { class: string; topic: string; students: { id: string; name: string }[] } | null;
+    roster: { class: string; students: { id: string; name: string }[] } | null;
   };
   paperDetail: PaperSummary | null;
   papers: PaperSummary[];
@@ -27,7 +27,7 @@ interface ExamData {
   submissionCount: number;
 }
 
-type RosterState = { mode: 'free' | 'class'; class: string; topic: string; students: string[] };
+type RosterState = { mode: 'free' | 'class'; class: string; students: string[] };
 
 export function ExamPage() {
   const { examId = '' } = useParams();
@@ -41,7 +41,7 @@ export function ExamPage() {
   const [form] = Form.useForm();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [roster, setRoster] = useState<RosterState>({ mode: 'free', class: '', topic: '', students: [] });
+  const [roster, setRoster] = useState<RosterState>({ mode: 'free', class: '', students: [] });
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -57,8 +57,8 @@ export function ExamPage() {
     setPaperId(e.paper?.id ?? '');
     setRoster(
       e.roster
-        ? { mode: 'class', class: e.roster.class, topic: e.roster.topic, students: e.roster.students.map((s) => s.id) }
-        : { mode: 'free', class: '', topic: '', students: [] },
+        ? { mode: 'class', class: e.roster.class, students: e.roster.students.map((s) => s.id) }
+        : { mode: 'free', class: '', students: [] },
     );
     setDirty(false);
   }, [data, form]);
@@ -85,7 +85,7 @@ export function ExamPage() {
           settings: { monitor: !!v.monitor, fullscreen: !!v.fullscreen, timeLimitMin: Number(v.timeLimitMin) || 0 },
           codes,
           generate,
-          roster: data.rosterOptions === null ? undefined : { mode: roster.mode, class: roster.class, topic: roster.topic, students: roster.students },
+          roster: data.rosterOptions === null ? undefined : { mode: roster.mode, class: roster.class, students: roster.students },
         }),
       publish === true ? t('Exam published.') : publish === false && exam.published ? t('Exam unpublished.') : t('Exam saved.'),
     );
@@ -425,7 +425,7 @@ interface ResultRow {
   durationSec: number | null;
   flags: { count: number; awaySec: number };
   lostContact: boolean;
-  assigned: { id: string; name: string; class: string | null; topic: string | null } | null;
+  assigned: { id: string; name: string; class: string | null } | null;
 }
 interface ResultsData {
   exam: ExamSummary & { variantKeys: string[] };
@@ -445,8 +445,7 @@ function ResultsTab({ examId }: { examId: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [assigning, setAssigning] = useState<ResultRow | null>(null);
   const [removing, setRemoving] = useState<ResultRow | null>(null);
-  const [auto, setAuto] = useState<{ classes: { slug: string; title: string; topics: { slug: string; title: string }[]; count: number }[]; located: number; notFound: number } | null>(null);
-  const [autoTopics, setAutoTopics] = useState<Record<string, string>>({});
+  const [auto, setAuto] = useState<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number } | null>(null);
   const [tick, setTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -641,10 +640,9 @@ function ResultsTab({ examId }: { examId: string }) {
         title={t('Auto-assign to students')}
         okText={t('Assign')}
         cancelText={t('Cancel')}
-        okButtonProps={{ disabled: !auto || auto.classes.some((c) => !autoTopics[c.slug]) }}
-        onCancel={() => setAuto(null)}
+                onCancel={() => setAuto(null)}
         onOk={async () => {
-          const r = await run<{ assigned: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected, topics: autoTopics }));
+          const r = await run<{ assigned: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected, confirm: true }));
           setAuto(null);
           if (r.ok && r.data) {
             const msg = t('Auto-assigned {a}, could not locate {n}.', { a: r.data.assigned, n: r.data.notFound });
@@ -656,11 +654,10 @@ function ResultsTab({ examId }: { examId: string }) {
       >
         {auto && (
           <Space direction="vertical" style={{ width: '100%' }}>
-            <Typography.Text type="secondary">{t('Found {a} students by name, {n} could not be located. Choose the topic each class\u2019s results go to.', { a: auto.located, n: auto.notFound })}</Typography.Text>
+            <Typography.Text type="secondary">{t('Found {a} students by name, {n} could not be located. Their attempts will be added to the students\u2019 records.', { a: auto.located, n: auto.notFound })}</Typography.Text>
             {auto.classes.map((c) => (
               <div key={c.slug}>
-                <div>{c.title} ({c.count})</div>
-                <Select style={{ width: '100%' }} value={autoTopics[c.slug] || undefined} options={c.topics.map((x) => ({ value: x.slug, label: x.title }))} onChange={(v) => setAutoTopics((m) => ({ ...m, [c.slug]: v }))} />
+                {c.title} ({c.count})
               </div>
             ))}
           </Space>
@@ -722,13 +719,12 @@ function ResultsTab({ examId }: { examId: string }) {
           </Button>
           <Button
             onClick={async () => {
-              const r = await run<{ classes: { slug: string; title: string; topics: { slug: string; title: string }[]; count: number }[]; located: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected }));
+              const r = await run<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected }));
               if (!r.ok || !r.data) return;
               if (r.data.classes.length === 0) {
                 message.warning(t('Auto-assigned {a}, could not locate {n}.', { a: 0, n: r.data.notFound }));
                 return;
               }
-              setAutoTopics(Object.fromEntries(r.data.classes.map((c) => [c.slug, c.topics[0]?.slug ?? ''])));
               setAuto(r.data);
             }}
           >
@@ -768,7 +764,7 @@ export function AssignModal({
   onDone,
 }: {
   examId: string;
-  row: { id: string; name: string; assigned: { id: string; name: string; class: string | null; topic: string | null } | null } | null;
+  row: { id: string; name: string; assigned: { id: string; name: string; class: string | null } | null } | null;
   options: RosterOption[] | null;
   examRosterClass: string | null;
   onClose: () => void;
@@ -777,14 +773,11 @@ export function AssignModal({
   const { t } = useI18n();
   const run = useAction();
   const [cls, setCls] = useState('');
-  const [topic, setTopic] = useState('');
   const [student, setStudent] = useState('');
   useEffect(() => {
     if (!row || !options) return;
     const c = row.assigned?.class ?? examRosterClass ?? options[0]?.slug ?? '';
-    const opt = options.find((o) => o.slug === c);
     setCls(c);
-    setTopic(row.assigned?.topic ?? opt?.topics[0]?.slug ?? '');
     setStudent(row.assigned?.id ?? '');
   }, [row, options, examRosterClass]);
   const opt = options?.find((o) => o.slug === cls);
@@ -793,7 +786,7 @@ export function AssignModal({
       open={!!row}
       title={t('Assign to a class student')}
       okText={t('Assign')}
-      okButtonProps={{ disabled: !cls || !topic || !student }}
+      okButtonProps={{ disabled: !cls || !student }}
       cancelText={t('Cancel')}
       onCancel={onClose}
       footer={(_, { OkBtn, CancelBtn }) => (
@@ -817,7 +810,7 @@ export function AssignModal({
       )}
       onOk={async () => {
         if (!row) return;
-        const r = await run(() => api.post(`exams/${enc(examId)}/submissions/${enc(row.id)}/assign`, { class: cls, topic, student }), t('Assigned to the student.'));
+        const r = await run(() => api.post(`exams/${enc(examId)}/submissions/${enc(row.id)}/assign`, { class: cls, student }), t('Assigned to the student.'));
         if (r.ok) onDone();
       }}
     >
@@ -829,9 +822,7 @@ export function AssignModal({
         <Space direction="vertical" style={{ width: '100%' }}>
           <Typography.Text type="secondary">{t('The attempt of {name} becomes a record for the student you choose.', { name: row?.name ?? '' })}</Typography.Text>
           <div>{t('Class')}</div>
-          <Select style={{ width: '100%' }} value={cls || undefined} options={options.map((o) => ({ value: o.slug, label: o.title }))} onChange={(v) => { setCls(v); setTopic(options.find((o) => o.slug === v)?.topics[0]?.slug ?? ''); setStudent(''); }} />
-          <div>{t('Results go to topic')}</div>
-          <Select style={{ width: '100%' }} value={topic || undefined} options={(opt?.topics ?? []).map((x) => ({ value: x.slug, label: x.title }))} onChange={setTopic} />
+          <Select style={{ width: '100%' }} value={cls || undefined} options={options.map((o) => ({ value: o.slug, label: o.title }))} onChange={(v) => { setCls(v); setStudent(''); }} />
           <div>{t('Student')}</div>
           <Select showSearch optionFilterProp="label" style={{ width: '100%' }} value={student || undefined} options={(opt?.students ?? []).map((s) => ({ value: s.id, label: s.name }))} onChange={setStudent} />
         </Space>

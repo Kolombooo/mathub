@@ -121,16 +121,6 @@ function na_count_materials(string $classSlug, string $topicSlug): int
     return count(Storage::listMaterials($classSlug, $topicSlug));
 }
 
-/** Record topics per student, as {topicSlug: [studentId, ...]} (unlocked only). */
-function na_records_by_topic(string $classSlug): array
-{
-    $out = [];
-    foreach (Spr::allRecords($classSlug) as $r) {
-        $out[$r['topic']][$r['student']] = true;
-    }
-    return array_map('array_keys', $out);
-}
-
 function na_exam_summary(array $exam): array
 {
     $stats = Exams::submissionStats($exam['id']);
@@ -217,14 +207,13 @@ function na_roster_from(array $in)
         return false;
     }
     $class = (string)($r['class'] ?? '');
-    $topic = (string)($r['topic'] ?? '');
     $ids = array_values(array_filter((array)($r['students'] ?? []), 'is_string'));
-    $known = $class !== '' && Storage::classExists($class) && in_array($topic, array_column(Storage::listTopics($class), 'slug'), true);
+    $known = $class !== '' && Storage::classExists($class);
     $students = $known ? array_values(array_filter(Spr::listStudents($class), fn($s) => in_array($s['id'], $ids, true))) : [];
     if (!$students) {
-        throw new StorageException(I18n::ui('Choose a class, a topic and at least one student.'));
+        throw new StorageException(I18n::ui('Choose a class and at least one student.'));
     }
-    return ['class' => $class, 'topic' => $topic, 'students' => $students];
+    return ['class' => $class, 'students' => $students];
 }
 
 function na_assigned_name(array $exam, array $sub): ?array
@@ -247,7 +236,7 @@ function na_assigned_name(array $exam, array $sub): ?array
             $name = null;
         }
     }
-    return $name === null ? null : ['id' => $studentId, 'name' => $name, 'class' => $class, 'topic' => $sub['studentTopic'] ?? null];
+    return $name === null ? null : ['id' => $studentId, 'name' => $name, 'class' => $class];
 }
 
 /** @return array<string, mixed> what the marking screen needs about one submission */
@@ -471,7 +460,6 @@ try {
         [$classSlug, $classTitle] = na_class($api[1] ?? '');
 
         if ($n === 2 && $method === 'GET') {
-            $byTopic = Spr::isUnlocked() ? na_records_by_topic($classSlug) : null;
             $topics = [];
             foreach (Storage::listTopics($classSlug) as $t) {
                 $topics[] = [
@@ -480,7 +468,6 @@ try {
                     'lang' => Storage::getTopicLang($classSlug, $t['slug']),
                     'materials' => na_count_materials($classSlug, $t['slug']),
                     'files' => count(Storage::listUploads($classSlug, $t['slug'])),
-                    'recordStudents' => $byTopic === null ? null : count($byTopic[$t['slug']] ?? []),
                 ];
             }
             $studentCount = null;
@@ -538,14 +525,12 @@ try {
                 foreach (Storage::listMaterials($classSlug, $topicSlug) as $m) {
                     $materials[] = $m + ['changedAt' => na_mtime($dir . '/' . $m['slug'] . '.md')];
                 }
-                $byTopic = Spr::isUnlocked() ? na_records_by_topic($classSlug) : null;
                 na_out([
                     'class' => ['slug' => $classSlug, 'title' => $classTitle],
                     'topic' => [
                         'slug' => $topicSlug,
                         'title' => $topicTitle,
                         'lang' => Storage::getTopicLang($classSlug, $topicSlug),
-                        'recordStudents' => $byTopic === null ? null : count($byTopic[$topicSlug] ?? []),
                     ],
                     'materials' => $materials,
                     'uploads' => Storage::listUploads($classSlug, $topicSlug),
@@ -625,8 +610,6 @@ try {
             na_locked();
             if ($n === 3 && $method === 'GET') {
                 $added = Spr::syncExamsIfPending($classSlug); // files new roster-exam submissions as records, only when some are waiting
-                $topics = Storage::listTopics($classSlug);
-                $titles = array_column($topics, 'title', 'slug');
                 $records = Spr::allRecords($classSlug);
                 $byStudent = [];
                 foreach ($records as $r) {
@@ -643,20 +626,19 @@ try {
                         $sub = Exams::getSubmission($examId, $sid);
                         $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
                         if ($sub !== null && $exam !== null && ($sub['status'] ?? '') === 'marked') {
-                            $latest = ['score' => round(Exams::totalScore($sub), 2), 'max' => round(Exams::maxScore($exam), 2), 'topic' => $titles[$exams[0]['topic']] ?? null];
+                            $latest = ['score' => round(Exams::totalScore($sub), 2), 'max' => round(Exams::maxScore($exam), 2)];
                         }
                     }
                     $rows[] = [
                         'id' => $s['id'],
                         'name' => $s['name'],
                         'records' => count($recs),
-                        'topicsWithRecords' => count(array_unique(array_column($recs, 'topic'))),
                         'lastRecordAt' => $recs ? max(array_column($recs, 'ts')) : null,
                         'exams' => count($exams),
                         'latest' => $latest,
                     ];
                 }
-                na_out(['students' => $rows, 'topicCount' => count($topics), 'syncedExams' => $added]);
+                na_out(['students' => $rows, 'syncedExams' => $added]);
             }
             if ($n === 3 && $method === 'POST') {
                 $result = Spr::addStudents($classSlug, na_str($in, 'names'));
@@ -669,14 +651,7 @@ try {
                     na_err(I18n::ui('Student not found.'), 404);
                 }
                 if ($n === 4 && $method === 'GET') {
-                    $topics = [];
-                    $counts = Spr::recordCounts($classSlug, $studentId);
-                    foreach (Storage::listTopics($classSlug) as $t) {
-                        $topics[] = ['slug' => $t['slug'], 'title' => $t['title'], 'count' => $counts[$t['slug']] ?? 0];
-                    }
-                    $topicSlug = (string)($_GET['topic'] ?? '');
-                    $records = in_array($topicSlug, array_column($topics, 'slug'), true) ? Spr::listRecords($classSlug, $studentId, $topicSlug) : [];
-                    na_out(['student' => $student, 'class' => ['slug' => $classSlug, 'title' => $classTitle], 'topics' => $topics, 'records' => $records]);
+                    na_out(['student' => $student, 'class' => ['slug' => $classSlug, 'title' => $classTitle], 'records' => Spr::listRecords($classSlug, $studentId)]);
                 }
                 if ($n === 4 && $method === 'PUT') {
                     Spr::renameStudent($classSlug, $studentId, na_str($in, 'name'));
@@ -687,18 +662,14 @@ try {
                     na_out(['ok' => true]);
                 }
                 if (($api[4] ?? '') === 'records') {
-                    $topicSlug = na_slug(na_str($in, 'topic') ?: (string)($_GET['topic'] ?? ''));
-                    if (!in_array($topicSlug, array_column(Storage::listTopics($classSlug), 'slug'), true)) {
-                        na_err(I18n::ui('Topic not found.'), 404);
-                    }
                     if ($n === 5 && $method === 'POST') {
-                        Spr::addRecord($classSlug, $studentId, $topicSlug, na_str($in, 'text'));
+                        Spr::addRecord($classSlug, $studentId, na_str($in, 'text'));
                         na_out(['ok' => true], 201);
                     }
                     if ($n === 6) {
-                        // The record must belong to this student and topic.
+                        // The record must belong to this student.
                         $recordId = na_slug($api[5]);
-                        if (!in_array($recordId, array_column(Spr::listRecords($classSlug, $studentId, $topicSlug), 'id'), true)) {
+                        if (!in_array($recordId, array_column(Spr::listRecords($classSlug, $studentId), 'id'), true)) {
                             na_err(I18n::ui('Not found'), 404);
                         }
                         if ($method === 'PUT') {
@@ -946,11 +917,11 @@ try {
         }
 
         // Auto-assign: match each selected finished submission to a class student by name, searching every class.
-        // Without "topics" it only previews the matches; with {class: topicSlug} it files them and reports the counts.
+        // With "confirm" it files the matches and reports the counts; without it, it only previews them.
         if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'auto-assign' && $method === 'POST') {
             na_locked();
             $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
-            $topics = is_array($in['topics'] ?? null) ? $in['topics'] : null;
+            $confirm = !empty($in['confirm']);
             $matches = []; // class slug => list of [sid, studentId]
             $titles = [];
             $notFound = 0;
@@ -971,21 +942,20 @@ try {
                 }
                 $matches[$best[0]['class']][] = [$sid, $best[0]['id']];
             }
-            if ($topics === null) {
+            if (!$confirm) {
                 $classes = [];
                 foreach (Spr::rosterOptions() as $c) {
                     if (isset($matches[$c['slug']])) {
-                        $classes[] = ['slug' => $c['slug'], 'title' => $c['title'], 'topics' => $c['topics'], 'count' => count($matches[$c['slug']])];
+                        $classes[] = ['slug' => $c['slug'], 'title' => $c['title'], 'count' => count($matches[$c['slug']])];
                     }
                 }
                 na_out(['classes' => $classes, 'located' => array_sum(array_map('count', $matches)), 'notFound' => $notFound]);
             }
             $assigned = 0;
             foreach ($matches as $class => $list) {
-                $topic = is_string($topics[$class] ?? null) ? $topics[$class] : '';
                 foreach ($list as [$sid, $studentId]) {
                     try {
-                        Spr::assignSubmission($examId, $sid, $class, $studentId, $topic);
+                        Spr::assignSubmission($examId, $sid, $class, $studentId);
                         $assigned++;
                     } catch (StorageException $e) {
                         $notFound++;
@@ -1108,9 +1078,9 @@ try {
             if ($n === 5 && $api[4] === 'assign' && $method === 'POST') {
                 na_locked();
                 if (na_str($in, 'student') === '') {
-                    Spr::assignSubmission($examId, $sid, null, null, null);
+                    Spr::assignSubmission($examId, $sid, null, null);
                 } else {
-                    Spr::assignSubmission($examId, $sid, na_str($in, 'class'), na_str($in, 'student'), na_str($in, 'topic'));
+                    Spr::assignSubmission($examId, $sid, na_str($in, 'class'), na_str($in, 'student'));
                 }
                 na_out(['ok' => true]);
             }
