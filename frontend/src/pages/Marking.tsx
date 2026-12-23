@@ -36,7 +36,8 @@ interface MarkData {
     total: number;
   };
   liveDraft: Record<string, { code: string; at: number }>;
-  queue: { id: string; name: string; variant: string | null; submittedAt: number | null; flagged: boolean }[];
+  queue: { id: string; name: string; variant: string | null; submittedAt: number | null; flagged: boolean; hasDraft?: boolean }[];
+  claudeDraft: { scores: Record<string, number>; comment: string; rationale: Record<string, string>; createdAt: number } | null;
   queuePosition: number | null;
   rosterOptions: RosterOption[] | null;
   filesBase: string;
@@ -109,6 +110,23 @@ export function MarkingPage() {
     }
   };
 
+  const loadDraft = () => {
+    const d = data.claudeDraft;
+    if (!d) return;
+    setScores((s) => {
+      const next = { ...s };
+      for (const [qid, v] of Object.entries(d.scores)) next[qid] = String(v);
+      return next;
+    });
+    if (d.comment) setComment(d.comment);
+    setDirty(true);
+  };
+
+  const discardDraft = async () => {
+    const r = await run(() => api.del(`exams/${enc(examId)}/submissions/${enc(sid)}/claude-draft`), t('Discarded.'));
+    if (r.ok) reload();
+  };
+
   const setScore = (id: string, v: string) => {
     setScores((s) => ({ ...s, [id]: v }));
     setDirty(true);
@@ -139,7 +157,10 @@ export function MarkingPage() {
                   <div style={{ color: q.id === sid ? '#1890ff' : undefined }}>{q.name}</div>
                   <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{[q.variant, fmtTime(q.submittedAt)].filter(Boolean).join(', ')}</div>
                 </div>
-                {q.flagged && <FlagOutlined style={{ color: '#faad14' }} />}
+                <span>
+                  {q.hasDraft && <Tag color="purple" style={{ marginRight: 4 }}>{t('Claude draft')}</Tag>}
+                  {q.flagged && <FlagOutlined style={{ color: '#faad14' }} />}
+                </span>
               </div>
             ))}
           </Card>
@@ -166,6 +187,21 @@ export function MarkingPage() {
 
           {working && <Alert type="info" showIcon message={t('The student has not submitted yet; answers appear here once they do.')} />}
 
+          {!working && data.claudeDraft && (
+            <Alert
+              type="warning"
+              showIcon
+              message={t('Claude suggested marks for this student')}
+              description={t('Nothing is recorded yet. Load the suggestion into the form, check it, and save it yourself.')}
+              action={
+                <Space>
+                  <Button size="small" type="primary" onClick={loadDraft}>{t('Load into marks')}</Button>
+                  <Button size="small" onClick={discardDraft}>{t('Discard')}</Button>
+                </Space>
+              }
+            />
+          )}
+
           {data.questions.map((q, i) => {
             const id = q.id as string;
             if (working && q.type !== 'code') return null;
@@ -177,6 +213,12 @@ export function MarkingPage() {
                   <div style={{ flex: 1, minWidth: 220 }}>
                     <div style={{ fontWeight: 500, marginBottom: 8 }}>{i + 1}. {q.text}</div>
                     <Answer q={q} answer={working ? undefined : sub.answers[id]} draft={working ? data.liveDraft[id] : undefined} filesBase={data.filesBase} />
+                    {!working && data.claudeDraft && data.claudeDraft.scores[id] != null && (
+                      <div style={{ marginTop: 8, fontSize: 13, color: 'var(--ant-color-text-secondary)' }}>
+                        <Tag color="purple">Claude: {fmtScore(data.claudeDraft.scores[id])} / {fmtScore(q.points)}</Tag>
+                        {data.claudeDraft.rationale[id]}
+                      </div>
+                    )}
                   </div>
                   {!working && (
                     <div style={{ textAlign: 'right' }}>

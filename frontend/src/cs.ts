@@ -1,5 +1,11 @@
 /** Czech translations. The English text is the key (see i18n.tsx); anything missing falls back to English. */
 export const cs: Record<string, string> = {
+  'Claude draft': 'Návrh od Claude',
+  'Claude suggested marks for this student': 'Claude navrhl body pro tohoto žáka',
+  'Nothing is recorded yet. Load the suggestion into the form, check it, and save it yourself.': 'Zatím nic není zapsáno. Načtěte návrh do formuláře, zkontrolujte ho a sami uložte.',
+  'Load into marks': 'Načíst do bodů',
+  Discard: 'Zahodit',
+  'Discarded.': 'Zahozeno.',
   "A paper can't be deleted while an exam uses it.": 'Pracovní list nelze smazat, dokud ho používá nějaký test.',
   "A paper is what's on the exam: the questions, essay prompt or code tasks. One paper can be used by many exams.": 'Pracovní list je obsah testu: otázky, zadání eseje nebo programovací úlohy. Jeden list může používat více testů.',
   "Encrypted. Only you can read this, and only while you're logged in.": 'Šifrováno. Přečtete to jen vy, a to jen když jste přihlášeni.',

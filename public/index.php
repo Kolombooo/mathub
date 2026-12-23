@@ -1,6 +1,21 @@
 <?php
 declare(strict_types=1);
 
+// /mcp (Model Context Protocol) runs WITHOUT a session: it must never see the teacher's login state.
+if (rtrim((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/mcp') {
+    require dirname(__DIR__) . '/vendor/autoload.php';
+    require dirname(__DIR__) . '/src/routes/mcp.php';
+    exit;
+}
+
+// OAuth for the MCP server (discovery, registration, consent, token): also sessionless.
+$oauthPath = rtrim((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
+if (str_starts_with($oauthPath, '/oauth/') || str_starts_with($oauthPath, '/.well-known/oauth-')) {
+    require dirname(__DIR__) . '/vendor/autoload.php';
+    require dirname(__DIR__) . '/src/routes/oauth.php';
+    exit;
+}
+
 session_start();
 
 require dirname(__DIR__) . '/vendor/autoload.php';

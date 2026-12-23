@@ -1020,6 +1020,7 @@ try {
                     'variant' => $x['variant'] ?? null,
                     'submittedAt' => $x['submittedAt'] ?? null,
                     'flagged' => Exams::flagSummary($x)['count'] > 0,
+                    'hasDraft' => McpDrafts::get($examId, $x['id']) !== null,
                 ], $queue);
                 $live = ($sub['status'] ?? '') === 'working' ? (Exams::readDraft($examId, $sid) ?? ['answers' => []]) : ['answers' => []];
                 na_out([
@@ -1027,6 +1028,8 @@ try {
                     'questions' => $subExam['questions'],
                     'maxScore' => round(Exams::maxScore($subExam), 2),
                     'submission' => na_submission_view($subExam, $sub),
+                    // Marks staged by Claude through /mcp: a suggestion only, the teacher loads and saves it.
+                    'claudeDraft' => McpDrafts::get($examId, $sid),
                     'liveDraft' => (object)($live['answers'] ?? []),
                     'queue' => $items,
                     'queuePosition' => $pos === false ? null : $pos,
@@ -1061,6 +1064,9 @@ try {
                     }
                     return $s;
                 });
+                if ($action === 'mark') {
+                    McpDrafts::delete($examId, $sid); // recorded by the teacher: the suggestion is done
+                }
                 $next = null;
                 if ($action === 'mark') {
                     $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted' && $x['id'] !== $sid));
@@ -1070,7 +1076,13 @@ try {
                 na_out(['ok' => true, 'next' => $next]);
             }
 
+            if ($n === 5 && $api[4] === 'claude-draft' && $method === 'DELETE') {
+                McpDrafts::delete($examId, $sid);
+                na_out(['ok' => true]);
+            }
+
             if ($n === 4 && $method === 'DELETE') {
+                McpDrafts::delete($examId, $sid);
                 Exams::deleteSubmission($examId, $sid);
                 na_out(['ok' => true]);
             }
