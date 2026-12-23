@@ -1016,6 +1016,29 @@ try {
             }
             $subExam = Exams::getExam($examId, $sub['variant'] ?? null); // the variant this student sat
 
+            // A file the student uploaded with the submission (a drawing). Same headers as the
+            // classic /admin route: student uploads are untrusted, so only known-safe image
+            // types are rendered inline and everything else downloads.
+            if ($n === 6 && $api[4] === 'files' && $method === 'GET') {
+                $file = Exams::submissionFile($examId, $sid, $api[5]);
+                if ($file === null) {
+                    na_err(I18n::ui('Not found'), 404);
+                }
+                $name = basename($api[5]);
+                header('X-Content-Type-Options: nosniff');
+                header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+                if ($file['inline']) {
+                    header('Content-Type: ' . ($file['ext'] === 'jpg' ? 'image/jpeg' : 'image/' . $file['ext']));
+                    header('Content-Disposition: inline; filename="' . $name . '"');
+                } else {
+                    header('Content-Type: application/octet-stream');
+                    header('Content-Disposition: attachment; filename="' . $name . '"');
+                }
+                header('Content-Length: ' . filesize($file['path']));
+                readfile($file['path']);
+                exit;
+            }
+
             if ($n === 4 && $method === 'GET') {
                 $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted'));
                 usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
@@ -1038,7 +1061,7 @@ try {
                     'queue' => $items,
                     'queuePosition' => $pos === false ? null : $pos,
                     'rosterOptions' => $rosterOptions(),
-                    'filesBase' => '/admin/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
+                    'filesBase' => '/newadmin/api/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
                 ]);
             }
 
