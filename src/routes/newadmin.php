@@ -948,6 +948,7 @@ try {
                     'extraMinutes' => (int)($sub['extraMinutes'] ?? 0),
                     'unlocked' => !empty($sub['unlockedAt']),
                     'deadlineAt' => ($sub['status'] ?? '') === 'working' ? Assignments::deadlineAt($assignment, $sub) : null,
+                    'lastSeenAt' => ($sub['status'] ?? '') === 'working' ? (int)(($sub['beat']['last'] ?? null) ?: ($sub['startedAt'] ?? 0)) : null,
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
                     'assigned' => na_assigned_name($assignment, $sub),
                 ];

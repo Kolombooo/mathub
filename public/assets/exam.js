@@ -969,7 +969,7 @@
     // Server heartbeat: lets the server notice silence (browser frozen, script
     // blocked, page left) on ITS clock, and whether the guard scripts are running.
     function heartbeat() {
-        if (!state.exam || state.done || state.readOnly || state.type !== 'exam' || !state.sid) { return; }
+        if (!state.exam || state.done || state.readOnly || !state.sid) { return; }
         var fd = new FormData();
         fd.append('csrf_token', app.dataset.csrf);
         fd.append('type', 'heartbeat');

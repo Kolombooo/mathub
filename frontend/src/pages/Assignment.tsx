@@ -460,6 +460,7 @@ interface ResultRow {
   durationSec: number | null;
   flags: { count: number; awaySec: number };
   lostContact: boolean;
+  lastSeenAt: number | null;
   late: boolean;
   overtimeSec: number | null;
   extraMinutes: number;
@@ -505,8 +506,11 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);
   const order = { submitted: 0, working: 1, marked: 2 } as const;
   const sorted = [...shown].sort((a, b) => order[a.status] - order[b.status] || (a.submittedAt ?? 0) - (b.submittedAt ?? 0) || a.name.localeCompare(b.name));
-  const statusLabel = (s: string) => (s === 'submitted' ? t('To mark') : s === 'working' ? t('Working') : t('Marked'));
-  const statusColor = (s: string) => (s === 'submitted' ? '#faad14' : s === 'working' ? '#1890ff' : '#52c41a');
+  // Working, but no sign of the browser for 10 minutes: show Idle instead.
+  const nowSecs = (data?.now ?? Math.floor(Date.now() / 1000)) + ago;
+  const isIdle = (r: ResultRow) => r.status === 'working' && r.lastSeenAt != null && nowSecs - r.lastSeenAt >= 600;
+  const statusLabel = (s: string, r?: ResultRow) => (s === 'submitted' ? t('To mark') : s === 'working' ? (r && isIdle(r) ? t('Idle') : t('Working')) : t('Marked'));
+  const statusColor = (s: string, r?: ResultRow) => (s === 'submitted' ? '#faad14' : s === 'working' ? (r && isIdle(r) ? '#8c8c8c' : '#1890ff') : '#52c41a');
   const ago = updatedAt ? Math.max(0, Math.round((Date.now() - updatedAt) / 1000)) : 0;
 
   const markNext = () => {
@@ -528,9 +532,9 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
   const cols: Col<ResultRow>[] = [
     { key: 'name', title: t('Student'), kind: 'text', render: (r) => <Link to={`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(r.id)}`}>{r.name}</Link> },
     { key: 'variant', title: t('Variant'), kind: 'select', hidden: (data?.assignment.variantKeys.length ?? 1) < 2 && false },
-    { key: 'status', title: t('Status'), kind: 'select', value: (r) => statusLabel(r.status), render: (r) => (
+    { key: 'status', title: t('Status'), kind: 'select', value: (r) => statusLabel(r.status, r), render: (r) => (
       <div>
-        <StatusDot color={statusColor(r.status)}>{statusLabel(r.status)}</StatusDot>
+        <StatusDot color={statusColor(r.status, r)}>{statusLabel(r.status, r)}</StatusDot>
         {r.late && <Tag color="orange" style={{ marginTop: 4 }}>{assignment.type === 'homework' ? t('Late') : t('Over time')}</Tag>}
         {r.unlocked && r.status === 'working' && <Tag style={{ marginTop: 4 }}>{t('Reopened')}</Tag>}
       </div>
