@@ -1,6 +1,6 @@
 import { ColumnsType } from 'antd/es/table';
-import { Button, Checkbox, DatePicker, Divider, Empty, Input, InputNumber, Popover, Select, Space, Table, Typography } from 'antd';
-import { FilterOutlined, TableOutlined, HolderOutlined } from '@ant-design/icons';
+import { Button, Checkbox, DatePicker, Divider, Empty, Input, InputNumber, Modal, Popover, Select, Space, Table, Typography } from 'antd';
+import { FilterOutlined, TableOutlined, HolderOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
@@ -37,7 +37,20 @@ export interface View<T> {
   apply?: (rows: T[]) => T[];
 }
 
-type FilterState = Record<string, any>;
+type Op = 'is' | 'unset' | 'above' | 'below';
+/** One filter condition: `column operator value`. All conditions are combined with AND. */
+interface Condition {
+  id: number;
+  col?: string;
+  op: Op;
+  value?: any;
+}
+
+const opsFor = (kind?: ColKind): Op[] => (kind === 'number' || kind === 'date' ? ['is', 'unset', 'above', 'below'] : ['is', 'unset']);
+
+const isActive = (c: Condition) => !!c.col && (c.op === 'unset' || (c.value != null && c.value !== ''));
+
+let conditionId = 0;
 
 export function DataTable<T extends object>({
   rows,
@@ -78,7 +91,8 @@ export function DataTable<T extends object>({
   const { t, lang } = useI18n();
   const mobile = useIsMobile();
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<FilterState>({});
+  const [conditions, setConditions] = useState<Condition[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [viewKey, setViewKey] = useState(views?.[0]?.value ?? '');
   const [shown, setShown] = useState<Record<string, boolean>>(() => Object.fromEntries(columns.map((c) => [c.key, !c.hidden])));
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -93,26 +107,29 @@ export function DataTable<T extends object>({
     if (q) {
       out = out.filter((r) => (searchValue ? searchValue(r) : columns.map((c) => String(valueOf(c, r) ?? '')).join(' ')).toLowerCase().includes(q));
     }
-    for (const c of columns) {
-      const f = filters[c.key];
-      if (f == null || f === '' || (Array.isArray(f) && f.length === 0)) continue;
+    for (const cond of conditions) {
+      if (!isActive(cond)) continue;
+      const c = columns.find((x) => x.key === cond.col);
+      if (!c) continue;
       out = out.filter((r) => {
         const v = valueOf(c, r);
+        const empty = v == null || v === '';
+        if (cond.op === 'unset') return empty;
+        if (empty) return false;
+        const f = cond.value;
         switch (c.kind) {
           case 'text':
-            return String(v ?? '').toLowerCase().includes(String(f).toLowerCase());
+            return String(v).toLowerCase().includes(String(f).toLowerCase());
           case 'select':
-            return (f as string[]).includes(String(v ?? ''));
+            return String(v) === String(f);
           case 'number': {
-            const n = typeof v === 'number' ? v : Number(v);
-            if (f.min != null && !(n >= f.min)) return false;
-            if (f.max != null && !(n <= f.max)) return false;
-            return true;
+            const n = Number(v);
+            return cond.op === 'is' ? n === f : cond.op === 'above' ? n > f : n < f;
           }
           case 'date': {
-            if (v == null) return false;
             const d = dayjs.unix(Number(v));
-            return (!f[0] || !d.isBefore(f[0].startOf('day'))) && (!f[1] || !d.isAfter(f[1].endOf('day')));
+            if (cond.op === 'is') return d.isSame(f, 'day');
+            return cond.op === 'above' ? d.isAfter(f.endOf('day')) : d.isBefore(f.startOf('day'));
           }
           default:
             return true;
@@ -120,40 +137,64 @@ export function DataTable<T extends object>({
       });
     }
     return out;
-  }, [rows, views, viewKey, search, filters, columns, searchValue]);
+  }, [rows, views, viewKey, search, conditions, columns, searchValue]);
 
-  const activeFilters = Object.values(filters).filter((f) => f != null && f !== '' && !(Array.isArray(f) && f.length === 0) && !(typeof f === 'object' && !Array.isArray(f) && f.min == null && f.max == null && !('0' in f))).length;
+  const activeFilters = conditions.filter(isActive).length;
 
   const filterable = columns.filter((c) => c.kind && c.kind !== 'none');
+  const labelOf = (c: Col<T>) => c.label ?? (typeof c.title === 'string' ? c.title : c.key);
+  const opLabel: Record<Op, string> = { is: t('is'), unset: t('is not set'), above: t('is above'), below: t('is below') };
+  const update = (id: number, patch: Partial<Condition>) => setConditions((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+
+  const valueControl = (cond: Condition, c: Col<T> | undefined) => {
+    if (!c || cond.op === 'unset') return <Input disabled style={{ flex: 1, minWidth: 0 }} />;
+    const style = { flex: 1, minWidth: 0 };
+    if (c.kind === 'select') {
+      const options = c.options ?? [...new Set(rows.map((r) => String(valueOf(c, r) ?? '')))].filter(Boolean).map((v) => ({ value: v, label: v }));
+      return <Select showSearch optionFilterProp="label" style={style} options={options} value={cond.value} onChange={(v) => update(cond.id, { value: v })} />;
+    }
+    if (c.kind === 'number') return <InputNumber style={style} value={cond.value} onChange={(v) => update(cond.id, { value: v })} />;
+    if (c.kind === 'date') return <DatePicker style={style} value={cond.value ?? null} onChange={(v) => update(cond.id, { value: v })} />;
+    return <Input allowClear style={style} value={cond.value ?? ''} onChange={(e) => update(cond.id, { value: e.target.value })} />;
+  };
+
   const filterPanel = (
-    <div style={{ width: mobile ? 260 : 320, maxHeight: 420, overflow: 'auto' }}>
-      {filterable.map((c) => {
-        const label = c.label ?? (typeof c.title === 'string' ? c.title : c.key);
-        let control: ReactNode = null;
-        if (c.kind === 'text') control = <Input allowClear value={filters[c.key] ?? ''} onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })} />;
-        if (c.kind === 'select') {
-          const options = c.options ?? [...new Set(rows.map((r) => String(valueOf(c, r) ?? '')))].filter(Boolean).map((v) => ({ value: v, label: v }));
-          control = <Select mode="multiple" allowClear style={{ width: '100%' }} options={options} value={filters[c.key] ?? []} onChange={(v) => setFilters({ ...filters, [c.key]: v })} />;
-        }
-        if (c.kind === 'number')
-          control = (
-            <Space.Compact style={{ width: '100%' }}>
-              <InputNumber style={{ width: '50%' }} placeholder={t('From')} value={filters[c.key]?.min} onChange={(v) => setFilters({ ...filters, [c.key]: { ...filters[c.key], min: v } })} />
-              <InputNumber style={{ width: '50%' }} placeholder={t('To')} value={filters[c.key]?.max} onChange={(v) => setFilters({ ...filters, [c.key]: { ...filters[c.key], max: v } })} />
-            </Space.Compact>
-          );
-        if (c.kind === 'date') control = <DatePicker.RangePicker style={{ width: '100%' }} value={filters[c.key] ?? null} onChange={(v) => setFilters({ ...filters, [c.key]: v })} />;
+    <div>
+      {conditions.length === 0 && <Typography.Paragraph type="secondary">{t('No filter conditions yet.')}</Typography.Paragraph>}
+      {conditions.map((cond, i) => {
+        const c = filterable.find((x) => x.key === cond.col);
         return (
-          <div key={c.key} style={{ marginBottom: 12 }}>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {label}
-            </Typography.Text>
-            {control}
+          <div key={cond.id}>
+            {i > 0 && (
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, margin: '2px 0 2px 4px' }}>
+                {t('AND')}
+              </Typography.Text>
+            )}
+            <div style={{ display: 'flex', flexWrap: mobile ? 'wrap' : 'nowrap', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <Select
+                style={{ width: mobile ? '100%' : 170 }}
+                placeholder={t('Column')}
+                value={cond.col}
+                options={filterable.map((x) => ({ value: x.key, label: labelOf(x) }))}
+                onChange={(key) => {
+                  const next = filterable.find((x) => x.key === key);
+                  update(cond.id, { col: key, op: opsFor(next?.kind).includes(cond.op) ? cond.op : 'is', value: undefined });
+                }}
+              />
+              <Select
+                style={{ width: mobile ? 130 : 140 }}
+                value={cond.op}
+                options={opsFor(c?.kind).map((o) => ({ value: o, label: opLabel[o] }))}
+                onChange={(op) => update(cond.id, { op })}
+              />
+              {valueControl(cond, c)}
+              <Button type="text" danger icon={<DeleteOutlined />} aria-label={t('Delete')} onClick={() => setConditions((cs) => cs.filter((x) => x.id !== cond.id))} />
+            </div>
           </div>
         );
       })}
-      <Button size="small" onClick={() => setFilters({})} disabled={!activeFilters}>
-        {t('Clear filters')}
+      <Button type="dashed" icon={<PlusOutlined />} style={{ marginTop: 4 }} onClick={() => setConditions((cs) => [...cs, { id: ++conditionId, op: 'is' }])}>
+        {t('Add condition')}
       </Button>
     </div>
   );
@@ -214,12 +255,26 @@ export function DataTable<T extends object>({
       {!nothingAtAll && (
         <div className="data-toolbar">
           <Input.Search allowClear placeholder={searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: mobile ? '100%' : 240 }} />
-          <Popover trigger="click" placement="bottomLeft" content={filterPanel} title={t('Filter')}>
-            <Button icon={<FilterOutlined />} type={activeFilters ? 'primary' : 'default'} ghost={!!activeFilters}>
-              {t('Filter')}
-              {activeFilters ? ` (${activeFilters})` : ''}
-            </Button>
-          </Popover>
+          <Button icon={<FilterOutlined />} type={activeFilters ? 'primary' : 'default'} ghost={!!activeFilters} onClick={() => setFilterOpen(true)}>
+            {t('Filter')}
+            {activeFilters ? ` (${activeFilters})` : ''}
+          </Button>
+          <Modal
+            open={filterOpen}
+            title={t('Filter')}
+            width={680}
+            onCancel={() => setFilterOpen(false)}
+            footer={[
+              <Button key="clear" onClick={() => setConditions([])} disabled={conditions.length === 0}>
+                {t('Clear filters')}
+              </Button>,
+              <Button key="close" type="primary" onClick={() => setFilterOpen(false)}>
+                {t('Close')}
+              </Button>,
+            ]}
+          >
+            {filterPanel}
+          </Modal>
           <Popover trigger="click" placement="bottomLeft" content={columnsPanel} title={t('Columns')}>
             <Button icon={<TableOutlined />}>{t('Columns')}</Button>
           </Popover>
@@ -258,7 +313,7 @@ export function DataTable<T extends object>({
               <Empty description={t('Nothing matches the filters')}>
                 <Button
                   onClick={() => {
-                    setFilters({});
+                    setConditions([]);
                     setSearch('');
                     setViewKey(views?.[0]?.value ?? '');
                   }}
