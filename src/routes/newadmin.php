@@ -678,7 +678,20 @@ try {
                     na_err(I18n::ui('Student not found.'), 404);
                 }
                 if ($n === 4 && $method === 'GET') {
-                    na_out(['student' => $student, 'class' => ['slug' => $classSlug, 'title' => $classTitle], 'records' => Spr::listRecords($classSlug, $studentId)]);
+                    $records = Spr::listRecords($classSlug, $studentId);
+                    foreach ($records as &$rec) {
+                        // Submission records show the teacher's current comment (read live, not copied).
+                        if (!empty($rec['src']) && str_contains((string)$rec['src'], '/')) {
+                            [$ex, $sd] = explode('/', (string)$rec['src'], 2);
+                            $sb = Exams::getSubmission($ex, $sd);
+                            $c = trim((string)($sb['comment'] ?? ''));
+                            if ($c !== '') {
+                                $rec['comment'] = $c;
+                            }
+                        }
+                    }
+                    unset($rec);
+                    na_out(['student' => $student, 'class' => ['slug' => $classSlug, 'title' => $classTitle], 'records' => $records]);
                 }
                 if ($n === 4 && $method === 'PUT') {
                     Spr::renameStudent($classSlug, $studentId, na_str($in, 'name'));
