@@ -156,7 +156,7 @@ Endpoints (prefix `/newadmin/api/`):
 |---|---|
 | Session/auth | `GET session`; `POST login`, `recover`, `logout`; `POST account/password`; `GET recovery-code/current`; `POST recovery-code/acknowledge`, `recovery-code/regenerate` |
 | Claude/MCP | `GET mcp` (url + connections); `POST mcp/tokens`; `DELETE mcp/connections/{id}` |
-| Overview | `GET nav` (class list + toMark badge); `GET today` |
+| Overview | `GET nav` (class list + toMark badge); `GET today`; `GET storage` (`Storage::usage`: sizes of content/ and data/ by category + 10 largest uploads) |
 | Classes | `GET/POST classes`; `GET/PUT/DELETE classes/{c}` |
 | Topics | `…/classes/{c}/topics` (GET/POST), `POST …/topics/order`, `…/topics/{t}` (GET/PUT/DELETE) |
 | Materials | `…/topics/{t}/materials` (GET/POST), `POST …/materials/order`, `…/materials/{m}` (GET/PUT/DELETE) |
@@ -247,6 +247,7 @@ Routes (`App.tsx`; unauthenticated users see `Login`/`Recover`; default password
 | `/newadmin/papers`, `/papers/:paperId` | `Papers.tsx`, `PaperBuilder.tsx` (question editor, variants) |
 | `/newadmin/assignments`, `/assignments/:assignmentId` | `Assignments.tsx`, `Assignment.tsx` (settings, codes, results, submissions table, export, assign) |
 | `/newadmin/assignments/:assignmentId/marking/:sid` | `Marking.tsx` (outside `Shell`; marking queue, Claude draft banner) |
+| `/newadmin/storage` | `Storage.tsx` (disk usage, distribution bars, largest uploads) |
 | `/newadmin/settings` | `auth.tsx` → `Settings` (Account, Claude, Personalization tabs); `/account` redirects here |
 
 Adding an API field: change `src/routes/newadmin.php`, then the page/`api.ts` type; rebuild the frontend to see it (`public/assets/newadmin/` is not committed).

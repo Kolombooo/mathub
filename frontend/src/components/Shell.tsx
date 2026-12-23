@@ -4,6 +4,7 @@ import {
   ClockCircleOutlined,
   FileTextOutlined,
   GlobalOutlined,
+  DatabaseOutlined,
   HomeOutlined,
   LogoutOutlined,
   MenuOutlined,
@@ -28,7 +29,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const p = loc.pathname;
   const classMatch = p.match(/^\/newadmin\/classes\/([^/]+)/);
-  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/assignments') ? 'assignments' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/settings') ? 'settings' : '';
+  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/assignments') ? 'assignments' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/storage') ? 'storage' : p.startsWith('/newadmin/settings') ? 'settings' : '';
 
   const go = (to: string) => {
     navigate(to);
@@ -80,6 +81,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
       ),
     },
     { key: 'theme', icon: <BulbOutlined />, label: themeLabel, onClick: () => setMode(nextMode) },
+    { key: 'storage', icon: <DatabaseOutlined />, label: t('Storage'), onClick: () => go('/newadmin/storage') },
     { key: 'settings', icon: <UserOutlined />, label: t('Settings'), onClick: () => go('/newadmin/settings') },
     { key: 'logout', icon: <LogoutOutlined />, label: t('Log out'), onClick: () => setConfirmOut(true) },
   ];

@@ -1,0 +1,111 @@
+import { Alert, Card, Col as GridCol, Row, Skeleton, Table, Tooltip } from 'antd';
+import { useI18n } from '../i18n';
+import { useLoad } from '../hooks';
+import { fmtBytes } from '../util';
+import { Page, PageHeader } from '../components/PageHeader';
+
+interface Part {
+  name: string;
+  size: number;
+}
+interface Folder {
+  total: number;
+  categories: Part[];
+}
+interface BigFile {
+  class: string;
+  classTitle: string;
+  topic: string;
+  filename: string;
+  size: number;
+  url: string;
+}
+interface StorageData {
+  content: Folder;
+  data: Folder;
+  largest: BigFile[];
+}
+
+const COLORS = ['#1677ff', '#13a8a8', '#faad14', '#eb2f96', '#722ed1', '#52c41a', '#8c8c8c'];
+
+function Distribution({ folder, label }: { folder: Folder; label: string }) {
+  const { t } = useI18n();
+  const parts = folder.categories.filter((c) => c.size > 0);
+  return (
+    <Card title={label} style={{ height: '100%' }}>
+      <div style={{ fontSize: 28, fontWeight: 600 }}>{fmtBytes(folder.total)}</div>
+      {folder.total === 0 ? (
+        <div style={{ opacity: 0.6, marginTop: 12 }}>{t('No uploaded files yet.')}</div>
+      ) : (
+        <>
+          <div
+            role="img"
+            aria-label={t('Distribution')}
+            style={{ display: 'flex', height: 18, borderRadius: 4, overflow: 'hidden', margin: '16px 0', background: 'rgba(128,128,128,.15)' }}
+          >
+            {parts.map((p, i) => (
+              <Tooltip key={p.name} title={`${t(p.name)}: ${fmtBytes(p.size)}`}>
+                <div style={{ width: `${(p.size / folder.total) * 100}%`, background: COLORS[i % COLORS.length], minWidth: 2 }} />
+              </Tooltip>
+            ))}
+          </div>
+          {parts.map((p, i) => (
+            <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: COLORS[i % COLORS.length], flex: 'none' }} />
+              <span style={{ flex: 1 }}>{t(p.name)}</span>
+              <span style={{ opacity: 0.7 }}>{((p.size / folder.total) * 100).toFixed(1).replace('.', ',')} %</span>
+              <span style={{ minWidth: 70, textAlign: 'right' }}>{fmtBytes(p.size)}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function StoragePage() {
+  const { t } = useI18n();
+  const { data, error } = useLoad<StorageData>('storage');
+  const grand = data ? data.content.total + data.data.total : 0;
+  return (
+    <>
+      <PageHeader title={t('Storage')} subtitle={t('Disk space used by uploaded content and by application data.')} />
+      <Page>
+        {error && <Alert type="error" message={error.message} showIcon style={{ marginBottom: 16 }} />}
+        {!data ? (
+          <Skeleton active />
+        ) : (
+          <>
+            <Row gutter={[16, 16]}>
+              <GridCol xs={24} md={12}>
+                <Distribution folder={data.content} label={t('Content folder')} />
+              </GridCol>
+              <GridCol xs={24} md={12}>
+                <Distribution folder={data.data} label={t('Data folder')} />
+              </GridCol>
+            </Row>
+            <div style={{ margin: '12px 0 16px', opacity: 0.7 }}>
+              {t('Total')}: {fmtBytes(grand)}
+            </div>
+            <Card title={t('10 largest uploaded files')}>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey={(r) => r.url}
+                dataSource={data.largest}
+                locale={{ emptyText: t('No uploaded files yet.') }}
+                scroll={{ x: true }}
+                columns={[
+                  { title: t('File'), dataIndex: 'filename', render: (v: string, r: BigFile) => <a href={r.url} target="_blank" rel="noreferrer">{v}</a> },
+                  { title: t('Class'), dataIndex: 'classTitle' },
+                  { title: t('Topic'), dataIndex: 'topic' },
+                  { title: t('Size'), dataIndex: 'size', align: 'right' as const, render: (v: number) => fmtBytes(v) },
+                ]}
+              />
+            </Card>
+          </>
+        )}
+      </Page>
+    </>
+  );
+}

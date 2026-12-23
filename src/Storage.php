@@ -467,6 +467,76 @@ final class Storage
 
     // ---------- Helpers ----------
 
+    /**
+     * Disk usage of the content/ and data/ folders, split into categories, plus the largest
+     * files uploaded to content (topic "files" folders).
+     */
+    public static function usage(int $top = 10): array
+    {
+        $roots = ['content' => Config::contentDir(), 'data' => Config::dataDir()];
+        $totals = ['content' => 0, 'data' => 0];
+        $cats = [];
+        $largest = [];
+        foreach ($roots as $root => $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $it = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::LEAVES_ONLY
+            );
+            foreach ($it as $f) {
+                if (!$f->isFile() || $f->isLink()) {
+                    continue;
+                }
+                $size = (int)$f->getSize();
+                $parts = explode('/', str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1)));
+                $totals[$root] += $size;
+                if ($root === 'content') {
+                    if (count($parts) === 4 && $parts[2] === 'files') {
+                        $cat = 'Uploaded files';
+                        $largest[] = ['class' => $parts[0], 'topic' => $parts[1], 'filename' => $parts[3], 'size' => $size];
+                    } elseif (end($parts) === 'spr.enc') {
+                        $cat = 'Student records';
+                    } else {
+                        $cat = 'Materials and settings';
+                    }
+                } elseif ($parts[0] === 'exams' && in_array($parts[2] ?? '', ['files'], true)) {
+                    $cat = 'Submission files';
+                } elseif ($parts[0] === 'exams' && in_array($parts[2] ?? '', ['submissions', 'drafts'], true)) {
+                    $cat = 'Submissions';
+                } elseif ($parts[0] === 'exams') {
+                    $cat = 'Assignments';
+                } elseif ($parts[0] === 'exam_contents') {
+                    $cat = 'Papers';
+                } elseif ($parts[0] === 'mcp') {
+                    $cat = 'Claude connections';
+                } else {
+                    $cat = 'Other';
+                }
+                $cats[$root][$cat] = ($cats[$root][$cat] ?? 0) + $size;
+            }
+        }
+        usort($largest, fn($a, $b) => $b['size'] <=> $a['size']);
+        $largest = array_slice($largest, 0, $top);
+        foreach ($largest as &$l) {
+            $l['url'] = '/media/' . rawurlencode($l['class']) . '/' . rawurlencode($l['topic']) . '/' . rawurlencode($l['filename']);
+            $l['classTitle'] = self::getClassTitle($l['class']) ?? $l['class'];
+        }
+        unset($l);
+        $out = [];
+        foreach ($roots as $root => $_) {
+            $list = [];
+            foreach ($cats[$root] ?? [] as $name => $size) {
+                $list[] = ['name' => $name, 'size' => $size];
+            }
+            usort($list, fn($a, $b) => $b['size'] <=> $a['size']);
+            $out[$root] = ['total' => $totals[$root], 'categories' => $list];
+        }
+        $out['largest'] = $largest;
+        return $out;
+    }
+
     private static function rrmdir(string $dir): void
     {
         if (!is_dir($dir)) {
