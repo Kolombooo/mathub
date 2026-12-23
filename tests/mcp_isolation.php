@@ -22,10 +22,10 @@ function check(bool $ok, string $what): void
 
 // ---- 1. Static: MCP code never references records, sessions, classes or logins ----
 echo "static checks\n";
-$files = array_merge(glob($root . '/src/Mcp/*.php'), [$root . '/src/routes/mcp.php']);
+$files = array_merge(glob($root . '/src/Mcp/*.php'), [$root . '/src/routes/mcp.php', $root . '/src/routes/oauth.php']);
 $banned = ['Spr::', 'Spr ', 'Storage::', 'Auth::', '$_SESSION', 'session_start', 'spr.enc', 'spr_keys', 'contentDir', 'rosterOf', 'setRoster', 'studentId', 'studentClass', 'firstName', 'lastName', 'mutateSubmission', 'saveSubmission', 'setSubmissionStudent', 'deleteSubmission'];
 foreach ($files as $f) {
-    $code = (string)file_get_contents($f);
+    $code = str_replace(['Auth::verifyCredentials(', 'McpOAuth::'], ['VERIFY(', 'MCPOA::'], (string)file_get_contents($f)); // allowed: the Auth call that only checks a password, and our own class name
     // Comments may talk about these; code may not.
     $code = preg_replace('~/\*.*?\*/~s', '', $code);
     $code = preg_replace('~^\s*//.*$~m', '', $code);
@@ -33,6 +33,7 @@ foreach ($files as $f) {
     check($hits === [], basename($f) . ' has no banned references' . ($hits ? ': ' . implode(', ', $hits) : ''));
 }
 $index = (string)file_get_contents($root . '/public/index.php');
+check(strpos($index, "'/oauth/'") !== false && strpos($index, "'/oauth/'") < strpos($index, 'session_start();'), '/oauth is dispatched before session_start()');
 check(strpos($index, "'/mcp'") !== false && strpos($index, "'/mcp'") < strpos($index, 'session_start();'), '/mcp is dispatched before session_start()');
 
 // ---- 2. Fixture: exam + submission tied to a student, plus canary "records" ----
@@ -97,8 +98,9 @@ $post = function (?string $token, array $body) use ($port): array {
     $hdr = substr($res, 0, curl_getinfo($ch, CURLINFO_HEADER_SIZE));
     return [$code, $hdr, substr($res, strlen($hdr))];
 };
-[$c] = $post(null, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
+[$c, $hdr] = $post(null, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 check($c === 401, 'no token -> 401');
+check(str_contains($hdr, 'resource_metadata="http://127.0.0.1:' . $port . '/.well-known/oauth-protected-resource"'), '401 points to the OAuth discovery document');
 [$c] = $post('mhk_' . str_repeat('0', 48), ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 check($c === 401, 'wrong token -> 401');
 [$c, $hdr, $body] = $post($tok['token'], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'get_submission', 'arguments' => ['examId' => $eid, 'submissionId' => $sid]]]);
@@ -109,6 +111,78 @@ foreach ([NAME, SURNAME, STUDENT_ID, RECORD] as $needle) {
 }
 [$c] = $post($tok['token'], ['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);
 check($c === 202, 'notification -> 202');
+
+echo "oauth\n";
+$http = function (string $method, string $url, ?array $form = null, ?array $json = null, array $hdrs = []) use ($port): array {
+    $ch = curl_init("http://127.0.0.1:$port$url");
+    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_HTTPHEADER => $hdrs]);
+    if ($form !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($form));
+    }
+    if ($json !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($json));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, array_merge($hdrs, ['Content-Type: application/json']));
+    }
+    $res = (string)curl_exec($ch);
+    $hsz = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), substr($res, 0, $hsz), substr($res, $hsz)];
+};
+$b64 = fn(string $x) => rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+[$c, , $body] = $http('GET', '/.well-known/oauth-protected-resource');
+check($c === 200 && json_decode($body, true)['resource'] === "http://127.0.0.1:$port/mcp", 'protected resource metadata');
+[$c, , $body] = $http('GET', '/.well-known/oauth-authorization-server');
+$meta = json_decode($body, true);
+check($c === 200 && $meta['code_challenge_methods_supported'] === ['S256'] && str_ends_with($meta['registration_endpoint'], '/oauth/register'), 'authorization server metadata (PKCE S256, registration)');
+[$c] = $http('POST', '/oauth/register', null, ['client_name' => 'Evil', 'redirect_uris' => ['http://evil.example/cb']]);
+check($c === 400, 'registration rejects non-https, non-loopback redirect URIs');
+$redirect = 'https://claude.ai/api/mcp/auth_callback';
+[$c, , $body] = $http('POST', '/oauth/register', null, ['client_name' => 'Claude', 'redirect_uris' => [$redirect]]);
+$clientId = json_decode($body, true)['client_id'] ?? '';
+check($c === 201 && str_starts_with($clientId, 'mhc_'), 'dynamic client registration');
+$verifier = $b64(random_bytes(32));
+$q = ['client_id' => $clientId, 'redirect_uri' => $redirect, 'response_type' => 'code', 'code_challenge' => $b64(hash('sha256', $verifier, true)), 'code_challenge_method' => 'S256', 'state' => 'xyz', 'scope' => '', 'resource' => ''];
+[$c, $hdr, $body] = $http('GET', '/oauth/authorize?' . http_build_query($q));
+check($c === 200 && str_contains($body, 'Approve') && stripos($hdr, 'set-cookie') === false && stripos($hdr, 'X-Frame-Options: DENY') !== false, 'consent page: no cookie, framing denied');
+preg_match('/name="sig" value="([^"]+)"/', $body, $m);
+$sig = html_entity_decode($m[1] ?? '');
+[$c, , $body] = $http('GET', '/oauth/authorize?' . http_build_query(['redirect_uri' => 'https://evil.example/cb'] + $q));
+check($c === 400 && !str_contains($body, 'Approve'), 'unregistered redirect URI is refused, not redirected');
+[$c, , $body] = $http('GET', '/oauth/authorize?' . http_build_query(['code_challenge_method' => 'plain'] + $q));
+check($c === 302, 'plain PKCE is refused (error redirect)');
+[$c, $hdr, $body] = $http('POST', '/oauth/authorize', $q + ['sig' => $sig, 'username' => 'teacher', 'password' => 'wrong']);
+check($c === 200 && str_contains($body, 'Wrong username or password') && !str_contains($hdr, 'code='), 'wrong password does not issue a code');
+[$c] = $http('POST', '/oauth/authorize', ['state' => 'tampered'] + $q + ['sig' => $sig, 'username' => 'teacher', 'password' => 'changeme']);
+check($c === 400, 'tampered form (bad signature) is rejected');
+[$c, $hdr] = $http('POST', '/oauth/authorize', $q + ['sig' => $sig, 'username' => 'teacher', 'password' => 'changeme']);
+preg_match('/Location: ([^\r\n]+)/i', $hdr, $m);
+parse_str((string)parse_url($m[1] ?? '', PHP_URL_QUERY), $cb);
+check($c === 302 && str_starts_with($m[1] ?? '', $redirect) && ($cb['state'] ?? '') === 'xyz' && !empty($cb['code']), 'correct password -> redirect with code and state');
+check(stripos($hdr, 'set-cookie') === false, 'approving sets no session cookie');
+$tokenReq = ['grant_type' => 'authorization_code', 'client_id' => $clientId, 'code' => $cb['code'] ?? '', 'redirect_uri' => $redirect, 'code_verifier' => 'wrong' . $verifier];
+[$c] = $http('POST', '/oauth/token', $tokenReq);
+check($c === 400, 'wrong PKCE verifier is refused');
+[$c] = $http('POST', '/oauth/token', ['code_verifier' => $verifier] + $tokenReq);
+check($c === 400, 'the code is single-use (burned by the failed attempt)');
+[$c, $hdr] = $http('POST', '/oauth/authorize', $q + ['sig' => $sig, 'username' => 'teacher', 'password' => 'changeme']);
+preg_match('/Location: ([^\r\n]+)/i', $hdr, $m);
+parse_str((string)parse_url($m[1] ?? '', PHP_URL_QUERY), $cb);
+[$c, , $body] = $http('POST', '/oauth/token', ['code' => $cb['code'], 'code_verifier' => $verifier] + $tokenReq);
+$tk = json_decode($body, true);
+check($c === 200 && str_starts_with($tk['access_token'] ?? '', 'mha_') && !empty($tk['refresh_token']), 'code + correct verifier -> tokens');
+[$c, , $body] = $post($tk['access_token'], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'get_submission', 'arguments' => ['examId' => $eid, 'submissionId' => $sid]]]);
+check($c === 200 && str_contains($body, $sid), 'OAuth access token works on /mcp');
+foreach ([NAME, SURNAME, STUDENT_ID, RECORD] as $needle) {
+    check(!str_contains($body, $needle), "OAuth session body has no '$needle'");
+}
+[, , $sbody] = $http('GET', '/newadmin/api/session', null, null, ['Authorization: Bearer ' . $tk['access_token']]);
+check(json_decode($sbody, true)['authenticated'] === false, 'OAuth token does not log in to the dashboard');
+[$c, , $body] = $http('POST', '/oauth/token', ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $tk['refresh_token']]);
+$tk2 = json_decode($body, true);
+check($c === 200 && ($tk2['access_token'] ?? '') !== $tk['access_token'], 'refresh token rotates');
+[$c] = $http('POST', '/oauth/token', ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $tk['refresh_token']]);
+check($c === 400, 'replaying the old refresh token fails');
+[$c] = $post($tk2['access_token'], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
+check($c === 401, 'replay revoked the whole grant');
 proc_terminate($proc);
 
 exec('rm -rf ' . escapeshellarg($tmp));

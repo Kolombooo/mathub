@@ -38,6 +38,13 @@ final class Auth
         return true;
     }
 
+    /** Checks the teacher's credentials without touching the session or the student-records key. */
+    public static function verifyCredentials(string $username, string $password): bool
+    {
+        $user = self::loadUser();
+        return hash_equals((string)($user['username'] ?? ''), $username) && password_verify($password, (string)($user['password_hash'] ?? ''));
+    }
+
     /** Sets a new password without checking the old one (used after a verified recovery code). */
     public static function resetPassword(string $newPassword): void
     {

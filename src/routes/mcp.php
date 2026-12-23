@@ -4,6 +4,7 @@
 // teacher's login (including the encrypted student records). See src/Mcp/McpGateway.php.
 
 require_once dirname(__DIR__) . '/Mcp/McpToken.php';
+require_once dirname(__DIR__) . '/Mcp/McpOAuth.php';
 require_once dirname(__DIR__) . '/Mcp/McpDrafts.php';
 require_once dirname(__DIR__) . '/Mcp/McpGateway.php';
 require_once dirname(__DIR__) . '/Mcp/McpServer.php';
@@ -36,9 +37,11 @@ if (!empty($_SERVER['HTTP_ORIGIN'])) {
 }
 
 $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
-$tokenId = McpToken::verify(preg_match('/^Bearer\s+(\S+)$/i', $auth, $m) ? $m[1] : null);
+$bearer = preg_match('/^Bearer\s+(\S+)$/i', $auth, $m) ? $m[1] : null;
+$tokenId = McpToken::verify($bearer) ?? McpOAuth::verifyAccess($bearer);
 if ($tokenId === null) {
-    mcp_reply(401, ['error' => 'Invalid or missing bearer token'], ['WWW-Authenticate: Bearer']);
+    // Points OAuth clients (claude.ai) at the discovery document.
+    mcp_reply(401, ['error' => 'Invalid or missing bearer token'], ['WWW-Authenticate: Bearer resource_metadata="' . McpOAuth::baseUrl() . '/.well-known/oauth-protected-resource"']);
 }
 
 $raw = (string)file_get_contents('php://input', false, null, 0, 2 * 1024 * 1024);

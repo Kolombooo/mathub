@@ -12,10 +12,13 @@ if ($cmd === 'create') {
     echo "Token id: {$t['id']}\nToken (shown once, store it safely):\n{$t['token']}\n";
 } elseif ($cmd === 'list') {
     foreach (McpToken::all() as $t) {
-        echo "{$t['id']}  {$t['label']}  created " . date('Y-m-d H:i', (int)$t['createdAt']) . "\n";
+        echo "{$t['id']}  token  {$t['label']}  created " . date('Y-m-d H:i', (int)$t['createdAt']) . "\n";
+    }
+    foreach (McpOAuth::grants() as $g) {
+        echo "{$g['id']}  oauth  {$g['client']}  approved " . date('Y-m-d H:i', $g['createdAt']) . "\n";
     }
 } elseif ($cmd === 'revoke' && isset($argv[2])) {
-    echo McpToken::revoke($argv[2]) ? "Revoked.\n" : "No such token.\n";
+    echo (McpToken::revoke($argv[2]) || McpOAuth::revokeGrant($argv[2])) ? "Revoked.\n" : "No such token.\n";
 } else {
     fwrite(STDERR, "Usage: php tools/mcp-token.php create [label] | list | revoke <id>\n");
     exit(1);
