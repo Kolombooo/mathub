@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Empty, Form, Input, List, Modal, Space, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Form, Input, List, Modal, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, enc } from '../api';
@@ -7,12 +7,25 @@ import { useI18n } from '../i18n';
 import { useAction, useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
 import { Markdown, renderMarkdown } from '../components/Markdown';
-import { FilePdfOutlined } from '@ant-design/icons';
+import { FilePdfOutlined, FileDoneOutlined, EditOutlined } from '@ant-design/icons';
 
 interface StudentData {
   student: { id: string; name: string };
   class: { slug: string; title: string };
-  records: { id: string; text: string; ts: number; src?: string }[];
+  records: { id: string; text: string; ts: number; src?: string; comment?: string }[];
+}
+
+function RecordComment({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className={open ? 'record-comment' : 'record-comment record-comment-clamped'}
+      title={open ? undefined : text}
+      onClick={() => setOpen((o) => !o)}
+    >
+      {text}
+    </div>
+  );
 }
 
 export function StudentPage() {
@@ -104,8 +117,13 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
                         <a key="d" style={{ color: '#ff4d4f' }} onClick={() => setRemoving(rec.id)}>{t('Delete')}</a>,
                       ]}
                     >
-                      <div style={{ width: '100%' }}>
-                        <Typography.Text type="secondary" className="record-date">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>
+                      <div className={rec.src ? 'record-box record-submission' : 'record-box record-note'}>
+                        <Space size={6} style={{ marginBottom: 2 }}>
+                          <Tag icon={rec.src ? <FileDoneOutlined /> : <EditOutlined />} color={rec.src ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+                            {rec.src ? t('Submission') : t('Note')}
+                          </Tag>
+                          <Typography.Text type="secondary" className="record-date">{fmtDate(rec.ts)} {fmtTime(rec.ts)}</Typography.Text>
+                        </Space>
                         <div className="record-text" style={{ marginTop: 4 }}>
                           {rec.src && rec.src.includes('/') ? (
                             <Link to={`/newadmin/exams/${enc(rec.src.split('/')[0])}/marking/${enc(rec.src.split('/')[1])}`}><Markdown text={rec.text} /></Link>
@@ -113,6 +131,7 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
                             <Markdown text={rec.text} />
                           )}
                         </div>
+                        {rec.comment && <RecordComment text={rec.comment} />}
                       </div>
                     </List.Item>
                   )}
