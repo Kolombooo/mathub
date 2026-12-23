@@ -429,6 +429,10 @@ try {
         na_out(['classes' => Storage::listClasses(), 'toMark' => $toMark]);
     }
 
+    if ($n === 1 && $api[0] === 'storage' && $method === 'GET') {
+        na_out(Storage::usage(10));
+    }
+
     if ($n === 1 && $api[0] === 'today' && $method === 'GET') {
         $running = [];
         $queue = [];
