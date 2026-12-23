@@ -928,12 +928,21 @@ export function AssignModal({
   const run = useAction();
   const [cls, setCls] = useState('');
   const [student, setStudent] = useState('');
+  // Initialise once per opening (per submission), not on every re-render or
+  // options refresh, otherwise the user's class choice gets reset.
+  const initedFor = useRef<string | null>(null);
+  const rowId = row?.id ?? null;
   useEffect(() => {
-    if (!row || !options) return;
-    const c = row.assigned?.class ?? assignmentRosterClass ?? options[0]?.slug ?? '';
-    setCls(c);
+    if (!rowId) {
+      initedFor.current = null;
+      return;
+    }
+    if (!row || !options || initedFor.current === rowId) return;
+    initedFor.current = rowId;
+    setCls(row.assigned?.class ?? assignmentRosterClass ?? options[0]?.slug ?? '');
     setStudent(row.assigned?.id ?? '');
-  }, [row, options, assignmentRosterClass]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowId, options]);
   const opt = options?.find((o) => o.slug === cls);
   return (
     <Modal
