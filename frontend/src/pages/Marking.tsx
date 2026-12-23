@@ -268,7 +268,7 @@ export function MarkingPage() {
               )}
             </Card>
             <Card title={t('Comment')}>
-              <Input.TextArea rows={4} value={comment} onChange={(e) => { setComment(e.target.value); setDirty(true); }} placeholder={t('Add a comment')} maxLength={5000} />
+              <Input.TextArea autoSize={{ minRows: 4, maxRows: Math.max(4, Math.floor(window.innerHeight / 22)) }} style={{ resize: 'vertical' }} value={comment} onChange={(e) => { setComment(e.target.value); setDirty(true); }} placeholder={t('Add a comment')} maxLength={5000} />
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t('Only you see scores and comments.')}</Typography.Text>
             </Card>
             <ActivityCard sub={sub} />
