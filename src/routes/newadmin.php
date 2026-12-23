@@ -441,7 +441,20 @@ try {
         foreach (Assignments::allAssignments() as $e) {
             $subs = Assignments::listSubmissions($e['id']);
             $summary = na_assignment_summary($e);
+            $active = 0;
             if (!empty($e['published']) && $summary['working'] > 0) {
+                foreach ($subs as $s) {
+                    if (($s['status'] ?? '') !== 'working') {
+                        continue;
+                    }
+                    $seen = (int)(($s['beat']['last'] ?? null) ?: ($s['startedAt'] ?? 0));
+                    if (time() - $seen < Assignments::IDLE_AFTER_SEC) {
+                        $active++;
+                    }
+                }
+            }
+            // Only list an assignment as running when at least one student is active (not idle).
+            if ($active > 0) {
                 $running[] = $summary + ['submitted' => $summary['total'] - $summary['working']];
             }
             if ($summary['toMark'] > 0) {
