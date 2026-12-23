@@ -144,8 +144,7 @@
                 }
             };
             try {
-                fetch(app.dataset.saveUrl + encodeURIComponent(state.sid), { method: 'POST', body: fd, credentials: 'same-origin', keepalive: !!unloading })
-                    .then(function (res) { return res.json().catch(function () { return { ok: false }; }); })
+                window.MathubCsrf.post(app.dataset.saveUrl + encodeURIComponent(state.sid), fd, { keepalive: !!unloading })
                     .then(done, function () { done(null); });
             } catch (e) { done(null); }
         }

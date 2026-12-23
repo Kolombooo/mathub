@@ -34,6 +34,30 @@
     'use strict';
 
     var app = document.getElementById('exam-app');
+
+    // POST a FormData with the CSRF token. If the server answers "csrf" (its PHP session was lost, e.g. the
+    // site was rebuilt mid-exam, so the token baked into this page is stale), fetch a fresh token once and
+    // retry. Resolves to the decoded JSON ({ok:false} on network/parse errors); network errors reject.
+    window.MathubCsrf = {
+        post: function (url, fd, opts) {
+            function send() {
+                fd.set('csrf_token', app.dataset.csrf);
+                var o = { method: 'POST', body: fd, credentials: 'same-origin' };
+                if (opts && opts.keepalive) { o.keepalive = true; }
+                return fetch(url, o).then(function (res) { return res.json().catch(function () { return { ok: false }; }); });
+            }
+            return send().then(function (data) {
+                if (!data || data.error !== 'csrf') { return data; }
+                return fetch('/assignments/csrf', { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (t) {
+                        if (!t || !t.ok || !t.token) { return data; }
+                        app.dataset.csrf = t.token;
+                        return send();
+                    }, function () { return data; });
+            });
+        }
+    };
     if (!app) { return; }
 
     var T = JSON.parse(document.getElementById('exam-i18n').textContent);
@@ -262,8 +286,7 @@
             var fd = new FormData();
             fd.append('csrf_token', app.dataset.csrf);
             fd.append('payload', JSON.stringify(payload));
-            return fetch(app.dataset.saveUrl + encodeURIComponent(state.sid), { method: 'POST', body: fd, credentials: 'same-origin', keepalive: !!unloading && JSON.stringify(payload).length < 60000 })
-                .then(function (res) { return res.json().catch(function () { return { ok: false }; }); });
+            return window.MathubCsrf.post(app.dataset.saveUrl + encodeURIComponent(state.sid), fd, { keepalive: !!unloading && JSON.stringify(payload).length < 60000 });
         }).catch(function () { return { ok: false }; }).then(function (data) {
             saveBusy = false;
             if (data && data.ok) {
@@ -753,8 +776,7 @@
     // Start / resume
     // ------------------------------------------------------------------
     function postForm(url, fd) {
-        return fetch(url, { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(function (res) { return res.json().catch(function () { return { ok: false }; }); });
+        return window.MathubCsrf.post(url, fd);
     }
 
     var resumeInfo = null;
@@ -974,7 +996,7 @@
         fd.append('csrf_token', app.dataset.csrf);
         fd.append('type', 'heartbeat');
         fd.append('guard', (Guard.active && Guard.modules.length > 0) ? '1' : '0');
-        try { fetch(app.dataset.eventUrl + encodeURIComponent(state.sid), { method: 'POST', body: fd, keepalive: true, credentials: 'same-origin' }).catch(function () {}); } catch (e) { /* offline: the server will see the gap */ }
+        try { window.MathubCsrf.post(app.dataset.eventUrl + encodeURIComponent(state.sid), fd, { keepalive: true }).catch(function () {}); } catch (e) { /* offline: the server will see the gap */ }
     }
     setInterval(heartbeat, 10000);
     window.addEventListener('mathub-exam-rendered', heartbeat);

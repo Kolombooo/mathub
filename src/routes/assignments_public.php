@@ -42,6 +42,16 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
     redirect('/');
 }
 
+// Fresh CSRF token for an already-open exam page. After a server rebuild/restart that lost the PHP
+// session, the token baked into the page no longer matches; exam.js asks here and retries once.
+// Reveals nothing but the caller's own session token.
+if ($method === 'GET' && $decoded === ['assignments', 'csrf']) {
+    $token = Csrf::token();
+    session_write_close();
+    header('Cache-Control: no-store');
+    jsonResponse(['ok' => true, 'token' => $token]);
+}
+
 // The sandboxed code runner page. Served by PHP rather than as a static file so its
 // cross-origin isolation header can never go missing (a missing header makes the browser
 // block the iframe, and Python would "load" forever). See public/assets/exam_code.js.
