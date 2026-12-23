@@ -183,11 +183,11 @@ export function AssignmentPage() {
       />
       <Page>
         {tab === 'setup' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 16, alignItems: 'start' }} className="assignment-grid">
+          <div className="assignment-grid">
             <Form form={form} layout="vertical" onValuesChange={() => setDirty(true)} component={false}>
               <Space direction="vertical" size={16} style={{ width: '100%' }}>
                 <Card title={t('Basics')}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0, 220px)', gap: 16 }}>
+                  <div className="assignment-basics">
                     <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true }]}>
                       <Input />
                     </Form.Item>
@@ -274,7 +274,7 @@ export function AssignmentPage() {
                 </Card>}
               </Space>
             </Form>
-            <Card title={t('Before you publish')} style={{ position: 'sticky', top: 8 }}>
+            <Card title={t('Before you publish')} className="assignment-side" style={{ position: 'sticky', top: 8 }}>
               <Space direction="vertical" size={12} style={{ width: '100%' }}>
                 {checklist.map((c) => (
                   <div key={c.title} style={{ display: 'flex', gap: 8 }}>

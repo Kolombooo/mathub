@@ -59,3 +59,10 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
 .record-note { border-left-color: rgba(128, 128, 128, 0.35); }
 .record-comment { margin-top: 6px; padding: 4px 8px; font-size: 14px; white-space: pre-wrap; cursor: pointer; border-left: 2px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
 .record-comment-clamped { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.assignment-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.assignment-basics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 16px; }
+@media (max-width: 900px) {
+  .assignment-grid, .assignment-basics { grid-template-columns: minmax(0, 1fr); }
+  .assignment-side { position: static !important; }
+}
