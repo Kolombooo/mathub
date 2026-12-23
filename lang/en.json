@@ -7,7 +7,7 @@
     "class.tab.topics": "Topics",
     "class.tab.exams": "Assignments",
     "exams.code.title": "Enter your assignment code",
-    "exams.code.hint": "Your teacher gives you the code for your assignment. Put a # in front of it (or type just #) to open the free editor without submitting.",
+    "exams.code.hint": "Your teacher gives you the code for your assignment.",
     "exams.code.label": "Assignment code",
     "exams.code.submit": "Continue",
     "exams.code.wrong": "That code is not correct, or the assignment is not open.",
