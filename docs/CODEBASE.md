@@ -177,6 +177,7 @@ Assignment routes (`src/routes/assignments_public.php`):
 | Route | Purpose |
 |---|---|
 | `POST /assignments/enter` | Code → `Assignments::findByCode`; if the exam is published, stores variant in `$_SESSION['assignments_unlocked'][examId]` and redirects to `/assignments/{id}`; wrong code sleeps 0.5 s |
+| `POST /assignments/enter` with a `#` prefix | **Free editor**: `#CODE` (published *code* assignment) → `/assignments/free/{id}` (its tasks), lone `#` → `/assignments/free` (blank Python/JS editor). View `free.php`, client `exam_free.js` reusing `exam_code.js` (`api.free`). No attempt, submission, time limit, guard or server save; code lives in localStorage. `free`/`csrf` are reserved ids |
 | `GET /assignments/{id}` | Exam page (needs unlock; sends COOP/COEP headers for code exams when live input is on) |
 | `GET /assignments/code-runner` | Serves `src/runner/code_runner.html` with cross-origin isolation headers |
 | `POST /assignments/{id}/start` | Create or resume (`resume=<sid>`) an attempt; returns exam **without correct answers** + server time + drafts |

@@ -1302,3 +1302,7 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .export-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
 .results-table .select-col { width: 1%; padding-right: 0; position: relative; z-index: 1; }
 .results-table .select-col input { margin: 0; }
+
+/* Free editor (#code on the home page) */
+.free-language { margin: 0 0 .75rem; }
+.code-exam-blank { display: block; }

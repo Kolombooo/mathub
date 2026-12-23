@@ -28,6 +28,51 @@ function unlockedVariant(string $assignmentId): ?string
     return is_string($v) ? $v : null; // older sessions stored `true`
 }
 
+// Free editor: a code typed with a leading "#" ("#ABC123") opens the code editor with that assignment's
+// tasks, a lone "#" opens it empty. No attempt, no submission, no time limit, no guard: nothing is stored
+// on the server (the student's code stays in their browser).
+if ($method === 'POST' && $decoded === ['assignments', 'enter'] && str_starts_with(ltrim((string)($_POST['code'] ?? '')), '#')) {
+    requireCsrf();
+    $freeCode = Assignments::normalizeCode(substr(ltrim((string)$_POST['code']), 1));
+    if ($freeCode === '') {
+        redirect('/assignments/free');
+    }
+    $freeAssignment = Assignments::findByCode($freeCode);
+    if ($freeAssignment !== null && !empty($freeAssignment['published']) && ($freeAssignment['kind'] ?? 'written') === 'code') {
+        $_SESSION['assignments_free'][$freeAssignment['id']] = $freeAssignment['variant'];
+        redirect('/assignments/free/' . rawurlencode($freeAssignment['id']));
+    }
+    usleep(500000);
+    $_SESSION['assignments_code_error'] = true;
+    redirect('/');
+}
+
+// The free editor page (see above). /assignments/free = no tasks, /assignments/free/{id} = tasks of an assignment.
+if ($method === 'GET' && ($decoded[0] ?? '') === 'assignments' && ($decoded[1] ?? '') === 'free' && count($decoded) <= 3) {
+    $freeAssignment = null;
+    if (count($decoded) === 3) {
+        $freeAssignment = Assignments::getAssignment($decoded[2], $_SESSION['assignments_free'][$decoded[2]] ?? null);
+        if ($freeAssignment === null || empty($freeAssignment['published']) || ($freeAssignment['kind'] ?? 'written') !== 'code' || empty($_SESSION['assignments_free'][$decoded[2]])) {
+            redirect('/');
+        }
+    }
+    $lang = $freeAssignment !== null ? $freeAssignment['lang'] : I18n::defaultLang();
+    $public = $freeAssignment !== null ? Assignments::publicAssignment($freeAssignment) : null;
+    session_write_close();
+    if (liveInputEnabled()) {
+        header('Cross-Origin-Opener-Policy: same-origin');
+        header('Cross-Origin-Embedder-Policy: require-corp');
+    }
+    View::render('free', [
+        'title' => $public !== null ? $public['title'] : I18n::t($lang, 'free.title'),
+        'bodyClass' => 'page-exam page-free',
+        'lang' => $lang,
+        'free' => $public,
+        'i18n' => I18n::group($lang, 'exam.') + I18n::group($lang, 'free.'),
+    ]);
+    exit;
+}
+
 // Enter an exam code (from the home page).
 if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
     requireCsrf();

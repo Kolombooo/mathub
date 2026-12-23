@@ -152,6 +152,7 @@
         function markDirty(qid) {
             dirty[qid] = true;
             state.codeAt[qid] = Date.now();
+            if (api.free) { return; }
             setStatus('pending');
             schedule(SAVE_DELAY + Math.random() * SAVE_JITTER);
         }
@@ -168,9 +169,9 @@
         var main = el('div', { class: 'code-main' });
         side.appendChild(el('h2', { class: 'code-side-title', text: t('code_assignments') }));
         side.appendChild(list);
-        var foot = el('div', { class: 'code-side-foot' }, [statusBox, api.errorBox, api.submitButton]);
-        side.appendChild(foot);
-        root.appendChild(side);
+        // Free editor (api.free): nothing is saved or submitted, and a blank editor has no task list at all.
+        if (!api.free) { side.appendChild(el('div', { class: 'code-side-foot' }, [statusBox, api.errorBox, api.submitButton])); }
+        if (!(api.free && questions.length === 1 && questions[0].blank)) { root.appendChild(side); } else { root.classList.add('code-exam-blank'); }
         root.appendChild(main);
 
         var items = {}, panes = {}, currentId = null;
@@ -217,13 +218,16 @@
         function buildPane(q, index) {
             var paneRoot = el('section', { class: 'code-pane', 'data-question-id': q.id, 'data-question-type': 'code' });
             var langName = q.language === 'python' ? 'Python' : 'JavaScript';
-            paneRoot.appendChild(el('header', { class: 'code-head' }, [
-                el('h2', { text: (index + 1) + '. ' + (q.text || t('code_assignment')) }),
-                el('span', { class: 'badge badge-blue', text: langName }),
-                el('span', { class: 'q-points', text: api.fmtPoints(q.points) })
-            ]));
+            if (!q.blank) {
+                paneRoot.appendChild(el('header', { class: 'code-head' }, [
+                    el('h2', { text: (index + 1) + '. ' + (q.text || t('code_assignment')) }),
+                    el('span', { class: 'badge badge-blue', text: langName }),
+                    api.free ? null : el('span', { class: 'q-points', text: api.fmtPoints(q.points) })
+                ]));
+            }
 
             var tabs = el('div', { class: 'code-tabs', role: 'tablist' });
+            if (q.blank) { tabs.hidden = true; }
             var tabTask = el('button', { type: 'button', role: 'tab', class: 'code-tab', id: 'tab-task-' + q.id, 'aria-controls': 'panel-task-' + q.id, text: t('code_tab_task') });
             var tabCode = el('button', { type: 'button', role: 'tab', class: 'code-tab', id: 'tab-code-' + q.id, 'aria-controls': 'panel-code-' + q.id, text: t('code_tab_code') });
             tabs.appendChild(tabTask);
@@ -415,7 +419,7 @@
                 try { chatSlot.hidden = false; M.chat.mount(q, chatSlot, api); } catch (e) { chatSlot.hidden = true; }
             }
 
-            showTab('task');
+            showTab(q.blank ? 'code' : 'task');
             return { root: paneRoot, onShow: function () { if (editor) { editor.view.requestMeasure(); } } };
         }
 
