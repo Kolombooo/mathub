@@ -479,6 +479,7 @@ export const cs: Record<string, string> = {
   'Who takes it': 'Kdo ho píše',
   'Without records': 'Bez záznamů',
   Working: 'Pracuje',
+  Idle: 'Neaktivní',
   'Export PDF': 'Exportovat do PDF',
   'Write a record (Markdown is fine)…': 'Napište záznam (Markdown je v pořádku)…',
   Written: 'Písemný',

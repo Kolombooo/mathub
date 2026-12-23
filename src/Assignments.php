@@ -36,6 +36,8 @@ final class Assignments
     public const HEARTBEAT_SEC = 10;
     /** Silence longer than this is recorded as `heartbeat_lost`. */
     public const HEARTBEAT_GAP_SEC = 45;
+    /** A working student whose browser has been silent this long is shown as Idle. */
+    public const IDLE_AFTER_SEC = 600;
     /** Slack on the time limit for slow connections / clock skew before a submission counts as late. */
     public const TIME_GRACE_SEC = 60;
     private const MAX_EVENTS = 1000;
@@ -1379,7 +1381,9 @@ final class Assignments
      */
     public static function addHeartbeat(string $assignmentId, string $sid, bool $guard): void
     {
-        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($guard): ?array {
+        $assignment = self::getAssignmentForSubmission($assignmentId, $sid);
+        $isExam = $assignment !== null && self::typeOf($assignment) === 'exam';
+        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($guard, $isExam): ?array {
             if ($sub['status'] !== 'working') {
                 return null;
             }
@@ -1391,7 +1395,7 @@ final class Assignments
             }
             $gap = $now - $last;
             $events = (array)($sub['events'] ?? []);
-            if ($gap > self::HEARTBEAT_GAP_SEC && !empty($beat['count']) && count($events) < self::MAX_EVENTS - 100) {
+            if ($isExam && $gap > self::HEARTBEAT_GAP_SEC && !empty($beat['count']) && count($events) < self::MAX_EVENTS - 100) {
                 $events[] = self::serverEvent('heartbeat_lost', ['durationSec' => $gap], $last);
                 $sub['events'] = $events;
             }
