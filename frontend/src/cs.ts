@@ -1,5 +1,14 @@
 /** Czech translations. The English text is the key (see i18n.tsx); anything missing falls back to English. */
 export const cs: Record<string, string> = {
+  Claude: 'Claude',
+  Personalization: 'Personalizace',
+  Theme: 'Motiv',
+  System: 'Systém',
+  Light: 'Světlý',
+  Dark: 'Tmavý',
+  'System follows your device setting.': 'Systém se řídí nastavením vašeho zařízení.',
+  'Saved in this browser.': 'Uloženo v tomto prohlížeči.',
+  Account: 'Účet',
   'Claude connections': 'Připojení Claude',
   'Claude can read assignments and anonymous submissions and save draft marks. It cannot record marks or see student records. To connect, add this address as a custom connector in Claude and approve it with your password.': 'Claude umí číst zadání a anonymní odevzdání a ukládat návrhy bodů. Body zapsat ani nahlédnout do záznamů žáků nemůže. Pro připojení přidejte tuto adresu jako vlastní konektor v Claude a schvalte ji svým heslem.',
   'Nothing is connected yet.': 'Zatím není nic připojeno.',

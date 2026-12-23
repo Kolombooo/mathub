@@ -1,10 +1,11 @@
-import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Table, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Table, Tabs, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, setCsrf, type Session } from '../api';
 import { useApp } from '../app-context';
-import { useI18n } from '../i18n';
+import { useI18n, type Lang } from '../i18n';
+import { useTheme, type ThemeMode } from '../theme';
 import { useAction, useLoad } from '../hooks';
 import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
@@ -205,16 +206,64 @@ export function Recover({ onSession }: { onSession: (s: Session) => void }) {
   );
 }
 
+const SETTINGS_TABS = ['account', 'claude', 'personalization'] as const;
+
+/** Settings: one tab per area, so new areas can be added without crowding the page. */
 export function Settings() {
   const { t } = useI18n();
-  const { session, setSession } = useApp();
-  const run = useAction();
-  const [form] = Form.useForm();
-  const [confirmRegen, setConfirmRegen] = useState(false);
+  const { session } = useApp();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab') ?? '';
+  const tab = (SETTINGS_TABS as readonly string[]).includes(asked) ? asked : 'account';
   return (
     <>
       <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
       <Page narrow>
+        <Tabs
+          activeKey={tab}
+          onChange={(k) => setParams(k === 'account' ? {} : { tab: k }, { replace: true })}
+          items={[
+            { key: 'account', label: t('Account'), children: <AccountTab /> },
+            { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
+            { key: 'personalization', label: t('Personalization'), children: <PersonalizationTab /> },
+          ]}
+        />
+      </Page>
+    </>
+  );
+}
+
+function PersonalizationTab() {
+  const { t, lang, setLang } = useI18n();
+  const { mode, setMode } = useTheme();
+  return (
+    <Card title={t('Personalization')} style={{ maxWidth: 480 }}>
+      <Typography.Paragraph strong style={{ marginBottom: 8 }}>{t('Theme')}</Typography.Paragraph>
+      <Radio.Group value={mode} onChange={(e) => setMode(e.target.value as ThemeMode)} optionType="button" buttonStyle="solid">
+        <Radio.Button value="system">{t('System')}</Radio.Button>
+        <Radio.Button value="light">{t('Light')}</Radio.Button>
+        <Radio.Button value="dark">{t('Dark')}</Radio.Button>
+      </Radio.Group>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>{t('System follows your device setting.')}</Typography.Paragraph>
+      <Typography.Paragraph strong style={{ marginTop: 24, marginBottom: 8 }}>{t('Language')}</Typography.Paragraph>
+      <Radio.Group value={lang} onChange={(e) => setLang(e.target.value as Lang)} optionType="button" buttonStyle="solid">
+        <Radio.Button value="cs">Čeština</Radio.Button>
+        <Radio.Button value="en">English</Radio.Button>
+      </Radio.Group>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>{t('Saved in this browser.')}</Typography.Paragraph>
+    </Card>
+  );
+}
+
+function AccountTab() {
+  const { t } = useI18n();
+  const { setSession } = useApp();
+  const run = useAction();
+  const [form] = Form.useForm();
+  const [confirmRegen, setConfirmRegen] = useState(false);
+  const { session } = useApp();
+  return (
+    <>
         <Card title={t('Change password')} style={{ maxWidth: 480, marginBottom: 16 }}>
           <Form
             form={form}
@@ -244,8 +293,6 @@ export function Settings() {
             {t('Create a new recovery code')}
           </Button>
         </Card>
-        <ClaudeConnections />
-      </Page>
       <Modal
         open={confirmRegen}
         title={t('Create a new recovery code?')}
@@ -293,7 +340,7 @@ function ClaudeConnections() {
 
   return (
     <>
-      <Card title={t('Claude connections')} style={{ maxWidth: 720, marginTop: 16 }}>
+      <Card title={t('Claude connections')} style={{ maxWidth: 720 }}>
         <Typography.Paragraph type="secondary">
           {t('Claude can read assignments and anonymous submissions and save draft marks. It cannot record marks or see student records. To connect, add this address as a custom connector in Claude and approve it with your password.')}
         </Typography.Paragraph>
