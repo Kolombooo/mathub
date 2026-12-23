@@ -7,7 +7,7 @@
     "class.tab.topics": "Témata",
     "class.tab.exams": "Zadání",
     "exams.code.title": "Zadejte kód zadání",
-    "exams.code.hint": "Kód zadání vám sdělí učitel. Napíšete-li před něj # (nebo jen #), otevře se volný editor bez odevzdávání.",
+    "exams.code.hint": "Kód zadání vám sdělí učitel.",
     "exams.code.label": "Kód zadání",
     "exams.code.submit": "Pokračovat",
     "exams.code.wrong": "Kód není správný nebo zadání není otevřené.",
