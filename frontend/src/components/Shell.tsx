@@ -1,14 +1,12 @@
-import { Badge, Button, Drawer, Dropdown, Layout, Menu, Modal, Typography } from 'antd';
+import { Badge, Button, Drawer, Layout, Menu, Modal, Typography } from 'antd';
 import {
   BookOutlined,
   ClockCircleOutlined,
   FileTextOutlined,
-  GlobalOutlined,
   DatabaseOutlined,
   HomeOutlined,
   LogoutOutlined,
   MenuOutlined,
-  BulbOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
@@ -16,12 +14,10 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
-import { useTheme } from '../theme';
 import { useIsMobile } from '../hooks';
 
 function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
-  const { t, lang, setLang } = useI18n();
-  const { mode, setMode } = useTheme();
+  const { t } = useI18n();
   const { nav, session, setSession } = useApp();
   const loc = useLocation();
   const navigate = useNavigate();
@@ -35,9 +31,6 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
     navigate(to);
     onNavigate?.();
   };
-
-  const themeLabel = mode === 'system' ? t('System theme') : mode === 'dark' ? t('Dark theme') : t('Light theme');
-  const nextMode = mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system';
 
   const mainItems = [
     { key: 'today', icon: <HomeOutlined />, label: t('Today'), onClick: () => go('/newadmin') },
@@ -62,25 +55,6 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
   ];
 
   const bottomItems = [
-    {
-      key: 'lang',
-      icon: <GlobalOutlined />,
-      label: (
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            selectedKeys: [lang],
-            items: [
-              { key: 'en', label: 'English', onClick: () => setLang('en') },
-              { key: 'cs', label: 'Čeština', onClick: () => setLang('cs') },
-            ],
-          }}
-        >
-          <span style={{ display: 'block' }}>{lang === 'cs' ? 'Čeština' : 'English'}</span>
-        </Dropdown>
-      ),
-    },
-    { key: 'theme', icon: <BulbOutlined />, label: themeLabel, onClick: () => setMode(nextMode) },
     { key: 'storage', icon: <DatabaseOutlined />, label: t('Storage'), onClick: () => go('/newadmin/storage') },
     { key: 'settings', icon: <UserOutlined />, label: t('Settings'), onClick: () => go('/newadmin/settings') },
     { key: 'logout', icon: <LogoutOutlined />, label: t('Log out'), onClick: () => setConfirmOut(true) },
