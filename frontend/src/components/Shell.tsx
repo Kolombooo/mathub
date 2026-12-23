@@ -28,7 +28,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const p = loc.pathname;
   const classMatch = p.match(/^\/newadmin\/classes\/([^/]+)/);
-  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/exams') ? 'exams' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/settings') ? 'settings' : '';
+  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/assignments') ? 'assignments' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/settings') ? 'settings' : '';
 
   const go = (to: string) => {
     navigate(to);
@@ -47,15 +47,15 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
       onClick: () => go(`/newadmin/classes/${encodeURIComponent(c.slug)}`),
     })),
     {
-      key: 'exams',
+      key: 'assignments',
       icon: <ClockCircleOutlined />,
       label: (
         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          {t('Exams')}
+          {t('Assignments')}
           {nav.toMark > 0 && <Badge count={nav.toMark} overflowCount={999} />}
         </span>
       ),
-      onClick: () => go('/newadmin/exams'),
+      onClick: () => go('/newadmin/assignments'),
     },
     { key: 'papers', icon: <FileTextOutlined />, label: t('Papers'), onClick: () => go('/newadmin/papers') },
   ];

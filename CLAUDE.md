@@ -1,8 +1,8 @@
 # MatHub
 
-Self-hosted site for one teacher: classes/materials, exams, marking, and a Claude grading helper (MCP). PHP 8.2 backend (no framework, file storage, no DB) + React/Ant Design SPA in `frontend/`.
+Self-hosted site for one teacher: classes/materials, assignments (exams, classwork, homework), marking, and a Claude grading helper (MCP). PHP 8.2 backend (no framework, file storage, no DB) + React/Ant Design SPA in `frontend/`.
 
-**Start here: [docs/CODEBASE.md](docs/CODEBASE.md)** — indexed map of the whole codebase (routing, data layout, API, exams model, MCP, frontend, security invariants, recipes).
+**Start here: [docs/CODEBASE.md](docs/CODEBASE.md)** — indexed map of the whole codebase (routing, data layout, API, assignments model, MCP, frontend, security invariants, recipes).
 
 Quick rules:
 - Run `composer dump-autoload` after adding PHP classes in `src/` (classmap autoload).

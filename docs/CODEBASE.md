@@ -11,8 +11,8 @@ Orientation doc: what exists, where it lives, how requests flow, and which rules
 5. [Data on disk](#5-data-on-disk)
 6. [Backend classes (`src/`)](#6-backend-classes-src)
 7. [Teacher JSON API (`/newadmin/api`)](#7-teacher-json-api-newadminapi)
-8. [Student-facing site and exam runtime](#8-student-facing-site-and-exam-runtime)
-9. [Exams domain model](#9-exams-domain-model)
+8. [Student-facing site and assignment runtime](#8-student-facing-site-and-assignment-runtime)
+9. [Assignments domain model](#9-assignments-domain-model)
 10. [Student progress records (SPR) and encryption](#10-student-progress-records-spr-and-encryption)
 11. [MCP server and OAuth (Claude grading helper)](#11-mcp-server-and-oauth-claude-grading-helper)
 12. [Frontend SPA (`frontend/`)](#12-frontend-spa-frontend)
@@ -72,11 +72,11 @@ src/                    PHP classes (classmap autoloaded)
   View.php              Tiny template renderer + helpers (e, tr, asset, fileSize)
   Markdown.php          CommonMark -> HTML, heading ids/TOC
   Storage.php           Classes/topics/materials/uploads on disk (+ StorageException)
-  Exams.php             Papers ("exam content"), exams, submissions, scoring, guard events, drafts, essay sanitizer
+  Assignments.php             Papers ("exam content"), exams, submissions, scoring, guard events, drafts, essay sanitizer
   Spr.php               Encrypted student records + roster matching
   SubmissionExport.php  ZIP of PDFs / source files
   Mcp/                  MCP server, gateway, OAuth, tokens, drafts (see §11)
-  routes/               newadmin.php (teacher API+SPA shell), exams_public.php, mcp.php, oauth.php
+  routes/               newadmin.php (teacher API+SPA shell), assignments_public.php, mcp.php, oauth.php
   views/                layout, home, class, topic, material, exam, 404
   runner/code_runner.html  Sandboxed iframe that runs student code in the browser
 frontend/               Teacher SPA source (see §12)
@@ -96,10 +96,10 @@ README.md PRODUCT.md DESIGN.md .impeccable/   Feature docs, product context, des
 
 1. **`/mcp`** (exact path) → `src/routes/mcp.php`, **no session started**. Exits.
 2. **`/oauth/*` and `/.well-known/oauth-*`** → `src/routes/oauth.php`, also sessionless. Exits.
-3. `session_start()`, `View::init`, `Auth::ensureUserExists()` (creates default teacher), `Exams::migrate()` (idempotent migrations, marker files in `data/`).
+3. `session_start()`, `View::init`, `Auth::ensureUserExists()` (creates default teacher), `Assignments::migrate()` (idempotent migrations, marker files in `data/`).
 4. Helpers defined: `redirect`, `jsonResponse`, `requireCsrf` (form `csrf_token`), `notFound`. Path is split into `$segments`/`$decoded` (URL-decoded).
 5. `require src/routes/newadmin.php` — returns immediately unless `$decoded[0] === 'newadmin'`.
-6. Public routes: `GET /` (home with class list + exam-code form), `src/routes/exams_public.php` (all `/exams/...`), `GET /class/{class}`, `/class/{class}/{topic}`, `/class/{class}/{topic}/{material}`, `GET /media/{class}/{topic}/{file}` (serves uploads via `Storage::mediaPath`).
+6. Public routes: `GET /` (home with class list + exam-code form), `src/routes/assignments_public.php` (all `/exams/...`), `GET /class/{class}`, `/class/{class}/{topic}`, `/class/{class}/{topic}/{material}`, `GET /media/{class}/{topic}/{file}` (serves uploads via `Storage::mediaPath`).
 7. `GET /admin...` → redirect to `/newadmin` (old panel removed). Anything else → 404 view.
 
 Routing style everywhere: `if ($method === 'X' && count($decoded) === N && $decoded[0] === '...')`. No router library; add routes by adding such blocks.
@@ -118,7 +118,7 @@ content/<class-slug>/spr.enc                    ENCRYPTED student list + records
 data/users.json                    {username, password_hash}
 data/spr_keys.json                 wrapped master key (password-wrapped + recovery-code-wrapped)
 data/exam_contents/<id>.json       "Papers": the reusable question sets (variants A, B, ...)
-data/exams/<exam-id>/exam.json     An exam: title, published, lang, contentId, codes per variant, settings, roster
+data/exams/<exam-id>/exam.json     An assignment (any type; folder keeps its old name): title, published, lang, contentId, codes per variant, settings, roster
 data/exams/<exam-id>/submissions/<sid>.json   One attempt (random 20-hex sid)
 data/exams/<exam-id>/files/        Files uploaded with submissions (e.g. drawings)
 data/exams/<exam-id>/drafts/<sid>.json        Code autosave drafts
@@ -127,12 +127,12 @@ data/mcp/drafts/<exam>/<sid>.json  Marks staged by Claude (suggestions only)
 data/.exam_architecture_v2, .exam_global_v3, .exam_migrate.lock   migration markers/lock
 ```
 
-Rules: slugs come from `Storage::slugify` + uniqueness helpers; writes are atomic (`writeJson`, temp+rename); submissions are changed only under a file lock via `Exams::mutateSubmission`. Reserved exam ids: `enter`, `code-runner` (they collide with routes).
+Rules: slugs come from `Storage::slugify` + uniqueness helpers; writes are atomic (`writeJson`, temp+rename); submissions are changed only under a file lock via `Assignments::mutateSubmission`. Reserved exam ids: `enter`, `code-runner` (they collide with routes).
 
 ## 6. Backend classes (`src/`)
 
 - **`Storage`** — class/topic/material/upload CRUD (`listClasses`, `createClass`, `renameClass`, `deleteClass`, `get/setClassLang`, `listTopics`, `reorderTopics`, `createTopic`, `renameTopic`, `deleteTopic`, `listMaterials`, `getMaterialContent`, `saveMaterial`, `deleteMaterial`, `reorderMaterials`, `saveUpload`, `listUploads`, `deleteUpload`, `mediaPath`). Throws `StorageException` (user-facing message) on validation errors. `mediaPath` is the guard for path traversal on `/media`.
-- **`Exams`** (largest file, ~1750 lines) — sections: paths/ids; **contents/papers** (`listContents`, `getContent`, `createContent`, `saveContent`, `duplicateContent`, `deleteContent`, variants: `addVariant`/`deleteVariant`/`exportVariant`/`importVariant`, `contentMaxScore`); **exams** (`createExam`, `getExam`, `listExams`, `saveExam`, `setPublished`, `deleteExam`, codes: `assignCodes`/`generateCode`/`findByCode`, `attachContent`, roster: `rosterOf`/`setRoster`/`examsForClass`, `submissionStats`); `migrate()`; **question normalization** (`normalizeQuestions`, `publicExam` strips correct answers); **submissions** (`createSubmission`, `getSubmission`, `mutateSubmission` (locked RMW), `saveSubmission`, `listSubmissions`, `deleteSubmission`, `submit`, `totalScore`); **guard events** (`addBeaconEvent`, `addHeartbeat`, `flagSummary`, `describeEvent`, `cleanEvents`); files (`submissionFile`); **drafts** (`readDraft`, `saveDraft`, `closeDraft`); **essay** (`cleanEssayHtml` allow-list sanitizer, `essayText`, `essayStats`); **`autoScore`** (automatic grading per question type).
+- **`Assignments`** (largest file, ~1750 lines) — sections: paths/ids; **contents/papers** (`listContents`, `getContent`, `createContent`, `saveContent`, `duplicateContent`, `deleteContent`, variants: `addVariant`/`deleteVariant`/`exportVariant`/`importVariant`, `contentMaxScore`); **assignments** (`createAssignment`, `getAssignment`, `listAssignments`, `saveAssignment`, `setPublished`, `deleteAssignment`, codes: `assignCodes`/`generateCode`/`findByCode`, `attachContent`, roster: `rosterOf`/`setRoster`/`assignmentsForClass`, `submissionStats`); `migrate()`; **question normalization** (`normalizeQuestions`, `publicAssignment` strips correct answers); **submissions** (`createSubmission`, `getSubmission`, `mutateSubmission` (locked RMW), `saveSubmission`, `listSubmissions`, `deleteSubmission`, `submit`, `totalScore`); **guard events** (`addBeaconEvent`, `addHeartbeat`, `flagSummary`, `describeEvent`, `cleanEvents`); files (`submissionFile`); **drafts** (`readDraft`, `saveDraft`, `closeDraft`); **essay** (`cleanEssayHtml` allow-list sanitizer, `essayText`, `essayStats`); **`autoScore`** (automatic grading per question type).
 - **`Spr`** — see §10.
 - **`Auth`** — `attempt`, `verifyCredentials` (no session side effects; used by OAuth consent), `changePassword`, `resetPassword`, `usesDefaultPassword`, `isLoggedIn`, `logout`.
 - **`I18n`** — `ui($englishText, $params)` for server messages (key = English text), `t($lang,$key)`, `group($lang,$prefix)` (exam page strings), `available()`, `defaultLang()`.
@@ -147,7 +147,7 @@ Defined in `src/routes/newadmin.php` (~1150 lines). `GET /newadmin/...` (non-api
 Conventions:
 - Every non-GET request requires the CSRF token (`X-CSRF-Token` header or `csrf_token` field) → else 400 `{csrf:true}`. JSON bodies via `na_body()`.
 - Auth: everything except `session`, `login`, `recover` requires login (401 `{authRequired:true}`; the SPA then shows the login screen). Student-record endpoints additionally need `Spr::isUnlocked()` else 423 `{locked:true}` (`na_locked()`).
-- Helpers: `na_out`, `na_err`, `na_str`, `na_slug` (rejects `/`, `\`, NUL, dot-names, >200 chars), `na_class`, `na_topic`. All data access goes through `Storage`/`Exams`/`Spr`/`Auth` — **the route file must never touch `content/` or `data/` directly**.
+- Helpers: `na_out`, `na_err`, `na_str`, `na_slug` (rejects `/`, `\`, NUL, dot-names, >200 chars), `na_class`, `na_topic`. All data access goes through `Storage`/`Assignments`/`Spr`/`Auth` — **the route file must never touch `content/` or `data/` directly**.
 - Errors: `StorageException` → `{error: message}` (+ optional `field`).
 
 Endpoints (prefix `/newadmin/api/`):
@@ -163,46 +163,55 @@ Endpoints (prefix `/newadmin/api/`):
 | Uploads | `…/topics/{t}/uploads` (GET/POST), `DELETE …/uploads/{file}` |
 | Students (SPR, needs unlock) | `…/classes/{c}/students` (GET, POST bulk add by names), `…/students/{id}` (GET/PUT rename/DELETE), `…/students/{id}/records` (POST), `…/records/{rid}` (PUT/DELETE) |
 | Papers | `GET/POST papers`; `GET/PUT/DELETE papers/{id}` (`?variant=`); `POST papers/{id}/duplicate`; `POST papers/{id}/variants`; `DELETE papers/{id}/variants/{key}`; `GET papers/{id}/variants/{key}/export`; `POST …/import` |
-| Exams | `GET/POST exams`; `GET exams/options`; `GET/PUT/DELETE exams/{id}`; `POST exams/{id}/publish`; `POST exams/{id}/paper` (attach or create paper); `GET exams/{id}/results` |
-| Submissions | `POST exams/{id}/submissions/export` (ZIP), `force-submit`, `auto-assign`, `bulk-delete`; `GET/PUT/DELETE exams/{id}/submissions/{sid}` (PUT = save scores/comment, `action: mark` marks it and returns `next`); `GET …/{sid}/files/{name}`; `DELETE …/{sid}/claude-draft`; `POST …/{sid}/assign` |
+| Assignments | `GET/POST assignments`; `GET assignments/options`; `GET/PUT/DELETE assignments/{id}`; `POST assignments/{id}/publish`; `POST assignments/{id}/paper` (attach or create paper); `GET assignments/{id}/results` |
+| Submissions | `POST assignments/{id}/submissions/export` (ZIP), `force-submit`, `auto-assign`, `bulk-delete`; `GET/PUT/DELETE assignments/{id}/submissions/{sid}` (PUT = save scores/comment, `action: mark` marks it and returns `next`); `GET …/{sid}/files/{name}`; `DELETE …/{sid}/claude-draft`; `POST …/{sid}/assign` |
 
 Marking flow: a submission has `status` `working` → `submitted` → `marked`. Marking queue = `submitted` submissions ordered by `submittedAt`; the GET response includes `questions`, `queue`, `queuePosition`, `claudeDraft` (from `McpDrafts`), `liveDraft`.
 
-## 8. Student-facing site and exam runtime
+## 8. Student-facing site and assignment runtime
 
-Server-rendered pages: `views/home.php` (class list + code form), `class.php`, `topic.php`, `material.php` (Markdown → HTML + TOC), `exam.php`, `404.php`, wrapped by `layout.php` (theme toggle, `public/assets/style.css`, `theme.js`). Language per class/topic (`Storage::getClassLang/getTopicLang`).
+Server-rendered pages: `views/home.php` (class list + code form), `class.php`, `topic.php`, `material.php` (Markdown → HTML + TOC), `assignment.php`, `404.php`, wrapped by `layout.php` (theme toggle, `public/assets/style.css`, `theme.js`). Language per class/topic (`Storage::getClassLang/getTopicLang`).
 
-Exam routes (`src/routes/exams_public.php`):
+Assignment routes (`src/routes/assignments_public.php`):
 
 | Route | Purpose |
 |---|---|
-| `POST /exams/enter` | Code → `Exams::findByCode`; if the exam is published, stores variant in `$_SESSION['exams_unlocked'][examId]` and redirects to `/exams/{id}`; wrong code sleeps 0.5 s |
-| `GET /exams/{id}` | Exam page (needs unlock; sends COOP/COEP headers for code exams when live input is on) |
-| `GET /exams/code-runner` | Serves `src/runner/code_runner.html` with cross-origin isolation headers |
-| `POST /exams/{id}/start` | Create or resume (`resume=<sid>`) an attempt; returns exam **without correct answers** + server time + drafts |
-| `POST /exams/{id}/event/{sid}` | Heartbeat (every 10 s) and `page_closed` beacon |
-| `POST /exams/{id}/save/{sid}` | Code autosave (per-student file, no shared lock, releases session lock) |
-| `POST /exams/{id}/submit/{sid}` | Single multipart submit (answers JSON in `payload` + files). Response never contains a score |
+| `POST /assignments/enter` | Code → `Assignments::findByCode`; if the exam is published, stores variant in `$_SESSION['assignments_unlocked'][examId]` and redirects to `/assignments/{id}`; wrong code sleeps 0.5 s |
+| `GET /assignments/{id}` | Exam page (needs unlock; sends COOP/COEP headers for code exams when live input is on) |
+| `GET /assignments/code-runner` | Serves `src/runner/code_runner.html` with cross-origin isolation headers |
+| `POST /assignments/{id}/start` | Create or resume (`resume=<sid>`) an attempt; returns exam **without correct answers** + server time + drafts |
+| `POST /assignments/{id}/event/{sid}` | Heartbeat (every 10 s) and `page_closed` beacon |
+| `POST /assignments/{id}/save/{sid}` | Code autosave (per-student file, no shared lock, releases session lock) |
+| `POST /assignments/{id}/submit/{sid}` | Single multipart submit (answers JSON in `payload` + files). Response never contains a score |
 
 The random `sid` is the only credential for an attempt.
 
 Client scripts: `exam.js` (state, localStorage draft, rendering of question types, single submit, `MathubExamGuard` registry), `exam_guard.js` (visibility, fullscreen, page close), `exam_code.js` (assignments sidebar, CodeMirror editor, runner iframe/worker, live console), `exam_essay.js` (rich editor, paste restriction, word/letter count). Code runs only in the browser (sandboxed iframe + Web Worker; Python via Pyodide from CDN, JS native). The server never executes student code.
 
-## 9. Exams domain model
+## 9. Assignments domain model
 
 - **Paper** (a.k.a. "exam content", `data/exam_contents/<id>.json`): `title`, `kind` (`written` | `code` | `essay`, fixed at creation), `variants: [{key:'A', questions:[...]}, ...]` (legacy files with only `questions` are normalized to variant A; `content['questions']` mirrors variant A). One paper can serve many exams; a paper used by an exam can't be deleted; a paper with submissions is locked.
-- **Question types** (`Exams::TYPES`): `radio`, `checkbox`, `select`, `short_text`, `number`, `long_text`, `match` (connect A to B, shuffled per student, partial credit), `draw` (Fabric.js canvas, stored as image file), `code` (python/javascript, `starter`, `description` Markdown, `chat` flag reserved/unimplemented), `essay` (HTML answer). Kind restricts types (`typesForKind`). Optional correct answers (`accepted[]`, `tolerance` for numbers). `long_text`, `draw`, `code`, `essay` and answerless questions are scored by hand; others by `Exams::autoScore`.
-- **Exam** (`data/exams/<id>/exam.json`): global (not tied to a class/topic), own `lang`, `published`, `contentId`, a **code per variant** (unique; regenerate any time), `settings` (`monitor`, `fullscreen`, `timeLimitMin`; defaults in `Exams::DEFAULT_SETTINGS`), optional **roster** snapshot (class member exams: students pick their name from the list and the submission is tied to an SPR student id).
+- **Question types** (`Assignments::TYPES`): `radio`, `checkbox`, `select`, `short_text`, `number`, `long_text`, `match` (connect A to B, shuffled per student, partial credit), `draw` (Fabric.js canvas, stored as image file), `code` (python/javascript, `starter`, `description` Markdown, `chat` flag reserved/unimplemented), `essay` (HTML answer). Kind restricts types (`typesForKind`). Optional correct answers (`accepted[]`, `tolerance` for numbers). `long_text`, `draw`, `code`, `essay` and answerless questions are scored by hand; others by `Assignments::autoScore`.
+- **Assignment** (`data/exams/<id>/exam.json`; the on-disk names are unchanged so existing data stays intact): global (not tied to a class/topic), own `lang`, `published`, `contentId`, a **code per variant** (unique; regenerate any time), `settings` (`monitor`, `fullscreen`, `timeLimitMin`; defaults in `Assignments::DEFAULT_SETTINGS`), optional **roster** snapshot (students pick their name from the list and the submission is tied to an SPR student id).
+- **Assignment types** (`type` in `exam.json`; a missing `type` means `exam`, so old files need no migration; read it with `Assignments::typeOf`):
+  - `exam`: exactly the original behaviour: time limit, guard (monitor/fullscreen), one submit, no revisiting.
+  - `classwork`: no time limit, no guard. Open while published; unpublishing closes it. Every answer is autosaved on the server.
+  - `homework`: like classwork plus `dueAt` (unix seconds). Handing in after `dueAt` is allowed but flagged (`late`, `overtimeSec`, a `late_submit` event with `due: true`).
+  - `Assignments::settingsOf` forces `monitor=false, fullscreen=false, timeLimitMin=0` for non-exam types, so the student runtime and the server both ignore those settings.
+  - **Revisiting** (classwork/homework): the student enters the code and the same name again; `Assignments::findSubmissionFor` finds the attempt (roster: by student id; free choice: by normalised name). A working attempt resumes with its autosaved answers (`answersForStudent`); a submitted one comes back `readOnly` (no scores, no correct answers; drawings via `GET /assignments/{id}/file/{sid}/{qid}.png`, non-exam only). Autosave goes through `saveDraft`, which for non-exam types stores every question (`{value, at}`; code keeps `{code, at}`; a drawing stores its PNG as the answer file plus the Fabric JSON in the draft).
+  - **Unlock** (all types): `Assignments::unlockSubmission` turns a `submitted`/`marked` submission back into `working` (answers kept, `unlockedAt` set, late flags cleared, an `unlocked` server event, draft rebuilt). Timed exams give the student `minutes` from now (`reopenUntil`). An unlocked exam attempt is found again by name; an ordinary exam still starts a fresh attempt.
+  - **Extra time** (exams with a limit, only while published/working): `extraMinutes` on the assignment (everyone) and on a submission (one student); `Assignments::deadlineAt` = start + limit + both extras (or `reopenUntil`). `/start` returns `deadlineAt` + `serverTime`; the browser asks `POST /assignments/{id}/time/{sid}` once a minute and when its timer reaches zero, and only auto-submits if the deadline did not move. Server-side `late_submit` uses the same deadline (60 s grace). Teacher API: `POST assignments/{id}/extra-time`, `POST assignments/{id}/submissions/{sid}/extra-time`, `POST …/{sid}/unlock`.
+- **Task**: one item of a code paper (a `code` question), shown in the student's sidebar. It used to be called "assignment"; the MCP tools `list_assignments`/`get_assignment` (and their `examId` field) keep their names and mean what is now an Assignment.
 - **Submission** (`submissions/<sid>.json`): `id, firstName, lastName, studentId, studentClass, variant, status, startedAt, submittedAt, answers, scores, comment, chats (reserved), events[]`.
 - **Anti-cheating events**: client may report `left_page`, `fullscreen_exit`, `paste_blocked`; server-only types (`SERVER_TYPES`: `page_closed`, `heartbeat_lost`, `guard_missing`, `late_submit`) are discarded if sent by the client. Heartbeat gap > 45 s → `heartbeat_lost`; time limit has a 60 s grace then `late_submit`.
-- **Essay HTML** is rebuilt from an allow-list by `Exams::cleanEssayHtml` (few tags/styles, only `data:image/...`); never store raw essay HTML. Max 8 MB.
-- **Migrations**: `Exams::migrate()` runs on each request, guarded by markers (`.exam_architecture_v2` per-class → content-based; `.exam_global_v3` per-class dirs → global exams). Non-destructive.
+- **Essay HTML** is rebuilt from an allow-list by `Assignments::cleanEssayHtml` (few tags/styles, only `data:image/...`); never store raw essay HTML. Max 8 MB.
+- **Migrations**: `Assignments::migrate()` runs on each request, guarded by markers (`.exam_architecture_v2` per-class → content-based; `.exam_global_v3` per-class dirs → global exams). Non-destructive.
 
 ## 10. Student progress records (SPR) and encryption
 
 `Spr` stores per-class student lists and Markdown records in `content/<class>/spr.enc`, encrypted with libsodium secretbox. Envelope scheme: random master key, stored only wrapped by (a) an Argon2id key from the teacher password and (b) a one-time recovery code (`data/spr_keys.json`). The unwrapped master key lives in the PHP session from login until logout (`Spr::unlockOnLogin`, `isUnlocked`). Password change re-wraps; `recover($code,$newPassword)` resets. Without the password or recovery code data is unrecoverable — never add code that logs, copies or exports keys/plaintext outside the session.
 
-Also here: name matching for roster/auto-assign (`nameSimilarity`, `suggestStudents`), `syncExams`/`syncExamsIfPending` (files roster-exam submissions as records; the students GET endpoint triggers this only when something is pending), `assignSubmission`.
+Also here: name matching for roster/auto-assign (`nameSimilarity`, `suggestStudents`), `syncAssignments`/`syncAssignmentsIfPending` (files roster-exam submissions as records; the students GET endpoint triggers this only when something is pending), `assignSubmission`.
 
 ## 11. MCP server and OAuth (Claude grading helper)
 
@@ -210,7 +219,7 @@ Purpose: let Claude read assignments and **anonymous** submissions, grade in cha
 
 - Entry: `POST /mcp` → `src/routes/mcp.php` (sessionless; 405 for non-POST; Origin/Host check; bearer verified by `McpToken::verify` or `McpOAuth::verifyAccess`; else 401 with `WWW-Authenticate` pointing to protected-resource metadata; 2 MB body cap; supports JSON-RPC batches).
 - `McpServer` — JSON-RPC 2.0 handler; tools: `list_assignments`, `get_assignment`, `list_submissions`, `get_submission`, `get_submission_image`, `stage_marks` (only `stage_marks` writes, and only drafts).
-- `McpGateway` — the **only** data door; reads via `Exams` and builds responses from an allow-list of fields (no names, student ids, classes, rosters, events, chats).
+- `McpGateway` — the **only** data door; reads via `Assignments` and builds responses from an allow-list of fields (no names, student ids, classes, rosters, events, chats).
 - `McpDrafts` — `data/mcp/drafts/<exam>/<sid>.json`; surfaced in `GET …/submissions/{sid}` as `claudeDraft`; discarded via `DELETE …/claude-draft`. Frontend `Marking.tsx` shows a banner and "Load into marks".
 - `McpToken` — bearer tokens (`mhk_…`), SHA-256 hashed in `data/mcp/tokens.json`; created from Settings → Claude or `tools/mcp-token.php`.
 - `McpOAuth` + `src/routes/oauth.php` — OAuth 2.1: discovery (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`), dynamic client registration `/oauth/register`, consent `/oauth/authorize` (teacher username+password via `Auth::verifyCredentials`, brute-force throttling, signed params), `/oauth/token`. PKCE S256 only; access tokens 1 h, refresh 30 days with rotation; state in `data/mcp/oauth.json` (hashed). `McpOAuth::baseUrl()` uses `MATHUB_PUBLIC_URL` when set.
@@ -219,7 +228,7 @@ Purpose: let Claude read assignments and **anonymous** submissions, grade in cha
 
 Entry `src/main.tsx` → `App.tsx`. Built output: `public/assets/newadmin/app.js|app.css` (single entry, fixed names; see `vite.config.ts`). Base path `/newadmin`.
 
-- **`api.ts`** — `api.get/post/put/del` over `fetch('/newadmin/api/'+path)`, CSRF header on non-GET (`setCsrf`), `ApiError {status, field, locked}`, 401 + `authRequired` calls the unauthorized handler. Shared types: `Session`, `ExamSummary`, `PaperSummary`, `RosterOption`, `Question`. `enc` = `encodeURIComponent` — always wrap slugs/ids in paths.
+- **`api.ts`** — `api.get/post/put/del` over `fetch('/newadmin/api/'+path)`, CSRF header on non-GET (`setCsrf`), `ApiError {status, field, locked}`, 401 + `authRequired` calls the unauthorized handler. Shared types: `Session`, `AssignmentSummary`, `PaperSummary`, `RosterOption`, `Question`. `enc` = `encodeURIComponent` — always wrap slugs/ids in paths.
 - **`app-context.tsx`** — `AppProvider`/`useApp()`: session, nav (class list + `toMark` badge), `refreshNav()`.
 - **`hooks.ts`** — `useLoad(path, {pollMs})` (GET with reload/polling/keep-previous-data), `useAction()` (run a mutation, toast errors, returns `{ok,data}|{ok:false,error}`), `useIsMobile`.
 - **`i18n.tsx` + `cs.ts`** — English text is the key; `t('English text', params)`; Czech map in `cs.ts` (see §13). `theme.tsx` — light/dark/system. `util.ts` — formatters (`fmtDuration`, `fmtScore`, `fmtBytes`, `copyText`, `fileKind`). `highlight.ts` — Python highlighting for code answers. `styles.css` — global styles.
@@ -236,8 +245,8 @@ Routes (`App.tsx`; unauthenticated users see `Login`/`Recover`; default password
 | `…/topics/:topicSlug` | `Topic.tsx` (materials, uploads, reorder) |
 | `…/topics/:topicSlug/materials/new` and `/:materialSlug` | `MaterialEditor.tsx` (WYSIWYG Markdown) |
 | `/newadmin/papers`, `/papers/:paperId` | `Papers.tsx`, `PaperBuilder.tsx` (question editor, variants) |
-| `/newadmin/exams`, `/exams/:examId` | `Exams.tsx`, `Exam.tsx` (settings, codes, results, submissions table, export, assign) |
-| `/newadmin/exams/:examId/marking/:sid` | `Marking.tsx` (outside `Shell`; marking queue, Claude draft banner) |
+| `/newadmin/assignments`, `/assignments/:assignmentId` | `Assignments.tsx`, `Assignment.tsx` (settings, codes, results, submissions table, export, assign) |
+| `/newadmin/assignments/:assignmentId/marking/:sid` | `Marking.tsx` (outside `Shell`; marking queue, Claude draft banner) |
 | `/newadmin/settings` | `auth.tsx` → `Settings` (Account, Claude, Personalization tabs); `/account` redirects here |
 
 Adding an API field: change `src/routes/newadmin.php`, then the page/`api.ts` type; rebuild the frontend to see it (`public/assets/newadmin/` is not committed).
@@ -254,22 +263,22 @@ Default UI language comes from `MATHUB_LANG` (default Czech); classes/topics/exa
 ## 14. Security model and invariants
 
 - **CSRF**: all teacher mutations (`X-CSRF-Token`) and all student POSTs (`csrf_token`) verify the session token.
-- **Path safety**: slugs from URLs/bodies pass `na_slug`; `Storage::mediaPath` and `Exams::submissionFile`/`validId`/`validSid` guard file access. `content/` and `data/` have deny-all `.htaccess`; only `public/` is the web root.
-- **Student answers never reveal scores or correct answers** to the student (`Exams::publicExam` strips answers; submit response has no score).
+- **Path safety**: slugs from URLs/bodies pass `na_slug`; `Storage::mediaPath` and `Assignments::submissionFile`/`validId`/`validSid` guard file access. `content/` and `data/` have deny-all `.htaccess`; only `public/` is the web root.
+- **Student answers never reveal scores or correct answers** to the student (`Assignments::publicExam` strips answers; submit response has no score).
 - **MCP isolation** (enforced by `tests/mcp_isolation.php`): the MCP/OAuth code must not reference `Spr`, `Storage`, `Auth` (except `verifyCredentials`), sessions, rosters, student identity fields, or submission mutators. Keep `/mcp` and `/oauth` sessionless and dispatch them **before** `session_start()` in `public/index.php`. Only `stage_marks` may write, and only into `data/mcp/drafts/`.
 - **SPR**: encrypted at rest, key only in the session; endpoints return 423 when locked.
 - **Essay HTML** only via `cleanEssayHtml`; **student code** never runs on the server.
-- **Concurrency**: submissions mutated via `Exams::mutateSubmission` (lock + atomic write); code autosave is per-student file, no shared lock.
+- **Concurrency**: submissions mutated via `Assignments::mutateSubmission` (lock + atomic write); code autosave is per-student file, no shared lock.
 - Code exam pages need cross-origin isolation (COOP/COEP) for live `input()`, so images in assignment text must be uploaded to the site, not hot-linked.
 - Brute-force brakes: 0.5 s delay on wrong exam code; OAuth consent throttled (8 failures → 15 min block).
 
 ## 15. Common tasks (recipes)
 
-- **Add a teacher API endpoint**: add a branch in the right `$api[0]` block in `src/routes/newadmin.php` (mutations get CSRF automatically; use `na_str`, `na_slug`, `na_out/na_err`), put the logic in `Storage`/`Exams`/`Spr`, then call it from the page via `api.*`. Wrap path params with `enc()`.
-- **Add a question type**: add to `Exams::TYPES` (+ `typesForKind`), handle in `normalizeQuestions`, `cleanAnswer`, `autoScore`, `publicExam` (strip answers), `SubmissionExport::html`, student renderer in `public/assets/exam.js`, editor in `PaperBuilder.tsx`, display in `Marking.tsx`, MCP `McpGateway::question`, and translations.
+- **Add a teacher API endpoint**: add a branch in the right `$api[0]` block in `src/routes/newadmin.php` (mutations get CSRF automatically; use `na_str`, `na_slug`, `na_out/na_err`), put the logic in `Storage`/`Assignments`/`Spr`, then call it from the page via `api.*`. Wrap path params with `enc()`.
+- **Add a question type**: add to `Assignments::TYPES` (+ `typesForKind`), handle in `normalizeQuestions`, `cleanAnswer`, `autoScore`, `publicAssignment` (strip answers), `SubmissionExport::html`, student renderer in `public/assets/exam.js`, editor in `PaperBuilder.tsx`, display in `Marking.tsx`, MCP `McpGateway::question`, and translations.
 - **Add a new PHP class**: create under `src/`, run `composer dump-autoload` (classmap!), and in Docker the build does this.
-- **Add a student page**: new route block in `public/index.php` or `src/routes/exams_public.php`, a view in `src/views/`, strings in `lang/*.json`.
-- **New exam setting**: `Exams::DEFAULT_SETTINGS`, `saveExam`, `Exam.tsx` form, and the client guard/`exam.js` if it affects the runtime.
+- **Add a student page**: new route block in `public/index.php` or `src/routes/assignments_public.php`, a view in `src/views/`, strings in `lang/*.json`.
+- **New exam setting**: `Assignments::DEFAULT_SETTINGS`, `saveAssignment`, `Exam.tsx` form, and the client guard/`exam.js` if it affects the runtime.
 - **New language**: `lang/<code>.json` (with `_name`); it appears in `I18n::available()`; the SPA's Czech/English toggle is separate (`i18n.tsx`).
 - **New MCP tool**: `McpServer::tools()` + `call()`, data through `McpGateway` allow-lists only, then re-run `php tests/mcp_isolation.php` (extend it).
 - **Design work**: follow `DESIGN.md` (tokens, typography) and `PRODUCT.md`; student CSS is `public/assets/style.css`, SPA styling is Ant Design theme in `theme.tsx` + `styles.css`.

@@ -1,20 +1,21 @@
-import { Alert, Badge, Button, Card, Dropdown, Empty, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Switch, Typography, Spin, Tag } from 'antd';
-import { CheckCircleFilled, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
+import { Alert, Badge, Button, Card, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Radio, Segmented, Select, Space, Switch, Typography, Spin, Tag } from 'antd';
+import dayjs from 'dayjs';
+import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, enc, getCsrf, type ExamSummary, type PaperSummary, type RosterOption } from '../api';
+import { api, enc, getCsrf, type AssignmentSummary, type AssignmentType, type PaperSummary, type RosterOption } from '../api';
 import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useLoad } from '../hooks';
 import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
 import { copyText, fmtClock, fmtDuration, fmtScore } from '../util';
-import { StatusDot, RosterPicker } from './Exams';
+import { StatusDot, RosterPicker, useTypeLabel } from './Assignments';
 import { KIND_COLOR, variantLabel } from './Papers';
 import { App as AntApp } from 'antd';
 
-interface ExamData {
-  exam: ExamSummary & {
+interface AssignmentData {
+  assignment: AssignmentSummary & {
     codesByVariant: Record<string, string>;
     variantKeys: string[];
     settings: { monitor: boolean; fullscreen: boolean; timeLimitMin: number };
@@ -29,15 +30,15 @@ interface ExamData {
 
 type RosterState = { mode: 'free' | 'class'; class: string; students: string[] };
 
-export function ExamPage() {
-  const { examId = '' } = useParams();
+export function AssignmentPage() {
+  const { assignmentId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const tab = (['setup', 'paper', 'results'].includes(params.get('tab') ?? '') ? params.get('tab') : 'setup') as 'setup' | 'paper' | 'results';
   const { t } = useI18n();
   const navigate = useNavigate();
   const run = useAction();
   const { refreshNav } = useApp();
-  const { data, error, reload } = useLoad<ExamData>(`exams/${enc(examId)}`);
+  const { data, error, reload } = useLoad<AssignmentData>(`assignments/${enc(assignmentId)}`);
   const [form] = Form.useForm();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -46,13 +47,16 @@ export function ExamPage() {
   const [removing, setRemoving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [paperId, setPaperId] = useState('');
+  const [extraOpen, setExtraOpen] = useState(false);
+  const typeLabel = useTypeLabel();
+  const typeW: AssignmentType | undefined = Form.useWatch('type', form);
   useBeforeUnload(dirty);
 
   // Seed the form whenever the server copy changes (and nothing is being edited).
   useEffect(() => {
     if (!data) return;
-    const e = data.exam;
-    form.setFieldsValue({ title: e.title, lang: e.lang, contentId: e.paper?.id ?? '', monitor: e.settings.monitor, fullscreen: e.settings.fullscreen, timeLimitMin: e.settings.timeLimitMin });
+    const e = data.assignment;
+    form.setFieldsValue({ title: e.title, lang: e.lang, contentId: e.paper?.id ?? '', type: e.type, dueAt: e.dueAt ? dayjs.unix(e.dueAt) : null, monitor: e.settings.monitor, fullscreen: e.settings.fullscreen, timeLimitMin: e.settings.timeLimitMin });
     setCodes({ ...e.codesByVariant });
     setPaperId(e.paper?.id ?? '');
     setRoster(
@@ -65,29 +69,33 @@ export function ExamPage() {
 
   if (error?.status === 404) return <Page><Alert type="error" showIcon message={error.message} /></Page>;
   if (!data) return <Page><Spin /></Page>;
-  const exam = data.exam;
+  const assignment = data.assignment;
   const locked = data.submissionCount > 0;
   const paperChosen = paperId !== '';
   const chosenPaper = data.papers.find((p) => p.id === paperId) ?? null;
-  const variantKeys = chosenPaper ? chosenPaper.variants.map((v) => v.key) : exam.variantKeys;
+  const variantKeys = chosenPaper ? chosenPaper.variants.map((v) => v.key) : assignment.variantKeys;
   const rosterOk = roster.mode === 'free' || (roster.class !== '' && roster.students.length > 0);
+  const type: AssignmentType = typeW ?? assignment.type;
+  const dueOk = type !== 'homework' || !!form.getFieldValue('dueAt');
 
   const save = async (publish: boolean | null, generate = false) => {
     const v = form.getFieldsValue();
     setSaving(true);
     const r = await run(
       () =>
-        api.put(`exams/${enc(examId)}`, {
+        api.put(`assignments/${enc(assignmentId)}`, {
           title: v.title,
           lang: v.lang,
           contentId: paperId,
-          published: publish === null ? exam.published : publish,
+          published: publish === null ? assignment.published : publish,
+          type: v.type ?? assignment.type,
+          dueAt: v.type === 'homework' && v.dueAt ? v.dueAt.unix() : null,
           settings: { monitor: !!v.monitor, fullscreen: !!v.fullscreen, timeLimitMin: Number(v.timeLimitMin) || 0 },
           codes,
           generate,
           roster: data.rosterOptions === null ? undefined : { mode: roster.mode, class: roster.class, students: roster.students },
         }),
-      publish === true ? t('Exam published.') : publish === false && exam.published ? t('Exam unpublished.') : t('Exam saved.'),
+      publish === true ? t('Assignment published.') : publish === false && assignment.published ? t('Assignment unpublished.') : t('Assignment saved.'),
     );
     setSaving(false);
     if (r.ok) {
@@ -97,14 +105,21 @@ export function ExamPage() {
   };
 
   const tag = (
-    <StatusDot color={exam.published ? '#52c41a' : '#bfbfbf'}>
-      <span style={{ fontSize: 14, fontWeight: 400 }}>{exam.published ? t('Published') : t('Draft')}</span>
+    <StatusDot color={assignment.published ? '#52c41a' : '#bfbfbf'}>
+      <span style={{ fontSize: 14, fontWeight: 400 }}>{assignment.published ? t('Published') : t('Draft')}</span>
     </StatusDot>
+  );
+  const headTag = (
+    <Space size={12}>
+      <Tag>{typeLabel(assignment.type)}</Tag>
+      {tag}
+    </Space>
   );
 
   const checklist = [
     { ok: paperChosen, title: t('Paper chosen'), detail: chosenPaper ? t('{v} variants, {p} points each', { v: chosenPaper.variants.length, p: String(chosenPaper.variants[0]?.points ?? 0).replace('.', ',') }) : t('Choose a paper first') },
     { ok: paperChosen && variantKeys.every((k) => (codes[k] ?? '').length >= 4), title: t('Codes set'), detail: t('One for each variant') },
+    ...(type === 'homework' ? [{ ok: dueOk, title: t('Due date set'), detail: t('Students can still hand in later, marked as late') }] : []),
     { ok: rosterOk, title: t('Students chosen'), detail: roster.mode === 'class' ? t('{n} from {c}', { n: roster.students.length, c: data.rosterOptions?.find((c) => c.slug === roster.class)?.title ?? '' }) : t('Anyone with the code can take it') },
   ];
   const canPublish = checklist.every((c) => c.ok);
@@ -112,16 +127,21 @@ export function ExamPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ title: t('Exams'), to: '/newadmin/exams' }, { title: exam.title }]}
-        title={exam.title}
-        tag={tag}
+        crumbs={[{ title: t('Assignments'), to: '/newadmin/assignments' }, { title: assignment.title }]}
+        title={assignment.title}
+        tag={headTag}
         extra={
           <Space wrap>
             {tab === 'results' ? (
-              exam.published ? <Button danger loading={saving} onClick={() => save(false)}>{t('Unpublish')}</Button> : null
+              <>
+                {assignment.type === 'exam' && assignment.timeLimitMin > 0 && assignment.published && (
+                  <Button icon={<ClockCircleOutlined />} onClick={() => setExtraOpen(true)}>{t('Extra time')}</Button>
+                )}
+                {assignment.published ? <Button danger loading={saving} onClick={() => save(false)}>{t('Unpublish')}</Button> : null}
+              </>
             ) : (
               <>
-                <Button icon={<FullscreenOutlined />} onClick={() => setSharing(true)} disabled={exam.variantKeys.length === 0}>
+                <Button icon={<FullscreenOutlined />} onClick={() => setSharing(true)} disabled={assignment.variantKeys.length === 0}>
                   {t('Show for students')}
                 </Button>
                 <Dropdown
@@ -129,8 +149,8 @@ export function ExamPage() {
                   menu={{
                     items: [
                       { key: 'results', label: t('Open results'), onClick: () => setParams({ tab: 'results' }) },
-                      ...(exam.published ? [{ key: 'unpublish', label: t('Unpublish'), onClick: () => save(false) }] : []),
-                      { key: 'del', label: t('Delete exam…'), danger: true, onClick: () => setRemoving(true) },
+                      ...(assignment.published ? [{ key: 'unpublish', label: t('Unpublish'), onClick: () => save(false) }] : []),
+                      { key: 'del', label: t('Delete assignment…'), danger: true, onClick: () => setRemoving(true) },
                     ],
                   }}
                 >
@@ -140,9 +160,9 @@ export function ExamPage() {
                 </Dropdown>
                 {dirty && <span style={{ color: '#faad14' }}>{t('Unsaved changes')}</span>}
                 <Button loading={saving} onClick={() => save(null)}>
-                  {exam.published ? t('Save') : t('Save draft')}
+                  {assignment.published ? t('Save') : t('Save draft')}
                 </Button>
-                {exam.published ? (
+                {assignment.published ? (
                   <Button danger onClick={() => save(false)}>{t('Unpublish')}</Button>
                 ) : (
                   <Button type="primary" disabled={!canPublish} loading={saving} onClick={() => save(true)}>
@@ -156,14 +176,14 @@ export function ExamPage() {
         tabs={[
           { key: 'setup', label: t('Setup') },
           { key: 'paper', label: t('Paper') },
-          { key: 'results', label: <>{t('Results')}{exam.toMark > 0 && <Badge count={exam.toMark} style={{ marginInlineStart: 8 }} />}</> },
+          { key: 'results', label: <>{t('Results')}{assignment.toMark > 0 && <Badge count={assignment.toMark} style={{ marginInlineStart: 8 }} />}</> },
         ]}
         activeTab={tab}
         onTab={(k) => setParams(k === 'setup' ? {} : { tab: k })}
       />
       <Page>
         {tab === 'setup' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 16, alignItems: 'start' }} className="exam-grid">
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 16, alignItems: 'start' }} className="assignment-grid">
             <Form form={form} layout="vertical" onValuesChange={() => setDirty(true)} component={false}>
               <Space direction="vertical" size={16} style={{ width: '100%' }}>
                 <Card title={t('Basics')}>
@@ -171,10 +191,21 @@ export function ExamPage() {
                     <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true }]}>
                       <Input />
                     </Form.Item>
-                    <Form.Item name="lang" label={t('Exam language')} extra={t('What students see during the exam.')}>
+                    <Form.Item name="lang" label={t('Assignment language')} extra={t('What students see during the assignment.')}>
                       <Select options={data.languages.map((l) => ({ value: l.code, label: l.name }))} />
                     </Form.Item>
                   </div>
+                  <Form.Item name="type" label={t('Type')} extra={locked ? t('Locked: students have already submitted.') : undefined}>
+                    <Radio.Group disabled={locked} optionType="button" buttonStyle="solid" options={(['exam', 'classwork', 'homework'] as AssignmentType[]).map((v) => ({ value: v, label: typeLabel(v) }))} />
+                  </Form.Item>
+                  <Typography.Paragraph type="secondary" style={{ marginTop: -8 }}>
+                    {type === 'exam' ? t('Timed and monitored. Students submit once.') : type === 'classwork' ? t('No time limit. Students can fill it out and come back to it until you unpublish it or force the submission.') : t('Has a due date instead of a time limit. Students can come back to it, and hand it in late (it is flagged).')}
+                  </Typography.Paragraph>
+                  {type === 'homework' && (
+                    <Form.Item name="dueAt" label={t('Due date')} rules={[{ required: true, message: t('Set a due date before publishing homework.') }]}>
+                      <DatePicker showTime={{ format: 'HH:mm' }} format="D. M. YYYY HH:mm" style={{ width: 240 }} />
+                    </Form.Item>
+                  )}
                   <Form.Item label={t('Paper')} extra={locked ? t('Locked: students have already submitted.') : t('Locks after the first submission.')}>
                     <Space.Compact style={{ width: '100%' }}>
                       <Select
@@ -199,7 +230,7 @@ export function ExamPage() {
                 </Card>
 
                 <Card
-                  title={t('Exam codes')}
+                  title={t('Assignment codes')}
                   extra={
                     <Button type="link" icon={<ReloadOutlined />} onClick={() => { setCodes({}); setDirty(true); }} disabled={!paperChosen}>
                       {t('Generate new codes')}
@@ -228,7 +259,7 @@ export function ExamPage() {
                   <RosterPicker options={data.rosterOptions} value={roster} onChange={(v) => { setRoster(v); setDirty(true); }} />
                 </Card>
 
-                <Card title={t('Conditions')}>
+                {type === 'exam' && <Card title={t('Conditions')}>
                   <SettingRow name="monitor" title={t('Log leaving the page')} help={t('Records tab switches, closing or reloading. Students are told monitoring is on.')} />
                   <SettingRow name="fullscreen" title={t('Require fullscreen')} help={t('Starts in fullscreen and requires it until the student submits.')} />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 16, justifyContent: 'space-between' }}>
@@ -240,7 +271,7 @@ export function ExamPage() {
                       <InputNumber min={0} max={1440} style={{ width: 96 }} />
                     </Form.Item>
                   </div>
-                </Card>
+                </Card>}
               </Space>
             </Form>
             <Card title={t('Before you publish')} style={{ position: 'sticky', top: 8 }}>
@@ -255,9 +286,9 @@ export function ExamPage() {
                   </div>
                 ))}
                 <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
-                  {exam.published ? t('This exam is published: students can start with the codes above.') : t("This is a draft, so the codes don't work yet. Publish it when you want students to be able to start.")}
+                  {assignment.published ? t('This assignment is published: students can start with the codes above.') : t("This is a draft, so the codes don't work yet. Publish it when you want students to be able to start.")}
                 </Typography.Paragraph>
-                {!exam.published && (
+                {!assignment.published && (
                   <Button type="primary" block disabled={!canPublish} loading={saving} onClick={() => save(true)}>
                     {t('Publish')}
                   </Button>
@@ -267,57 +298,61 @@ export function ExamPage() {
           </div>
         )}
         {tab === 'paper' && <PaperTab data={data} onChanged={reload} />}
-        {tab === 'results' && <ResultsTab examId={examId} />}
+        {tab === 'results' && <ResultsTab assignmentId={assignmentId} assignment={assignment} extraOpen={extraOpen} onExtraClose={() => { setExtraOpen(false); reload(); }} />}
       </Page>
-      <ShareModal open={sharing} onClose={() => setSharing(false)} exam={exam} dirty={dirty} />
+      <ShareModal open={sharing} onClose={() => setSharing(false)} assignment={assignment} dirty={dirty} />
       <Modal
         open={removing}
-        title={t('Delete exam {name}?', { name: exam.title })}
-        okText={t('Delete exam')}
+        title={t('Delete assignment {name}?', { name: assignment.title })}
+        okText={t('Delete assignment')}
         okButtonProps={{ danger: true }}
         cancelText={t('Cancel')}
         onCancel={() => setRemoving(false)}
         onOk={async () => {
-          const r = await run(() => api.del(`exams/${enc(examId)}`), t('Exam deleted.'));
+          const r = await run(() => api.del(`assignments/${enc(assignmentId)}`), t('Assignment deleted.'));
           setRemoving(false);
           if (r.ok) {
             setDirty(false);
             refreshNav();
-            navigate('/newadmin/exams');
+            navigate('/newadmin/assignments');
           }
         }}
       >
-        {data.submissionCount > 0 ? t('This permanently deletes the exam with its {n} submissions, marks and uploaded drawings. The paper stays. It cannot be undone.', { n: data.submissionCount }) : t('The paper stays in your library.')}
+        {data.submissionCount > 0 ? t('This permanently deletes the assignment with its {n} submissions, marks and uploaded drawings. The paper stays. It cannot be undone.', { n: data.submissionCount }) : t('The paper stays in your library.')}
       </Modal>
     </>
   );
 }
 
-function ShareModal({ open, onClose, exam, dirty }: { open: boolean; onClose: () => void; exam: ExamData['exam']; dirty: boolean }) {
-  const { t } = useI18n();
+function ShareModal({ open, onClose, assignment, dirty }: { open: boolean; onClose: () => void; assignment: AssignmentData['assignment']; dirty: boolean }) {
+  const { t, fmtDateTime } = useI18n();
   const url = `${window.location.origin}/`;
-  const limit = exam.settings.timeLimitMin;
+  const limit = assignment.settings.timeLimitMin;
   const big = { fontSize: 'clamp(28px, 5vw, 56px)', fontWeight: 600, lineHeight: 1.2, wordBreak: 'break-all' as const };
   const label = { color: 'var(--ant-color-text-tertiary)', fontSize: 16, marginBottom: 4 };
   return (
-    <Modal open={open} onCancel={onClose} footer={null} width="min(1100px, 94vw)" centered title={exam.title}>
+    <Modal open={open} onCancel={onClose} footer={null} width="min(1100px, 94vw)" centered title={assignment.title}>
       <Space direction="vertical" size={32} style={{ width: '100%', padding: '8px 0 16px' }}>
-        {dirty && <Alert type="warning" showIcon message={t('You have unsaved changes. Save the exam to show the saved codes and time limit.')} />}
+        {dirty && <Alert type="warning" showIcon message={t('You have unsaved changes. Save the assignment to show the saved codes and time limit.')} />}
         <div>
           <div style={label}>{t('Open this page')}</div>
           <div style={big}>{url}</div>
         </div>
         <div>
-          <div style={label}>{t('Time limit')}</div>
-          <div style={big}>{limit > 0 ? t('{n} minutes', { n: limit }) : t('No time limit')}</div>
+          <div style={label}>{assignment.type === 'homework' ? t('Due date') : t('Time limit')}</div>
+          <div style={big}>
+            {assignment.type === 'homework'
+              ? (assignment.dueAt ? fmtDateTime(assignment.dueAt) : '—')
+              : limit > 0 && assignment.type === 'exam' ? t('{n} minutes', { n: limit }) : t('No time limit')}
+          </div>
         </div>
         <div>
-          <div style={label}>{exam.variantKeys.length > 1 ? t('Codes') : t('Code')}</div>
+          <div style={label}>{assignment.variantKeys.length > 1 ? t('Codes') : t('Code')}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 24 }}>
-            {exam.variantKeys.map((k) => (
+            {assignment.variantKeys.map((k) => (
               <div key={k}>
-                {exam.variantKeys.length > 1 && <div style={{ fontSize: 18 }}>{t('Variant')} {k}</div>}
-                <div style={{ ...big, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: '0.04em' }}>{exam.codesByVariant[k] || '—'}</div>
+                {assignment.variantKeys.length > 1 && <div style={{ fontSize: 18 }}>{t('Variant')} {k}</div>}
+                <div style={{ ...big, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: '0.04em' }}>{assignment.codesByVariant[k] || '—'}</div>
               </div>
             ))}
           </div>
@@ -351,22 +386,22 @@ function SettingRow({ name, title, help }: { name: string; title: string; help: 
   );
 }
 
-function PaperTab({ data, onChanged }: { data: ExamData; onChanged: () => void }) {
+function PaperTab({ data, onChanged }: { data: AssignmentData; onChanged: () => void }) {
   const { t } = useI18n();
   const run = useAction();
   const navigate = useNavigate();
   const [pick, setPick] = useState('');
-  const [title, setTitle] = useState(data.exam.title);
+  const [title, setTitle] = useState(data.assignment.title);
   const [kind, setKind] = useState<'written' | 'code' | 'essay'>('written');
   const p = data.paperDetail;
   if (!p) {
     return (
       <Card style={{ maxWidth: 720 }}>
-        <Typography.Title level={5} style={{ marginTop: 0 }}>{t('This exam has no paper yet')}</Typography.Title>
+        <Typography.Title level={5} style={{ marginTop: 0 }}>{t('This assignment has no paper yet')}</Typography.Title>
         <Typography.Paragraph type="secondary">{t('Pick a paper from your library, or start a new one.')}</Typography.Paragraph>
         <Space.Compact style={{ width: '100%', marginBottom: 24 }}>
           <Select style={{ width: '100%' }} placeholder={t('Choose a paper')} value={pick || undefined} onChange={setPick} options={data.papers.map((x) => ({ value: x.id, label: `${x.title} (${x.kind}, ${variantLabel(x)})` }))} />
-          <Button type="primary" disabled={!pick} onClick={async () => { const r = await run(() => api.post(`exams/${enc(data.exam.id)}/paper`, { contentId: pick }), t('Paper chosen.')); if (r.ok) onChanged(); }}>
+          <Button type="primary" disabled={!pick} onClick={async () => { const r = await run(() => api.post(`assignments/${enc(data.assignment.id)}/paper`, { contentId: pick }), t('Paper chosen.')); if (r.ok) onChanged(); }}>
             {t('Use this paper')}
           </Button>
         </Space.Compact>
@@ -380,10 +415,10 @@ function PaperTab({ data, onChanged }: { data: ExamData; onChanged: () => void }
           </Radio.Group>
           <Button
             onClick={async () => {
-              const r = await run(() => api.post(`exams/${enc(data.exam.id)}/paper`, { title, kind }));
+              const r = await run(() => api.post(`assignments/${enc(data.assignment.id)}/paper`, { title, kind }));
               if (r.ok) {
                 await onChanged();
-                navigate(`/newadmin/exams/${enc(data.exam.id)}?tab=paper`);
+                navigate(`/newadmin/assignments/${enc(data.assignment.id)}?tab=paper`);
               }
             }}
           >
@@ -406,7 +441,7 @@ function PaperTab({ data, onChanged }: { data: ExamData; onChanged: () => void }
             <span style={{ color: 'var(--ant-color-text-tertiary)' }}>{t('{q} questions, {p} points', { q: v.questions, p: String(v.points).replace('.', ',') })}</span>
           </div>
         ))}
-        <Typography.Paragraph type="secondary" style={{ margin: 0 }}>{t('The paper is shared: editing it changes every exam that uses it.')}</Typography.Paragraph>
+        <Typography.Paragraph type="secondary" style={{ margin: 0 }}>{t('The paper is shared: editing it changes every assignment that uses it.')}</Typography.Paragraph>
         <Button type="primary" onClick={() => navigate(`/newadmin/papers/${enc(p.id)}`)}>{t('Edit paper')}</Button>
       </Space>
     </Card>
@@ -425,26 +460,33 @@ interface ResultRow {
   durationSec: number | null;
   flags: { count: number; awaySec: number };
   lostContact: boolean;
+  late: boolean;
+  overtimeSec: number | null;
+  extraMinutes: number;
+  unlocked: boolean;
+  deadlineAt: number | null;
   assigned: { id: string; name: string; class: string | null } | null;
 }
 interface ResultsData {
-  exam: ExamSummary & { variantKeys: string[] };
+  assignment: AssignmentSummary & { variantKeys: string[] };
   rows: ResultRow[];
   now: number;
   rosterOptions: RosterOption[] | null;
 }
 
-function ResultsTab({ examId }: { examId: string }) {
+function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { assignmentId: string; assignment: AssignmentSummary; extraOpen: boolean; onExtraClose: () => void }) {
   const { t, fmtTime } = useI18n();
   const navigate = useNavigate();
   const run = useAction();
   const { refreshNav } = useApp();
   const { message } = AntApp.useApp();
-  const { data, loading, reload, updatedAt } = useLoad<ResultsData>(`exams/${enc(examId)}/results`, { pollMs: 10000 });
+  const { data, loading, reload, updatedAt } = useLoad<ResultsData>(`assignments/${enc(assignmentId)}/results`, { pollMs: 10000 });
   const [filter, setFilter] = useState<'all' | 'submitted' | 'working' | 'marked'>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [assigning, setAssigning] = useState<ResultRow | null>(null);
   const [removing, setRemoving] = useState<ResultRow | null>(null);
+  const [unlocking, setUnlocking] = useState<ResultRow | null>(null);
+  const [unlockMin, setUnlockMin] = useState(10);
   const [auto, setAuto] = useState<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number } | null>(null);
   const [tick, setTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -469,7 +511,7 @@ function ResultsTab({ examId }: { examId: string }) {
 
   const markNext = () => {
     const first = rows.filter((r) => r.status === 'submitted').sort((a, b) => (a.submittedAt ?? 0) - (b.submittedAt ?? 0))[0];
-    if (first) navigate(`/newadmin/exams/${enc(examId)}/marking/${enc(first.id)}`);
+    if (first) navigate(`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(first.id)}`);
     else message.info(t('Nothing is waiting to be marked.'));
   };
   const [params] = useSearchParams();
@@ -484,9 +526,15 @@ function ResultsTab({ examId }: { examId: string }) {
   }, [autoMark, data]);
 
   const cols: Col<ResultRow>[] = [
-    { key: 'name', title: t('Student'), kind: 'text', render: (r) => <Link to={`/newadmin/exams/${enc(examId)}/marking/${enc(r.id)}`}>{r.name}</Link> },
-    { key: 'variant', title: t('Variant'), kind: 'select', hidden: (data?.exam.variantKeys.length ?? 1) < 2 && false },
-    { key: 'status', title: t('Status'), kind: 'select', value: (r) => statusLabel(r.status), render: (r) => <StatusDot color={statusColor(r.status)}>{statusLabel(r.status)}</StatusDot> },
+    { key: 'name', title: t('Student'), kind: 'text', render: (r) => <Link to={`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(r.id)}`}>{r.name}</Link> },
+    { key: 'variant', title: t('Variant'), kind: 'select', hidden: (data?.assignment.variantKeys.length ?? 1) < 2 && false },
+    { key: 'status', title: t('Status'), kind: 'select', value: (r) => statusLabel(r.status), render: (r) => (
+      <div>
+        <StatusDot color={statusColor(r.status)}>{statusLabel(r.status)}</StatusDot>
+        {r.late && <Tag color="orange" style={{ marginTop: 4 }}>{assignment.type === 'homework' ? t('Late') : t('Over time')}</Tag>}
+        {r.unlocked && r.status === 'working' && <Tag style={{ marginTop: 4 }}>{t('Reopened')}</Tag>}
+      </div>
+    ) },
     {
       key: 'score',
       title: t('Score'),
@@ -547,8 +595,9 @@ function ResultsTab({ examId }: { examId: string }) {
           trigger={['click']}
           menu={{
             items: [
-              { key: 'open', label: r.status === 'working' ? t('Open') : t('Mark'), onClick: () => navigate(`/newadmin/exams/${enc(examId)}/marking/${enc(r.id)}`) },
+              { key: 'open', label: r.status === 'working' ? t('Open') : t('Mark'), onClick: () => navigate(`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(r.id)}`) },
               { key: 'assign', label: t('Assign to a student…'), disabled: r.status === 'working', onClick: () => setAssigning(r) },
+              { key: 'unlock', label: t('Let them work on it again…'), disabled: r.status === 'working', onClick: () => { setUnlockMin(10); setUnlocking(r); } },
               { key: 'del', label: t('Remove attempt…'), danger: true, onClick: () => setRemoving(r) },
             ],
           }}
@@ -559,7 +608,7 @@ function ResultsTab({ examId }: { examId: string }) {
     },
   ];
   const variantCol = cols.find((c) => c.key === 'variant');
-  if (variantCol) variantCol.hidden = (data?.exam.variantKeys.length ?? 1) < 2;
+  if (variantCol) variantCol.hidden = (data?.assignment.variantKeys.length ?? 1) < 2;
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -600,22 +649,48 @@ function ResultsTab({ examId }: { examId: string }) {
           footer={t('To mark comes first, oldest at the top.')}
           empty={
             <div style={{ textAlign: 'center' }}>
-              <p>{t('Nothing here yet. Submissions appear as students start the exam.')}</p>
+              <p>{t('Nothing here yet. Submissions appear as students start the assignment.')}</p>
             </div>
           }
         />
       </Card>
       <AssignModal
-        examId={examId}
+        assignmentId={assignmentId}
         row={assigning}
         options={data?.rosterOptions ?? null}
-        examRosterClass={data?.exam.rosterClass ?? null}
+        assignmentRosterClass={data?.assignment.rosterClass ?? null}
         onClose={() => setAssigning(null)}
         onDone={() => {
           setAssigning(null);
           reload();
         }}
       />
+      <Modal
+        open={!!unlocking}
+        title={t('Let {name} work on it again?', { name: unlocking?.name ?? '' })}
+        okText={t('Unlock')}
+        cancelText={t('Cancel')}
+        onCancel={() => setUnlocking(null)}
+        onOk={async () => {
+          if (!unlocking) return;
+          const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/${enc(unlocking.id)}/unlock`, { minutes: unlockMin }), t('Unlocked: it shows as being worked on again.'));
+          setUnlocking(null);
+          if (r.ok) {
+            reload();
+            refreshNav();
+          }
+        }}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <span>{t('Their answers are kept and it shows as working again. Marks are recalculated when they hand it in again.')}</span>
+          {assignment.type === 'exam' && assignment.timeLimitMin > 0 && (
+            <span>
+              {t('Time they get from now')}: <InputNumber min={1} max={600} value={unlockMin} onChange={(v) => setUnlockMin(Number(v) || 10)} style={{ width: 90 }} /> {t('min')}
+            </span>
+          )}
+        </Space>
+      </Modal>
+      <ExtraTimeModal open={extraOpen} onClose={onExtraClose} assignmentId={assignmentId} assignment={assignment} rows={rows} now={data?.now ?? Math.floor(Date.now() / 1000)} reload={reload} />
       <Modal
         open={!!removing}
         title={t('Remove {name}’s attempt?', { name: removing?.name ?? '' })}
@@ -625,7 +700,7 @@ function ResultsTab({ examId }: { examId: string }) {
         onCancel={() => setRemoving(null)}
         onOk={async () => {
           if (!removing) return;
-          const r = await run(() => api.del(`exams/${enc(examId)}/submissions/${enc(removing.id)}`), t('Attempt removed.'));
+          const r = await run(() => api.del(`assignments/${enc(assignmentId)}/submissions/${enc(removing.id)}`), t('Attempt removed.'));
           setRemoving(null);
           if (r.ok) {
             reload();
@@ -642,7 +717,7 @@ function ResultsTab({ examId }: { examId: string }) {
         cancelText={t('Cancel')}
                 onCancel={() => setAuto(null)}
         onOk={async () => {
-          const r = await run<{ assigned: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected, confirm: true }));
+          const r = await run<{ assigned: number; notFound: number }>(() => api.post(`assignments/${enc(assignmentId)}/submissions/auto-assign`, { sids: selected, confirm: true }));
           setAuto(null);
           if (r.ok && r.data) {
             const msg = t('Auto-assigned {a}, could not locate {n}.', { a: r.data.assigned, n: r.data.notFound });
@@ -678,12 +753,12 @@ function ResultsTab({ examId }: { examId: string }) {
             onClick={() =>
               Modal.confirm({
                 title: t('Force submit {n} working students?', { n: selectedWorking.length }),
-                content: t('Their autosaved work is submitted now. They cannot continue the exam.'),
+                content: t('Their autosaved work is submitted now. They cannot continue the assignment.'),
                 okText: t('Force submit'),
                 cancelText: t('Cancel'),
                 okButtonProps: { danger: true },
                 onOk: async () => {
-                  const r = await run(() => api.post(`exams/${enc(examId)}/submissions/force-submit`, { sids: selectedWorking.map((x) => x.id) }), t('Submitted.'));
+                  const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/force-submit`, { sids: selectedWorking.map((x) => x.id) }), t('Submitted.'));
                   if (r.ok) {
                     setSelected([]);
                     reload();
@@ -705,7 +780,7 @@ function ResultsTab({ examId }: { examId: string }) {
                 cancelText: t('Cancel'),
                 okButtonProps: { danger: true },
                 onOk: async () => {
-                  const r = await run(() => api.post(`exams/${enc(examId)}/submissions/bulk-delete`, { sids: selected }), t('Attempt removed.'));
+                  const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/bulk-delete`, { sids: selected }), t('Attempt removed.'));
                   if (r.ok) {
                     setSelected([]);
                     reload();
@@ -719,7 +794,7 @@ function ResultsTab({ examId }: { examId: string }) {
           </Button>
           <Button
             onClick={async () => {
-              const r = await run<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number }>(() => api.post(`exams/${enc(examId)}/submissions/auto-assign`, { sids: selected }));
+              const r = await run<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number }>(() => api.post(`assignments/${enc(assignmentId)}/submissions/auto-assign`, { sids: selected }));
               if (!r.ok || !r.data) return;
               if (r.data.classes.length === 0) {
                 message.warning(t('Auto-assigned {a}, could not locate {n}.', { a: 0, n: r.data.notFound }));
@@ -730,7 +805,7 @@ function ResultsTab({ examId }: { examId: string }) {
           >
             {t('Auto-assign')}
           </Button>
-          <form ref={formRef} method="post" action={`/newadmin/api/exams/${enc(examId)}/submissions/export`} target="_blank" style={{ margin: 0 }}>
+          <form ref={formRef} method="post" action={`/newadmin/api/assignments/${enc(assignmentId)}/submissions/export`} target="_blank" style={{ margin: 0 }}>
             <input type="hidden" name="csrf_token" value={getCsrf()} />
             {selected.map((s) => (
               <input key={s} type="hidden" name="sids[]" value={s} />
@@ -746,6 +821,81 @@ function ResultsTab({ examId }: { examId: string }) {
   );
 }
 
+function ExtraTimeModal({ open, onClose, assignmentId, assignment, rows, now, reload }: { open: boolean; onClose: () => void; assignmentId: string; assignment: AssignmentSummary; rows: ResultRow[]; now: number; reload: () => void }) {
+  const { t } = useI18n();
+  const run = useAction();
+  const [all, setAll] = useState(5);
+  const [per, setPer] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState(assignment.extraMinutes);
+  const [tick, setTick] = useState(0);
+  useEffect(() => setTotal(assignment.extraMinutes), [assignment.extraMinutes]);
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setInterval(() => setTick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [open]);
+  const t0 = useRef(Date.now());
+  useEffect(() => { t0.current = Date.now(); }, [now]);
+  void tick;
+  const working = rows.filter((r) => r.status === 'working');
+  const nowSec = now + (Date.now() - t0.current) / 1000;
+  const left = (r: ResultRow) => (r.deadlineAt ? Math.round(r.deadlineAt - nowSec) : null);
+  const addAll = async (minutes: number) => {
+    const r = await run<{ extraMinutes: number }>(() => api.post(`assignments/${enc(assignmentId)}/extra-time`, { minutes }), minutes >= 0 ? t('Extra time added for everyone.') : t('Extra time reduced.'));
+    if (r.ok && r.data) { setTotal(r.data.extraMinutes); reload(); }
+  };
+  const addOne = async (r: ResultRow) => {
+    const minutes = per[r.id] ?? 5;
+    const res = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/${enc(r.id)}/extra-time`, { minutes }), t('Extra time added.'));
+    if (res.ok) reload();
+  };
+  return (
+    <Modal open={open} onCancel={onClose} footer={<Button onClick={onClose}>{t('Close')}</Button>} title={t('Extra time')} width={640} destroyOnClose>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+          {t('Students are not interrupted: their timers check for extra time once a minute, and again when the time runs out.')}
+        </Typography.Paragraph>
+        <Card size="small" title={t('Everyone')}>
+          <Space wrap>
+            <InputNumber min={1} max={600} value={all} onChange={(v) => setAll(Number(v) || 1)} addonAfter={t('min')} style={{ width: 130 }} />
+            <Button type="primary" onClick={() => addAll(all)}>{t('Add to everyone')}</Button>
+            <Button disabled={total === 0} onClick={() => addAll(-all)}>{t('Take back')}</Button>
+          </Space>
+          <div style={{ marginTop: 8, color: 'var(--ant-color-text-tertiary)' }}>
+            {t('Time limit {n} min', { n: assignment.timeLimitMin })} {total > 0 ? `+ ${total} ${t('min')}` : ''}
+          </div>
+        </Card>
+        <Card size="small" title={t('Individual students who are working now')}>
+          {working.length === 0 ? (
+            <Typography.Text type="secondary">{t('Nobody is working on this assignment right now.')}</Typography.Text>
+          ) : (
+            <Space direction="vertical" style={{ width: '100%' }} size={8}>
+              {working.map((r) => {
+                const l = left(r);
+                return (
+                  <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                    <div>
+                      <div>{r.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ant-color-text-tertiary)' }}>
+                        {l === null ? '' : l > 0 ? t('{n} left', { n: fmtClock(l) }) : t('Time is up')}
+                        {r.extraMinutes > 0 ? ` · +${r.extraMinutes} ${t('min')}` : ''}
+                      </div>
+                    </div>
+                    <Space>
+                      <InputNumber min={1} max={600} value={per[r.id] ?? 5} onChange={(v) => setPer({ ...per, [r.id]: Number(v) || 1 })} addonAfter={t('min')} style={{ width: 130 }} />
+                      <Button onClick={() => addOne(r)}>{t('Add')}</Button>
+                    </Space>
+                  </div>
+                );
+              })}
+            </Space>
+          )}
+        </Card>
+      </Space>
+    </Modal>
+  );
+}
+
 function Stat({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
   return (
     <div style={{ padding: '16px 24px', borderRight: '1px solid var(--ant-color-split)' }}>
@@ -756,17 +906,17 @@ function Stat({ label, value, color }: { label: string; value: React.ReactNode; 
 }
 
 export function AssignModal({
-  examId,
+  assignmentId,
   row,
   options,
-  examRosterClass,
+  assignmentRosterClass,
   onClose,
   onDone,
 }: {
-  examId: string;
+  assignmentId: string;
   row: { id: string; name: string; assigned: { id: string; name: string; class: string | null } | null } | null;
   options: RosterOption[] | null;
-  examRosterClass: string | null;
+  assignmentRosterClass: string | null;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -776,10 +926,10 @@ export function AssignModal({
   const [student, setStudent] = useState('');
   useEffect(() => {
     if (!row || !options) return;
-    const c = row.assigned?.class ?? examRosterClass ?? options[0]?.slug ?? '';
+    const c = row.assigned?.class ?? assignmentRosterClass ?? options[0]?.slug ?? '';
     setCls(c);
     setStudent(row.assigned?.id ?? '');
-  }, [row, options, examRosterClass]);
+  }, [row, options, assignmentRosterClass]);
   const opt = options?.find((o) => o.slug === cls);
   return (
     <Modal
@@ -796,7 +946,7 @@ export function AssignModal({
               danger
               onClick={async () => {
                 if (!row) return;
-                const r = await run(() => api.post(`exams/${enc(examId)}/submissions/${enc(row.id)}/assign`, { student: '' }), t('Detached from the student.'));
+                const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/${enc(row.id)}/assign`, { student: '' }), t('Detached from the student.'));
                 if (r.ok) onDone();
               }}
             >
@@ -810,7 +960,7 @@ export function AssignModal({
       )}
       onOk={async () => {
         if (!row) return;
-        const r = await run(() => api.post(`exams/${enc(examId)}/submissions/${enc(row.id)}/assign`, { class: cls, student }), t('Assigned to the student.'));
+        const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/${enc(row.id)}/assign`, { class: cls, student }), t('Assigned to the student.'));
         if (r.ok) onDone();
       }}
     >

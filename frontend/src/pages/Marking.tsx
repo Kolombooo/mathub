@@ -8,11 +8,11 @@ import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useIsMobile, useLoad } from '../hooks';
 import { highlightPython } from '../highlight';
 import { fmtClock, fmtDuration, fmtScore } from '../util';
-import { AssignModal } from './Exam';
+import { AssignModal } from './Assignment';
 import { App as AntApp } from 'antd';
 
 interface MarkData {
-  exam: { id: string; title: string; variantKeys: string[]; kind: string };
+  assignment: { id: string; title: string; variantKeys: string[]; kind: string; type: string };
   questions: Question[];
   maxScore: number;
   submission: {
@@ -44,14 +44,14 @@ interface MarkData {
 }
 
 export function MarkingPage() {
-  const { examId = '', sid = '' } = useParams();
+  const { assignmentId = '', sid = '' } = useParams();
   const { t, fmtTime, fmtDate } = useI18n();
   const navigate = useNavigate();
   const run = useAction();
   const { refreshNav } = useApp();
   const { message, modal } = AntApp.useApp();
   const mobile = useIsMobile();
-  const { data, error, reload } = useLoad<MarkData>(`exams/${enc(examId)}/submissions/${enc(sid)}`);
+  const { data, error, reload } = useLoad<MarkData>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [comment, setComment] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -75,14 +75,14 @@ export function MarkingPage() {
   const total = useMemo(() => Object.values(scores).reduce((sum, v) => (v !== '' && !isNaN(Number(v.replace(',', '.'))) ? sum + Number(v.replace(',', '.')) : sum), 0), [scores]);
   const scored = Object.values(scores).filter((v) => v !== '' && !isNaN(Number(v.replace(',', '.')))).length;
 
-  if (error) return <div style={{ padding: 24 }}><Alert type="error" showIcon message={error.message} action={<Link to={`/newadmin/exams/${enc(examId)}?tab=results`}>{t('Back to results')}</Link>} /></div>;
+  if (error) return <div style={{ padding: 24 }}><Alert type="error" showIcon message={error.message} action={<Link to={`/newadmin/assignments/${enc(assignmentId)}?tab=results`}>{t('Back to results')}</Link>} /></div>;
   if (!data) return <div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>;
 
   const sub = data.submission;
   const working = sub.status === 'working';
   const name = `${sub.firstName} ${sub.lastName}`;
-  const back = `/newadmin/exams/${enc(examId)}?tab=results`;
-  const goto = (id: string) => navigate(`/newadmin/exams/${enc(examId)}/marking/${enc(id)}`);
+  const back = `/newadmin/assignments/${enc(assignmentId)}?tab=results`;
+  const goto = (id: string) => navigate(`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(id)}`);
   const pos = data.queuePosition;
   const prev = pos != null && pos > 0 ? data.queue[pos - 1].id : null;
   const next = pos != null ? (pos + 1 < data.queue.length ? data.queue[pos + 1].id : null) : data.queue[0]?.id ?? null;
@@ -94,7 +94,7 @@ export function MarkingPage() {
 
   const save = async (action: 'save' | 'mark' | 'unmark') => {
     setSaving(true);
-    const r = await run(() => api.put<{ next: string | null }>(`exams/${enc(examId)}/submissions/${enc(sid)}`, { scores, comment, action }), action === 'mark' ? t('Saved and marked.') : t('Saved.'));
+    const r = await run(() => api.put<{ next: string | null }>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`, { scores, comment, action }), action === 'mark' ? t('Saved and marked.') : t('Saved.'));
     setSaving(false);
     if (!r.ok) return;
     setDirty(false);
@@ -123,7 +123,7 @@ export function MarkingPage() {
   };
 
   const discardDraft = async () => {
-    const r = await run(() => api.del(`exams/${enc(examId)}/submissions/${enc(sid)}/claude-draft`), t('Discarded.'));
+    const r = await run(() => api.del(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}/claude-draft`), t('Discarded.'));
     if (r.ok) reload();
   };
 
@@ -138,7 +138,7 @@ export function MarkingPage() {
         <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => confirmLeave(() => navigate(back))}>
           {t('Results')}
         </Button>
-        <Typography.Text strong style={{ fontSize: 16 }}>{data.exam.title}</Typography.Text>
+        <Typography.Text strong style={{ fontSize: 16 }}>{data.assignment.title}</Typography.Text>
         <div style={{ flex: 1 }} />
         {pos != null && <Typography.Text type="secondary">{t('{a} of {b} to mark', { a: pos + 1, b: data.queue.length })}</Typography.Text>}
         <Button disabled={!prev} onClick={() => prev && confirmLeave(() => goto(prev))}>{t('Previous')}</Button>
@@ -176,12 +176,12 @@ export function MarkingPage() {
                 <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: working ? '#1890ff' : sub.status === 'marked' ? '#52c41a' : '#faad14', marginRight: 8 }} />
                 {working ? t('Still working') : sub.status === 'marked' ? t('Marked') : t('To mark')}
               </span>
-              {data.exam.variantKeys.length > 1 && sub.variant && <Tag>{t('Variant')} {sub.variant}</Tag>}
+              {data.assignment.variantKeys.length > 1 && sub.variant && <Tag>{t('Variant')} {sub.variant}</Tag>}
             </div>
             <div style={{ color: 'var(--ant-color-text-tertiary)', marginTop: 4 }}>
               {t('Started {time}', { time: fmtTime(sub.startedAt) })}
               {!working && ` · ${t('submitted {time}', { time: fmtTime(sub.submittedAt) })} · ${t('took {n}', { n: fmtDuration(sub.durationSec) })}`}
-              {sub.late && <span style={{ color: '#ff4d4f' }}> · {t('Submitted {time} after the time limit', { time: fmtClock(sub.overtimeSec ?? 0) })}</span>}
+              {sub.late && <span style={{ color: '#ff4d4f' }}> · {(data.assignment.type === 'homework' ? t('Submitted {time} after the due date', { time: fmtClock(sub.overtimeSec ?? 0) }) : t('Submitted {time} after the time limit', { time: fmtClock(sub.overtimeSec ?? 0) }))}</span>}
             </div>
           </Card>
 
@@ -282,10 +282,10 @@ export function MarkingPage() {
         )}
       </div>
       <AssignModal
-        examId={examId}
+        assignmentId={assignmentId}
         row={assign ? { id: sid, name, assigned: sub.assigned } : null}
         options={data.rosterOptions}
-        examRosterClass={null}
+        assignmentRosterClass={null}
         onClose={() => setAssign(false)}
         onDone={() => {
           setAssign(false);
@@ -407,7 +407,7 @@ function Answer({ q, answer, draft, filesBase }: { q: Question; answer: any; dra
         <i style={{ color: 'var(--ant-color-text-tertiary)' }}>{t('(nothing uploaded)')}</i>
       );
     case 'essay':
-      // Rebuilt from an allow-list on the server when the student submitted (Exams::cleanEssayHtml).
+      // Rebuilt from an allow-list on the server when the student submitted (Assignments::cleanEssayHtml).
       return answer && String(answer).trim() !== '' ? <div className="essay-paper" dangerouslySetInnerHTML={{ __html: String(answer) }} /> : none;
     case 'code': {
       const code = draft ? draft.code : answer;

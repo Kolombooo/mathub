@@ -5,7 +5,7 @@ import { enc } from '../api';
 import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
-import { NewExamModal } from './Exams';
+import { NewAssignmentModal } from './Assignments';
 import { useState } from 'react';
 import { useApp } from '../app-context';
 
@@ -22,7 +22,7 @@ export function Today() {
   const navigate = useNavigate();
   const { nav } = useApp();
   const { data, error, reload } = useLoad<TodayData>('today', { pollMs: 15000 });
-  const [newExam, setNewExam] = useState(false);
+  const [newAssignment, setNewAssignment] = useState(false);
 
   const since = (ts: number | null) => {
     if (!ts || !data) return '';
@@ -41,8 +41,8 @@ export function Today() {
             <Button icon={<PlusOutlined />} onClick={() => navigate('/newadmin/classes')}>
               {t('New material')}
             </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewExam(true)}>
-              {t('New exam')}
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewAssignment(true)}>
+              {t('New assignment')}
             </Button>
           </Space>
         }
@@ -72,7 +72,7 @@ export function Today() {
                     <Stat n={e.working} label={t('still working')} />
                     <Stat n={e.submitted} label={t('submitted')} />
                     <Stat n={e.flagged} label={t('with flags')} />
-                    <Button type="primary" onClick={() => navigate(`/newadmin/exams/${enc(e.id)}?tab=results`)}>
+                    <Button type="primary" onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}?tab=results`)}>
                       {t('Watch live')}
                     </Button>
                   </div>
@@ -88,11 +88,11 @@ export function Today() {
                       <div>{e.title}</div>
                       <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{t('{n} waiting, the oldest since {when}', { n: e.waiting, when: since(e.oldestAt) })}</div>
                     </div>
-                    <Button onClick={() => navigate(`/newadmin/exams/${enc(e.id)}?tab=results&mark=next`)}>{t('Mark next')}</Button>
+                    <Button onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}?tab=results&mark=next`)}>{t('Mark next')}</Button>
                   </div>
                 ))}
               </Card>
-              <Card title={t('Exams to finish')} styles={{ body: { padding: 0 } }}>
+              <Card title={t('Assignments to finish')} styles={{ body: { padding: 0 } }}>
                 {data.toFinish.length === 0 && <Empty style={{ padding: 24 }} description={t('No drafts waiting.')} />}
                 {data.toFinish.map((e) => (
                   <div key={e.id} className="card-row">
@@ -100,20 +100,20 @@ export function Today() {
                       <div>{e.title}</div>
                       <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{e.state === 'ready' ? t('Ready, not published yet') : t('Needs a paper')}</div>
                     </div>
-                    <Button onClick={() => navigate(`/newadmin/exams/${enc(e.id)}`)}>{e.state === 'ready' ? t('Review') : t('Choose paper')}</Button>
+                    <Button onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}`)}>{e.state === 'ready' ? t('Review') : t('Choose paper')}</Button>
                   </div>
                 ))}
               </Card>
             </div>
             {data.running.length === 0 && data.toMark.length === 0 && data.toFinish.length === 0 && (
               <Card>
-                <Empty description={t('Nothing needs your attention. Start with a new exam or a new material.')} />
+                <Empty description={t('Nothing needs your attention. Start with a new assignment or a new material.')} />
               </Card>
             )}
           </Space>
         )}
       </Page>
-      <NewExamModal open={newExam} onClose={() => setNewExam(false)} onCreated={(id) => navigate(`/newadmin/exams/${enc(id)}`)} />
+      <NewAssignmentModal open={newAssignment} onClose={() => setNewAssignment(false)} onCreated={(id) => navigate(`/newadmin/assignments/${enc(id)}`)} />
       <span hidden>
         <Badge count={nav.toMark} />
         {reload.length}

@@ -22,6 +22,7 @@ interface I18nValue {
   /** Date/time formatting in the UI language. */
   fmtDate: (ts: number | null | undefined, opts?: Intl.DateTimeFormatOptions) => string;
   fmtTime: (ts: number | null | undefined) => string;
+  fmtDateTime: (ts: number | null | undefined) => string;
 }
 
 const Ctx = createContext<I18nValue>(null as unknown as I18nValue);
@@ -49,6 +50,7 @@ export function I18nProvider({ serverLang, children }: { serverLang: string; chi
       setLang,
       t,
       fmtDate: (ts, opts) => (ts ? new Date(ts * 1000).toLocaleDateString(locale, opts ?? { day: 'numeric', month: 'short', year: 'numeric' }) : '—'),
+      fmtDateTime: (ts) => (ts ? new Date(ts * 1000).toLocaleString(locale, { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'),
       fmtTime: (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : '—'),
     };
   }, [lang, setLang]);

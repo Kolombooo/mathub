@@ -501,16 +501,16 @@ final class Spr
     private static function pendingSubmissions(string $classSlug): array
     {
         $pending = [];
-        foreach (Exams::examsForClass($classSlug) as $exam) {
-            $roster = Exams::rosterOf($exam);
-            foreach (Exams::listSubmissions($exam['id']) as $sub) {
+        foreach (Assignments::assignmentsForClass($classSlug) as $assignment) {
+            $roster = Assignments::rosterOf($assignment);
+            foreach (Assignments::listSubmissions($assignment['id']) as $sub) {
                 $class = $sub['studentClass'] ?? $roster['class'];
                 if ($class !== $classSlug || empty($sub['studentId']) || ($sub['status'] ?? '') === 'working') {
                     continue;
                 }
-                $pending[$exam['id'] . '/' . $sub['id']] = [
+                $pending[$assignment['id'] . '/' . $sub['id']] = [
                     'student' => (string)$sub['studentId'],
-                    'text' => self::submissionText($exam, $sub),
+                    'text' => self::submissionText($assignment, $sub),
                     'ts' => (int)($sub['submittedAt'] ?? time()),
                 ];
             }
@@ -519,11 +519,11 @@ final class Spr
     }
 
     /**
-     * Like syncExams(), but writes only when a submission is really waiting to be filed. The
+     * Like syncAssignments(), but writes only when a submission is really waiting to be filed. The
      * /newadmin student list uses this so that merely opening a page never rewrites the
-     * encrypted file (syncExams() re-encrypts it on every call).
+     * encrypted file (syncAssignments() re-encrypts it on every call).
      */
-    public static function syncExamsIfPending(string $classSlug): int
+    public static function syncAssignmentsIfPending(string $classSlug): int
     {
         $pending = self::pendingSubmissions($classSlug);
         if (!$pending) {
@@ -533,7 +533,7 @@ final class Spr
         $ids = array_column($data['students'], 'id');
         foreach ($pending as $key => $rec) {
             if (!isset($data['synced'][$key]) && in_array($rec['student'], $ids, true)) {
-                return self::syncExams($classSlug);
+                return self::syncAssignments($classSlug);
             }
         }
         return 0;
@@ -545,7 +545,7 @@ final class Spr
      * while the teacher is unlocked. Each submission is handled once (`synced` keeps the
      * keys, so a record the teacher deleted does not come back). Returns the number added.
      */
-    public static function syncExams(string $classSlug): int
+    public static function syncAssignments(string $classSlug): int
     {
         $pending = self::pendingSubmissions($classSlug);
         if (!$pending) {
@@ -569,12 +569,12 @@ final class Spr
         });
     }
 
-    private static function submissionText(array $exam, array $sub): string
+    private static function submissionText(array $assignment, array $sub): string
     {
-        $text = I18n::ui('Submitted exam "{title}".', ['title' => $exam['title']]);
+        $text = I18n::ui('Submitted assignment "{title}".', ['title' => $assignment['title']]);
         if (($sub['status'] ?? '') === 'marked') {
-            $max = Exams::maxScore(Exams::getExam($exam['id'], $sub['variant'] ?? null) ?? $exam);
-            $text .= ' ' . I18n::ui('Score: {score} / {max}.', ['score' => round(Exams::totalScore($sub), 2), 'max' => round($max, 2)]);
+            $max = Assignments::maxScore(Assignments::getAssignment($assignment['id'], $sub['variant'] ?? null) ?? $assignment);
+            $text .= ' ' . I18n::ui('Score: {score} / {max}.', ['score' => round(Assignments::totalScore($sub), 2), 'max' => round($max, 2)]);
         }
         return $text;
     }
@@ -584,11 +584,11 @@ final class Spr
      * class student, or with $class = null detaches it. Re-assigning moves the record: it is
      * moved to the new student (and class).
      */
-    public static function assignSubmission(string $examId, string $sid, ?string $class, ?string $studentId): void
+    public static function assignSubmission(string $assignmentId, string $sid, ?string $class, ?string $studentId): void
     {
-        $sub = Exams::getSubmission($examId, $sid);
-        $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
-        if ($sub === null || $exam === null) {
+        $sub = Assignments::getSubmission($assignmentId, $sid);
+        $assignment = $sub === null ? null : Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
+        if ($sub === null || $assignment === null) {
             throw new StorageException(I18n::ui('Unknown submission.'));
         }
         if (($sub['status'] ?? '') === 'working') {
@@ -601,9 +601,9 @@ final class Spr
                 throw new StorageException(I18n::ui('Choose a class and a student.'));
             }
         }
-        $key = $examId . '/' . $sid;
-        $text = self::submissionText($exam, $sub);
-        $prevClass = $sub['studentClass'] ?? (Exams::rosterOf($exam)['class'] ?? null);
+        $key = $assignmentId . '/' . $sid;
+        $text = self::submissionText($assignment, $sub);
+        $prevClass = $sub['studentClass'] ?? (Assignments::rosterOf($assignment)['class'] ?? null);
         $drop = fn(array &$data) => $data['records'] = array_values(array_filter($data['records'], fn($r) => ($r['src'] ?? null) !== $key));
 
         if ($prevClass !== null && $prevClass !== $class && Storage::classExists($prevClass)) {
@@ -626,7 +626,7 @@ final class Spr
                 $data['records'][] = ['id' => bin2hex(random_bytes(6)), 'src' => $key, 'student' => $studentId, 'text' => $text, 'ts' => (int)($sub['submittedAt'] ?? time())];
             });
         }
-        Exams::setSubmissionStudent($examId, $sid, $class, $studentId);
+        Assignments::setSubmissionStudent($assignmentId, $sid, $class, $studentId);
     }
 
     /**

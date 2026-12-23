@@ -17,11 +17,11 @@ final class SubmissionExport
      * Unsubmitted attempts are exportable too. Only code is autosaved while a student
      * writes, so that is the work they have; other answers stay empty until submit.
      */
-    private static function withDraft(string $examId, array $sub): array
+    private static function withDraft(string $assignmentId, array $sub): array
     {
         if (($sub['status'] ?? '') === 'working') {
             $answers = (array)($sub['answers'] ?? []);
-            foreach ((array)((Exams::readDraft($examId, $sub['id']) ?? [])['answers'] ?? []) as $qid => $d) {
+            foreach ((array)((Assignments::readDraft($assignmentId, $sub['id']) ?? [])['answers'] ?? []) as $qid => $d) {
                 if (isset($d['code'])) {
                     $answers[$qid] = $d['code'];
                 }
@@ -32,14 +32,14 @@ final class SubmissionExport
     }
 
     /** @param list<string> $sids */
-    public static function stream(string $examId, array $sids): void
+    public static function stream(string $assignmentId, array $sids): void
     {
-        $exam = Exams::getExam($examId);
+        $assignment = Assignments::getAssignment($assignmentId);
         $subs = [];
         foreach (array_unique($sids) as $sid) {
-            $sub = Exams::getSubmission($examId, (string)$sid);
+            $sub = Assignments::getSubmission($assignmentId, (string)$sid);
             if ($sub !== null) {
-                $subs[] = self::withDraft($examId, $sub);
+                $subs[] = self::withDraft($assignmentId, $sub);
             }
         }
         if (!$subs) {
@@ -47,7 +47,7 @@ final class SubmissionExport
         }
         usort($subs, fn($a, $b) => strcasecmp($a['lastName'] . $a['firstName'], $b['lastName'] . $b['firstName']));
 
-        $zipName = self::safe($exam['title'], 80) . '.zip';
+        $zipName = self::safe($assignment['title'], 80) . '.zip';
         // Compression is pointless for PDFs and keeps memory flat while streaming.
         $zip = new ZipStream(
             outputName: $zipName,
@@ -58,25 +58,25 @@ final class SubmissionExport
 
         $used = [];
         foreach ($subs as $sub) {
-            $subExam = Exams::getExam($examId, $sub['variant'] ?? null);
+            $subExam = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
             $base = self::unique(self::safe($sub['lastName'] . ' ' . $sub['firstName'], 60), $used);
             if (($subExam['kind'] ?? 'written') === 'code') {
                 foreach (self::codeFiles($subExam, $sub) as $name => $code) {
                     $zip->addFile($base . '/' . $name, $code);
                 }
             } else {
-                $zip->addFile($base . '.pdf', self::pdf($examId, $subExam, $sub));
+                $zip->addFile($base . '.pdf', self::pdf($assignmentId, $subExam, $sub));
             }
         }
         $zip->finish();
     }
 
     /** @return array<string, string> file name => source */
-    public static function codeFiles(array $exam, array $sub): array
+    public static function codeFiles(array $assignment, array $sub): array
     {
         $files = [];
         $n = 0;
-        foreach ($exam['questions'] as $q) {
+        foreach ($assignment['questions'] as $q) {
             if ($q['type'] !== 'code') {
                 continue;
             }
@@ -90,7 +90,7 @@ final class SubmissionExport
         return $files;
     }
 
-    public static function pdf(string $examId, array $exam, array $sub): string
+    public static function pdf(string $assignmentId, array $assignment, array $sub): string
     {
         $options = new Options();
         $options->set('isRemoteEnabled', false);
@@ -99,16 +99,16 @@ final class SubmissionExport
         $options->set('defaultFont', 'DejaVu Sans');
         $options->set('chroot', dirname(__DIR__) . '/vendor/dompdf');
         $dompdf = new Dompdf($options);
-        $dompdf->loadHtml(self::html($examId, $exam, $sub), 'UTF-8');
+        $dompdf->loadHtml(self::html($assignmentId, $assignment, $sub), 'UTF-8');
         $dompdf->setPaper('A4');
         $dompdf->render();
         return (string)$dompdf->output();
     }
 
-    private static function html(string $examId, array $exam, array $sub): string
+    private static function html(string $assignmentId, array $assignment, array $sub): string
     {
         $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $t = fn(string $s) => $e(I18n::t($exam['lang'], $s));
+        $t = fn(string $s) => $e(I18n::t($assignment['lang'], $s));
         $answers = (array)($sub['answers'] ?? []);
         $scores = (array)($sub['scores'] ?? []);
         $none = '<em class="none">' . $t('(no answer)') . '</em>';
@@ -122,15 +122,15 @@ final class SubmissionExport
         };
 
         $meta = [];
-        if (count($exam['variantKeys']) > 1) {
-            $meta[] = $t('Variant') . ' ' . $e($exam['variant']);
+        if (count($assignment['variantKeys']) > 1) {
+            $meta[] = $t('Variant') . ' ' . $e($assignment['variant']);
         }
         $meta[] = ($sub['status'] ?? '') === 'working'
             ? $t('Still working') . ' (' . $t('Started') . ' ' . date('j. n. Y H:i', (int)($sub['startedAt'] ?? 0)) . ')'
             : $t('Submitted') . ' ' . date('j. n. Y H:i', (int)($sub['submittedAt'] ?? 0));
-        $max = Exams::maxScore($exam);
+        $max = Assignments::maxScore($assignment);
         if (($sub['status'] ?? '') === 'marked') {
-            $meta[] = $t('Score') . ' ' . round(Exams::totalScore($sub), 2) . ' / ' . round($max, 2);
+            $meta[] = $t('Score') . ' ' . round(Assignments::totalScore($sub), 2) . ' / ' . round($max, 2);
         }
 
         $h = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -148,9 +148,9 @@ final class SubmissionExport
             ul { margin: 0; padding-left: 5mm; }
         </style></head><body>';
         $h .= '<h1>' . $e($sub['lastName'] . ' ' . $sub['firstName']) . '</h1>';
-        $h .= '<div class="meta">' . $e($exam['title']) . ' &middot; ' . implode(' &middot; ', $meta) . '</div>';
+        $h .= '<div class="meta">' . $e($assignment['title']) . ' &middot; ' . implode(' &middot; ', $meta) . '</div>';
 
-        foreach ($exam['questions'] as $i => $q) {
+        foreach ($assignment['questions'] as $i => $q) {
             $a = $answers[$q['id']] ?? null;
             $h .= '<div class="q"><div class="q-head">' . ($i + 1) . '. ' . nl2br($e($q['text']));
             $score = $scores[$q['id']] ?? null;
@@ -179,12 +179,12 @@ final class SubmissionExport
                     $h .= '</ul>';
                     break;
                 case 'draw':
-                    $file = empty($a['file']) ? null : Exams::submissionFile($examId, $sub['id'], (string)$a['file']);
+                    $file = empty($a['file']) ? null : Assignments::submissionFile($assignmentId, $sub['id'], (string)$a['file']);
                     $h .= $file ? '<img src="data:image/' . $e($file['ext']) . ';base64,' . base64_encode((string)file_get_contents($file['path'])) . '">' : $none;
                     break;
                 case 'essay':
-                    // Rebuilt from an allow-list on submit (Exams::cleanEssayHtml), safe to embed.
-                    $h .= Exams::essayText((string)$a) === '' && strpos((string)$a, '<img') === false ? $none : (string)$a;
+                    // Rebuilt from an allow-list on submit (Assignments::cleanEssayHtml), safe to embed.
+                    $h .= Assignments::essayText((string)$a) === '' && strpos((string)$a, '<img') === false ? $none : (string)$a;
                     break;
                 case 'code':
                     $h .= trim((string)$a) === '' ? $none : '<pre>' . $e($a) . '</pre>';

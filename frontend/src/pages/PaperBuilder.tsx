@@ -109,7 +109,7 @@ export function PaperBuilder() {
   const save = async (): Promise<boolean> => {
     if (!paper) return false;
     if (!title.trim()) {
-      message.error(t('Exam content title cannot be empty.'));
+      message.error(t('Paper title cannot be empty.'));
       return false;
     }
     setSaving(true);
@@ -192,12 +192,12 @@ export function PaperBuilder() {
                 {paper.usedBy.map((e, i) => (
                   <span key={e.id}>
                     {i > 0 && ' · '}
-                    <Link to={`/newadmin/exams/${enc(e.id)}`}>{e.title}</Link>
+                    <Link to={`/newadmin/assignments/${enc(e.id)}`}>{e.title}</Link>
                   </span>
                 ))}
               </>
             ) : (
-              t('Not used by any exam yet.')
+              t('Not used by any assignment yet.')
             )}
           </div>
           <Button icon={<PlusOutlined />} onClick={() => { setCopyFrom(''); setAddVariant(true); }}>
@@ -353,7 +353,7 @@ export function PaperBuilder() {
           }
         }}
       >
-        <p>{t('Every exam that uses this paper gets a new code for the variant.')}</p>
+        <p>{t('Every assignment that uses this paper gets a new code for the variant.')}</p>
         <Select
           style={{ width: '100%' }}
           value={copyFrom}
@@ -395,7 +395,7 @@ export function PaperBuilder() {
           }
         }}
       >
-        {paper.usedBy.length > 0 ? t('This paper is used by an exam. Delete those exams or switch them to another paper first.') : t('All its variants and questions are deleted. This cannot be undone.')}
+        {paper.usedBy.length > 0 ? t('This paper is used by an assignment. Delete those assignments or switch them to another paper first.') : t('All its variants and questions are deleted. This cannot be undone.')}
       </Modal>
 
       <Modal open={importOpen} title={t('Import questions into variant {v}', { v: paper.variant })} footer={null} onCancel={() => setImportOpen(false)}>
@@ -485,7 +485,7 @@ function QuestionCard({
       {q.type === 'code' ? (
         <>
           <Form layout="vertical">
-            <Form.Item label={t('Assignment title')}>
+            <Form.Item label={t('Task title')}>
               <Input value={q.text} onChange={(e) => onChange({ text: e.target.value })} />
             </Form.Item>
             <Form.Item label={t('Description (Markdown)')}>

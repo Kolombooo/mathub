@@ -30,7 +30,7 @@ interface StudentRow {
   name: string;
   records: number;
   lastRecordAt: number | null;
-  exams: number;
+  assignments: number;
   latest: { score: number; max: number } | null;
 }
 
@@ -404,7 +404,7 @@ function StudentsTab({ classSlug, reloadKey, onAdd }: { classSlug: string; reloa
     { key: 'name', title: t('Student'), kind: 'text', render: (r) => <Link to={`/newadmin/classes/${enc(classSlug)}/students/${enc(r.id)}`}>{r.name}</Link> },
     { key: 'records', title: t('Records'), kind: 'number' },
     { key: 'lastRecordAt', title: t('Last record'), kind: 'date', value: (r) => r.lastRecordAt ?? 0, render: (r) => fmtDate(r.lastRecordAt) },
-    { key: 'exams', title: t('Exams'), kind: 'number' },
+    { key: 'assignments', title: t('Assignments'), kind: 'number' },
     {
       key: 'latest',
       title: t('Latest result'),

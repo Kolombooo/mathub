@@ -65,7 +65,7 @@
                 // Some browsers refuse the isolated setup. Switch this browser to the non-isolated mode
                 // (input box instead of live input) once and reload; work is restored from the draft.
                 if (window.crossOriginIsolated && !/(^|; )mathub_nolive=/.test(document.cookie)) {
-                    document.cookie = 'mathub_nolive=1; path=/exams; max-age=31536000; SameSite=Lax';
+                    document.cookie = 'mathub_nolive=1; path=/assignments; max-age=31536000; SameSite=Lax';
                     location.reload();
                     return;
                 }
@@ -122,7 +122,7 @@
         }
 
         function flush(unloading) {
-            if (inflight || state.done || !state.sid || !hasDirty()) { return; }
+            if (inflight || state.done || state.readOnly || !state.sid || !hasDirty()) { return; }
             var ids = Object.keys(dirty), payload = {};
             ids.forEach(function (id) { payload[id] = typeof state.answers[id] === 'string' ? state.answers[id] : ''; });
             var fd = new FormData();
@@ -213,7 +213,7 @@
         }
 
         // ------------------------------------------------------------------
-        // One assignment: tabs Zadání / Kód
+        // One assignment: tabs Popis / Kód
         // ------------------------------------------------------------------
         function buildPane(q, index) {
             var paneRoot = el('section', { class: 'code-pane', 'data-question-id': q.id, 'data-question-type': 'code' });
@@ -312,6 +312,13 @@
             holder.addEventListener('keydown', function (e) {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runBtn.click(); }
             });
+            if (state.readOnly) {
+                // Handed-in work, shown for looking only.
+                var cm = holder.querySelector('.cm-content');
+                if (cm) { cm.setAttribute('contenteditable', 'false'); }
+                if (typeof ta !== 'undefined' && ta) { ta.readOnly = true; }
+                resetBtn.hidden = true;
+            }
 
             // --- output helpers
             var outChars = 0, OUT_MAX = 100000;

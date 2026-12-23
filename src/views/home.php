@@ -11,7 +11,7 @@
     </ul>
 <?php endif; ?>
 
-<form method="post" action="/exams/enter" class="form-narrow code-form">
+<form method="post" action="/assignments/enter" class="form-narrow code-form">
     <?= Csrf::field() ?>
     <h2><?= View::e(I18n::t($lang, 'exams.code.title')) ?></h2>
     <p class="empty"><?= View::e(I18n::t($lang, 'exams.code.hint')) ?></p>

@@ -77,15 +77,29 @@ Changing the password just re-wraps the key. If the password is forgotten, use
 password or the recovery code the data cannot be decrypted. Requires the PHP
 `sodium` extension.
 
-## Exams
+## Assignments
 
 There are two object types:
 
-- **Exam content** – a titled series of questions, kept in the teacher's
-  library (*Papers* in the teacher dashboard). Build it once, reuse it.
-- **Exam** – global: not tied to any class, topic or lesson. It has its own
-  **code**, its own language and uses exactly one exam content (one content can
-  serve several exams). Teachers manage them under *Exams* in the teacher dashboard.
+- **Paper** – a titled series of questions, kept in the teacher's library
+  (*Papers* in the teacher dashboard). Build it once, reuse it for any type of assignment.
+- **Assignment** – global: not tied to any class, topic or lesson. It has its own
+  **code**, its own language and uses exactly one paper (one paper can serve
+  several assignments). Teachers manage them under *Assignments* in the teacher dashboard.
+
+An assignment has one of three types:
+
+- **Exam** – timed and monitored, submitted once (everything described below).
+  The teacher can add extra minutes while it runs (*Results → Extra time*): for everyone,
+  or for individual students who are still working. Students' timers check for it
+  once a minute and again when they reach zero, so nobody is interrupted.
+- **Classwork** – no time limit and no monitoring. Students can fill it out and come back
+  to it (any device: enter the code and the same name) until the teacher unpublishes it or forces the submission.
+- **Homework** – like classwork, with a due date instead of a time limit. Handing in late is
+  allowed but flagged. After submitting, a student can still look at their answers, never at points.
+
+Submitting locks the work. For any type the teacher can unlock a submission (*Results → … → Let them work on it again*);
+it then shows as being worked on again.
 
 Students have no accounts: they type the exam code on the home page, then their name and surname, and start.
 
@@ -127,7 +141,7 @@ scored by hand.
   monitoring is on, logged to the teacher as *paste_blocked*. Like the other
   guards this is browser-side: it cannot stop a student from typing text in.
 - The answer is HTML. The server rebuilds it from an allow-list
-  (`Exams::cleanEssayHtml`: a handful of tags, a few style properties, only
+  (`Assignments::cleanEssayHtml`: a handful of tags, a few style properties, only
   `data:image/...` pictures) before storing it, so nothing a browser sends can
   inject script into the teacher's view.
 
@@ -220,7 +234,7 @@ the `MathubExamGuard` registry in `exam.js`:
   45 s is logged as `heartbeat_lost` (server clock), and a submission whose
   monitoring script never reported in is flagged `guard_missing`. Client events
   cannot use these server-only types
-- submissions are updated under a file lock (`Exams::mutateSubmission`) with
+- submissions are updated under a file lock (`Assignments::mutateSubmission`) with
   atomic writes, so concurrent beacons, heartbeats, submit and marking cannot
   overwrite each other
 

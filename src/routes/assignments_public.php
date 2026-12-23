@@ -1,0 +1,255 @@
+<?php
+// Student-facing exam routes. Included from public/index.php (shares its scope:
+// $method, $decoded, redirect(), jsonResponse(), requireCsrf(), notFound()).
+//
+// Students have no accounts. Each exam has its own code: entering it unlocks
+// that one exam for the PHP session and leads to the name form. A randomly
+// generated submission id (created when the student enters their name) is the
+// only credential needed to submit.
+
+/**
+ * Live console input needs cross-origin isolation (COOP/COEP headers). It is on unless the
+ * server sets MATHUB_LIVE_INPUT=0, or this browser could not start the runner while isolated
+ * (exam_code.js then sets the mathub_nolive cookie and reloads: input falls back to the input box).
+ */
+function liveInputEnabled(): bool
+{
+    return getenv('MATHUB_LIVE_INPUT') !== '0' && empty($_COOKIE['mathub_nolive']);
+}
+
+function assignmentsUnlocked(string $assignmentId): bool
+{
+    return !empty($_SESSION['assignments_unlocked'][$assignmentId]);
+}
+
+function unlockedVariant(string $assignmentId): ?string
+{
+    $v = $_SESSION['assignments_unlocked'][$assignmentId] ?? null;
+    return is_string($v) ? $v : null; // older sessions stored `true`
+}
+
+// Enter an exam code (from the home page).
+if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
+    requireCsrf();
+    $assignment = Assignments::findByCode((string)($_POST['code'] ?? ''));
+    if ($assignment !== null && !empty($assignment['published'])) {
+        // The unlocked value is the variant letter the code belongs to.
+        $_SESSION['assignments_unlocked'][$assignment['id']] = $assignment['variant'];
+        redirect('/assignments/' . rawurlencode($assignment['id']));
+    }
+    usleep(500000); // cheap brake on code guessing
+    $_SESSION['assignments_code_error'] = true;
+    redirect('/');
+}
+
+// The sandboxed code runner page. Served by PHP rather than as a static file so its
+// cross-origin isolation header can never go missing (a missing header makes the browser
+// block the iframe, and Python would "load" forever). See public/assets/exam_code.js.
+if ($method === 'GET' && $decoded === ['assignments', 'code-runner']) {
+    session_write_close();
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: public, max-age=3600');
+    header_remove('Pragma');
+    header_remove('Expires');
+    // The sandboxed iframe has an opaque origin, i.e. it is "cross-origin" to the exam page, so the
+    // page may only embed it if it is explicitly allowed to (CORP cross-origin) and, when the page
+    // is isolated, carries COEP itself.
+    header('Cross-Origin-Resource-Policy: cross-origin');
+    if (liveInputEnabled()) {
+        header('Cross-Origin-Embedder-Policy: require-corp');
+    }
+    readfile(dirname(__DIR__) . '/runner/code_runner.html');
+    exit;
+}
+
+// The exam page itself (questions are loaded by exam.js after the student enters a name).
+if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'assignments') {
+    $assignmentId = $decoded[1];
+    $assignment = Assignments::getAssignment($assignmentId);
+    if ($assignment === null || empty($assignment['published'])) {
+        notFound();
+    }
+    if (!assignmentsUnlocked($assignmentId)) {
+        redirect('/');
+    }
+    $assignment = Assignments::getAssignment($assignmentId, unlockedVariant($assignmentId));
+    $lang = $assignment['lang'];
+    if (($assignment['kind'] ?? 'written') === 'code' && liveInputEnabled()) {
+        // Cross-origin isolation gives the code runner SharedArrayBuffer, which lets input() /
+        // prompt() wait for a line typed in the live console. The exam page only loads same-origin
+        // resources, so this is safe; images in assignment text must therefore be uploaded files.
+        header('Cross-Origin-Opener-Policy: same-origin');
+        header('Cross-Origin-Embedder-Policy: require-corp');
+    }
+    View::render('assignment', [
+        'title' => $assignment['title'],
+        'bodyClass' => 'page-exam',
+        'lang' => $lang,
+        'assignment' => $assignment,
+        'i18n' => I18n::group($lang, 'exam.'),
+    ]);
+    exit;
+}
+
+// Start (or resume) an attempt. Returns the exam WITHOUT correct answers.
+if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments' && $decoded[2] === 'start') {
+    [, $assignmentId] = $decoded;
+    if (!Csrf::verify($_POST['csrf_token'] ?? null)) {
+        jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
+    }
+    $assignment = Assignments::getAssignment($assignmentId);
+    if ($assignment === null || empty($assignment['published'])) {
+        jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
+    }
+    $resume = (string)($_POST['resume'] ?? '');
+    $sub = $resume !== '' ? Assignments::getSubmission($assignmentId, $resume) : null;
+    $isExam = Assignments::typeOf($assignment) === 'exam';
+    // An exam attempt can only be resumed while it is unfinished. Classwork and homework can be reopened
+    // any time (a finished one just shows read-only).
+    if ($sub !== null && ($sub['status'] === 'working' || !$isExam)) {
+        // Resuming: the attempt's random id is the credential.
+        $sid = $sub['id'];
+        $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
+    } else {
+        $sub = null;
+        if (!assignmentsUnlocked($assignmentId)) {
+            jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
+        }
+        try {
+            $student = null;
+            $roster = Assignments::rosterOf($assignment);
+            if ($roster !== null) {
+                foreach ($roster['students'] as $member) {
+                    if ($member['id'] === (string)($_POST['student_id'] ?? '')) {
+                        $student = $member + ['class' => $roster['class']];
+                    }
+                }
+                if ($student === null) {
+                    throw new StorageException(I18n::ui('Choose your name from the list.'));
+                }
+            }
+            $first = (string)($_POST['first_name'] ?? '');
+            $last = (string)($_POST['last_name'] ?? '');
+            if ($student !== null) {
+                [$first, $last] = Assignments::splitName((string)$student['name']);
+            }
+            // Someone coming back (new browser, cleared storage): find their attempt by name.
+            $sub = Assignments::findSubmissionFor($assignment, $first, $last, $student);
+            if ($sub !== null) {
+                $sid = $sub['id'];
+            } else {
+                $sid = Assignments::createSubmission($assignmentId, $first, $last, unlockedVariant($assignmentId), $student);
+                $sub = Assignments::getSubmission($assignmentId, $sid);
+            }
+        } catch (StorageException $e) {
+            jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
+        }
+        $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
+    }
+    $readOnly = ($sub['status'] ?? 'working') !== 'working';
+    $deadline = $readOnly ? null : Assignments::deadlineAt($assignment, $sub);
+    $out = [
+        'ok' => true,
+        'submissionId' => $sid,
+        'startedAt' => $sub['startedAt'],
+        'serverTime' => time(),
+        'deadlineAt' => $deadline,
+        'readOnly' => $readOnly,
+        'assignment' => Assignments::publicAssignment($assignment),
+        // Code autosaved on the server (code exams): {questionId: {code, at}}.
+        'drafts' => (object)((Assignments::readDraft($assignmentId, $sid)['answers'] ?? [])),
+    ];
+    if (!$isExam) {
+        // Classwork/homework: the saved answers come back so the work can be continued or looked at again.
+        $out['answers'] = (object)Assignments::answersForStudent($assignment, $sub);
+        $out['drafts'] = (object)[];
+    }
+    jsonResponse($out);
+}
+
+// Time check (exams): the browser asks once a minute and when its timer reaches zero, so extra time the
+// teacher granted meanwhile shows up. Returns the absolute deadline on the server's clock.
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'assignments' && $decoded[2] === 'time') {
+    [, $assignmentId, , $sid] = $decoded;
+    $csrfOk = Csrf::verify($_POST['csrf_token'] ?? null);
+    session_write_close();
+    $sub = $csrfOk ? Assignments::getSubmission($assignmentId, $sid) : null;
+    $assignment = $sub !== null ? Assignments::getAssignment($assignmentId, $sub['variant'] ?? null) : null;
+    if ($assignment === null || ($sub['status'] ?? '') !== 'working') {
+        jsonResponse(['ok' => false], 404);
+    }
+    jsonResponse(['ok' => true, 'serverTime' => time(), 'deadlineAt' => Assignments::deadlineAt($assignment, $sub)]);
+}
+
+// A drawing the student saved earlier (classwork/homework only; exam answers are never shown back).
+if ($method === 'GET' && count($decoded) === 5 && $decoded[0] === 'assignments' && $decoded[2] === 'file') {
+    [, $assignmentId, , $sid, $name] = $decoded;
+    session_write_close();
+    $assignment = Assignments::getAssignment($assignmentId);
+    $file = $assignment !== null && Assignments::typeOf($assignment) !== 'exam' && preg_match('/^[A-Za-z0-9_-]+\.png$/', $name)
+        ? Assignments::submissionFile($assignmentId, $sid, $name) : null;
+    if ($file === null) {
+        notFound();
+    }
+    header('Content-Type: image/png');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    readfile($file['path']);
+    exit;
+}
+
+// Browser telemetry: `heartbeat` pings while the exam is open, and sendBeacon events while the page is closing.
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'assignments' && $decoded[2] === 'event') {
+    [, $assignmentId, , $sid] = $decoded;
+    $csrfOk = Csrf::verify($_POST['csrf_token'] ?? null);
+    session_write_close(); // release the session lock: nothing below needs it
+    if ($csrfOk && ($_POST['type'] ?? '') === 'heartbeat') {
+        Assignments::addHeartbeat($assignmentId, $sid, ($_POST['guard'] ?? '') === '1');
+    } elseif ($csrfOk) {
+        Assignments::addBeaconEvent($assignmentId, $sid, (string)($_POST['type'] ?? ''), json_decode((string)($_POST['detail'] ?? 'null'), true));
+    }
+    http_response_code(204);
+    exit;
+}
+
+// Code autosave: POST {payload: JSON {questionId: code}} for the assignments changed since the last save.
+// Hot path with ~50 students typing at once: it touches only the student's own draft file (no shared
+// lock, no session lock) and answers 204-sized JSON. See Assignments::saveDraft().
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'assignments' && $decoded[2] === 'save') {
+    [, $assignmentId, , $sid] = $decoded;
+    $csrfOk = Csrf::verify($_POST['csrf_token'] ?? null);
+    session_write_close();
+    if (!$csrfOk) {
+        jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
+    }
+    $codes = json_decode((string)($_POST['payload'] ?? ''), true);
+    if (!is_array($codes) || strlen((string)$_POST['payload']) > 2 * 1024 * 1024) {
+        jsonResponse(['ok' => false, 'error' => 'bad_request'], 400);
+    }
+    try {
+        $at = Assignments::saveDraft($assignmentId, $sid, $codes);
+    } catch (StorageException $e) {
+        jsonResponse(['ok' => false, 'error' => 'storage'], 500);
+    }
+    // null = refused (too frequent, submitted, unknown): the browser just tries again later.
+    jsonResponse($at === null ? ['ok' => false, 'error' => 'retry'] : ['ok' => true, 'at' => $at], $at === null ? 429 : 200);
+}
+
+// Final submission: one multipart POST with all answers and files.
+if ($method === 'POST' && count($decoded) === 4 && $decoded[0] === 'assignments' && $decoded[2] === 'submit') {
+    [, $assignmentId, , $sid] = $decoded;
+    if (!Csrf::verify($_POST['csrf_token'] ?? null)) {
+        jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
+    }
+    $payload = json_decode((string)($_POST['payload'] ?? ''), true);
+    if (!is_array($payload)) {
+        jsonResponse(['ok' => false, 'error' => I18n::ui('Bad request.')], 400);
+    }
+    try {
+        Assignments::submit($assignmentId, $sid, $payload, $_FILES);
+    } catch (StorageException $e) {
+        jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
+    }
+    // Deliberately no score in the response.
+    jsonResponse(['ok' => true]);
+}

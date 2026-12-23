@@ -7,7 +7,7 @@
 // DATA SAFETY: this file never touches files in content/ or data/ itself. Every read and every
 // write goes through the Storage / Exams / Spr / Auth classes, so the on-disk formats are the
 // ones already hosted (the classic /admin panel that used them too has been removed). Read endpoints (GET) are
-// read-only: the students list files new roster-exam submissions as records, but only when some are waiting (Spr::syncExamsIfPending).
+// read-only: the students list files new roster-exam submissions as records, but only when some are waiting (Spr::syncAssignmentsIfPending).
 // Destructive calls validate that their target exists and that slugs cannot escape their folder.
 
 if ($decoded === [] || $decoded[0] !== 'newadmin') {
@@ -121,30 +121,34 @@ function na_count_materials(string $classSlug, string $topicSlug): int
     return count(Storage::listMaterials($classSlug, $topicSlug));
 }
 
-function na_exam_summary(array $exam): array
+function na_assignment_summary(array $assignment): array
 {
-    $stats = Exams::submissionStats($exam['id']);
+    $stats = Assignments::submissionStats($assignment['id']);
     $codes = [];
-    foreach ($exam['codes'] as $variant => $code) {
+    foreach ($assignment['codes'] as $variant => $code) {
         $codes[] = ['variant' => $variant, 'code' => $code];
     }
     return [
-        'id' => $exam['id'],
-        'title' => $exam['title'],
-        'published' => !empty($exam['published']),
-        'lang' => $exam['lang'],
-        'createdAt' => $exam['createdAt'] ?? null,
-        'paper' => !empty($exam['contentId']) && $exam['contentTitle'] !== null
-            ? ['id' => $exam['contentId'], 'title' => $exam['contentTitle'], 'kind' => $exam['kind']]
+        'id' => $assignment['id'],
+        'title' => $assignment['title'],
+        'published' => !empty($assignment['published']),
+        'type' => Assignments::typeOf($assignment),
+        'dueAt' => Assignments::typeOf($assignment) === 'homework' ? ($assignment['dueAt'] ?? null) : null,
+        'extraMinutes' => (int)($assignment['extraMinutes'] ?? 0),
+        'timeLimitMin' => (int)Assignments::settingsOf($assignment)['timeLimitMin'],
+        'lang' => $assignment['lang'],
+        'createdAt' => $assignment['createdAt'] ?? null,
+        'paper' => !empty($assignment['contentId']) && $assignment['contentTitle'] !== null
+            ? ['id' => $assignment['contentId'], 'title' => $assignment['contentTitle'], 'kind' => $assignment['kind']]
             : null,
         'codes' => $codes,
-        'variantCount' => count($exam['variantKeys']),
+        'variantCount' => count($assignment['variantKeys']),
         'toMark' => $stats['toMark'],
         'working' => $stats['working'],
         'marked' => $stats['marked'],
         'flagged' => $stats['flagged'],
         'total' => $stats['total'],
-        'rosterClass' => Exams::rosterOf($exam)['class'] ?? null,
+        'rosterClass' => Assignments::rosterOf($assignment)['class'] ?? null,
     ];
 }
 
@@ -171,7 +175,7 @@ function na_paper_summary(array $c, array $usage): array
 function na_usage_counts(): array
 {
     $usage = [];
-    foreach (Exams::allExams() as $e) {
+    foreach (Assignments::allAssignments() as $e) {
         if (!empty($e['contentId'])) {
             $usage[$e['contentId']] = ($usage[$e['contentId']] ?? 0) + 1;
         }
@@ -183,8 +187,8 @@ function na_usage_counts(): array
 function na_paper_submission_count(string $contentId): int
 {
     $n = 0;
-    foreach (Exams::contentUsage($contentId) as $e) {
-        $n += Exams::submissionCount($e['id']);
+    foreach (Assignments::contentUsage($contentId) as $e) {
+        $n += Assignments::submissionCount($e['id']);
     }
     return $n;
 }
@@ -216,15 +220,15 @@ function na_roster_from(array $in)
     return ['class' => $class, 'students' => $students];
 }
 
-function na_assigned_name(array $exam, array $sub): ?array
+function na_assigned_name(array $assignment, array $sub): ?array
 {
     $studentId = $sub['studentId'] ?? null;
     if (empty($studentId)) {
         return null;
     }
-    $class = $sub['studentClass'] ?? (Exams::rosterOf($exam)['class'] ?? null);
+    $class = $sub['studentClass'] ?? (Assignments::rosterOf($assignment)['class'] ?? null);
     $name = null;
-    foreach (Exams::rosterOf($exam)['students'] ?? [] as $s) {
+    foreach (Assignments::rosterOf($assignment)['students'] ?? [] as $s) {
         if ($s['id'] === $studentId) {
             $name = $s['name'];
         }
@@ -240,11 +244,11 @@ function na_assigned_name(array $exam, array $sub): ?array
 }
 
 /** @return array<string, mixed> what the marking screen needs about one submission */
-function na_submission_view(array $exam, array $sub): array
+function na_submission_view(array $assignment, array $sub): array
 {
     $events = [];
     foreach ((array)($sub['events'] ?? []) as $e) {
-        [$label, $flagged] = Exams::describeEvent($e);
+        [$label, $flagged] = Assignments::describeEvent($e);
         $events[] = ['at' => (int)$e['at'], 'label' => $label, 'flagged' => $flagged];
     }
     return [
@@ -263,9 +267,9 @@ function na_submission_view(array $exam, array $sub): array
         'autoScores' => (object)(array)($sub['autoScores'] ?? []),
         'comment' => (string)($sub['comment'] ?? ''),
         'events' => $events,
-        'flags' => Exams::flagSummary($sub),
-        'assigned' => na_assigned_name($exam, $sub),
-        'total' => round(Exams::totalScore($sub), 2),
+        'flags' => Assignments::flagSummary($sub),
+        'assigned' => na_assigned_name($assignment, $sub),
+        'total' => round(Assignments::totalScore($sub), 2),
     ];
 }
 
@@ -419,8 +423,8 @@ try {
     // ---- Navigation badge + Today ------------------------------------------------------------
     if ($n === 1 && $api[0] === 'nav' && $method === 'GET') {
         $toMark = 0;
-        foreach (Exams::allExams() as $e) {
-            $toMark += Exams::submissionStats($e['id'])['toMark'];
+        foreach (Assignments::allAssignments() as $e) {
+            $toMark += Assignments::submissionStats($e['id'])['toMark'];
         }
         na_out(['classes' => Storage::listClasses(), 'toMark' => $toMark]);
     }
@@ -430,9 +434,9 @@ try {
         $queue = [];
         $toFinish = [];
         $toMarkTotal = 0;
-        foreach (Exams::allExams() as $e) {
-            $subs = Exams::listSubmissions($e['id']);
-            $summary = na_exam_summary($e);
+        foreach (Assignments::allAssignments() as $e) {
+            $subs = Assignments::listSubmissions($e['id']);
+            $summary = na_assignment_summary($e);
             if (!empty($e['published']) && $summary['working'] > 0) {
                 $running[] = $summary + ['submitted' => $summary['total'] - $summary['working']];
             }
@@ -636,7 +640,7 @@ try {
         if (($api[2] ?? '') === 'students') {
             na_locked();
             if ($n === 3 && $method === 'GET') {
-                $added = Spr::syncExamsIfPending($classSlug); // files new roster-exam submissions as records, only when some are waiting
+                $added = Spr::syncAssignmentsIfPending($classSlug); // files new roster-exam submissions as records, only when some are waiting
                 $records = Spr::allRecords($classSlug);
                 $byStudent = [];
                 foreach ($records as $r) {
@@ -645,15 +649,15 @@ try {
                 $rows = [];
                 foreach (Spr::listStudents($classSlug) as $s) {
                     $recs = $byStudent[$s['id']] ?? [];
-                    $exams = array_values(array_filter($recs, fn($r) => !empty($r['src'])));
-                    usort($exams, fn($a, $b) => $b['ts'] <=> $a['ts']);
+                    $assignments = array_values(array_filter($recs, fn($r) => !empty($r['src'])));
+                    usort($assignments, fn($a, $b) => $b['ts'] <=> $a['ts']);
                     $latest = null;
-                    if ($exams) {
-                        [$examId, $sid] = array_pad(explode('/', (string)$exams[0]['src'], 2), 2, '');
-                        $sub = Exams::getSubmission($examId, $sid);
-                        $exam = $sub === null ? null : Exams::getExam($examId, $sub['variant'] ?? null);
-                        if ($sub !== null && $exam !== null && ($sub['status'] ?? '') === 'marked') {
-                            $latest = ['score' => round(Exams::totalScore($sub), 2), 'max' => round(Exams::maxScore($exam), 2)];
+                    if ($assignments) {
+                        [$assignmentId, $sid] = array_pad(explode('/', (string)$assignments[0]['src'], 2), 2, '');
+                        $sub = Assignments::getSubmission($assignmentId, $sid);
+                        $assignment = $sub === null ? null : Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
+                        if ($sub !== null && $assignment !== null && ($sub['status'] ?? '') === 'marked') {
+                            $latest = ['score' => round(Assignments::totalScore($sub), 2), 'max' => round(Assignments::maxScore($assignment), 2)];
                         }
                     }
                     $rows[] = [
@@ -661,7 +665,7 @@ try {
                         'name' => $s['name'],
                         'records' => count($recs),
                         'lastRecordAt' => $recs ? max(array_column($recs, 'ts')) : null,
-                        'exams' => count($exams),
+                        'assignments' => count($assignments),
                         'latest' => $latest,
                     ];
                 }
@@ -683,7 +687,7 @@ try {
                         // Submission records show the teacher's current comment (read live, not copied).
                         if (!empty($rec['src']) && str_contains((string)$rec['src'], '/')) {
                             [$ex, $sd] = explode('/', (string)$rec['src'], 2);
-                            $sb = Exams::getSubmission($ex, $sd);
+                            $sb = Assignments::getSubmission($ex, $sd);
                             $c = trim((string)($sb['comment'] ?? ''));
                             if ($c !== '') {
                                 $rec['comment'] = $c;
@@ -730,33 +734,33 @@ try {
     if ($api[0] === 'papers') {
         if ($n === 1 && $method === 'GET') {
             $usage = na_usage_counts();
-            na_out(['papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents())]);
+            na_out(['papers' => array_map(fn($c) => na_paper_summary($c, $usage), Assignments::listContents())]);
         }
         if ($n === 1 && $method === 'POST') {
-            $id = Exams::createContent(na_str($in, 'title'), [], na_str($in, 'kind', 'written'));
+            $id = Assignments::createContent(na_str($in, 'title'), [], na_str($in, 'kind', 'written'));
             na_out(['id' => $id], 201);
         }
 
         $paperId = (string)($api[1] ?? '');
-        $content = Exams::getContent($paperId);
+        $content = Assignments::getContent($paperId);
         if ($content === null) {
-            na_err(I18n::ui('Exam content not found.'), 404);
+            na_err(I18n::ui('Paper not found.'), 404);
         }
-        $variant = Exams::resolveVariant($content, (string)($_GET['variant'] ?? ($in['variant'] ?? '')));
+        $variant = Assignments::resolveVariant($content, (string)($_GET['variant'] ?? ($in['variant'] ?? '')));
 
         if ($n === 2 && $method === 'GET') {
-            $usedBy = array_map(fn($e) => ['id' => $e['id'], 'title' => $e['title']], Exams::contentUsage($paperId));
+            $usedBy = array_map(fn($e) => ['id' => $e['id'], 'title' => $e['title']], Assignments::contentUsage($paperId));
             na_out([
                 'id' => $paperId,
                 'title' => $content['title'],
                 'kind' => $content['kind'],
-                'variantKeys' => Exams::variantKeys($content),
+                'variantKeys' => Assignments::variantKeys($content),
                 'variant' => $variant,
-                'questions' => Exams::variantQuestions($content, $variant),
-                'types' => Exams::typesForKind($content['kind']),
+                'questions' => Assignments::variantQuestions($content, $variant),
+                'types' => Assignments::typesForKind($content['kind']),
                 'usedBy' => $usedBy,
                 'submissionCount' => na_paper_submission_count($paperId),
-                'codeLanguages' => Exams::CODE_LANGUAGES,
+                'codeLanguages' => Assignments::CODE_LANGUAGES,
             ]);
         }
         if ($n === 2 && $method === 'PUT') {
@@ -766,40 +770,40 @@ try {
             }
             // Safety net: never wipe a variant by accident. An empty list is only accepted when
             // the client says so explicitly (the teacher removed every question on purpose).
-            if (!$questions && Exams::variantQuestions($content, $variant) && empty($in['allowEmpty'])) {
+            if (!$questions && Assignments::variantQuestions($content, $variant) && empty($in['allowEmpty'])) {
                 na_err(I18n::ui('Nothing was saved: the list of questions was empty.'), 409);
             }
-            Exams::saveContent($paperId, na_str($in, 'title', $content['title']), $questions, $variant);
+            Assignments::saveContent($paperId, na_str($in, 'title', $content['title']), $questions, $variant);
             na_out(['ok' => true]);
         }
         if ($n === 2 && $method === 'DELETE') {
-            Exams::deleteContent($paperId); // refuses while an exam uses it
+            Assignments::deleteContent($paperId); // refuses while an exam uses it
             na_out(['ok' => true]);
         }
         if ($n === 3 && $api[2] === 'duplicate' && $method === 'POST') {
             $title = trim(na_str($in, 'title')) ?: $content['title'] . ' (copy)';
-            na_out(['id' => Exams::duplicateContent($content, mb_substr($title, 0, 200))], 201);
+            na_out(['id' => Assignments::duplicateContent($content, mb_substr($title, 0, 200))], 201);
         }
         if ($n === 3 && $api[2] === 'variants' && $method === 'POST') {
             $from = na_str($in, 'copyFrom');
-            na_out(['variant' => Exams::addVariant($paperId, $from === '' ? null : $from)], 201);
+            na_out(['variant' => Assignments::addVariant($paperId, $from === '' ? null : $from)], 201);
         }
         if ($n === 4 && $api[2] === 'variants') {
             $key = $api[3];
-            if (!in_array($key, Exams::variantKeys($content), true)) {
+            if (!in_array($key, Assignments::variantKeys($content), true)) {
                 na_err(I18n::ui('Variant not found.'), 404);
             }
             if ($method === 'DELETE') {
-                Exams::deleteVariant($paperId, $key);
+                Assignments::deleteVariant($paperId, $key);
                 na_out(['ok' => true]);
             }
         }
         if ($n === 5 && $api[2] === 'variants' && $api[4] === 'export' && $method === 'GET') {
             $key = $api[3];
-            if (!in_array($key, Exams::variantKeys($content), true)) {
+            if (!in_array($key, Assignments::variantKeys($content), true)) {
                 na_err(I18n::ui('Variant not found.'), 404);
             }
-            $json = json_encode(Exams::exportVariant($content, $key), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $json = json_encode(Assignments::exportVariant($content, $key), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             header('Content-Type: application/json; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $paperId) . '-variant-' . $key . '.json"');
             header('X-Content-Type-Options: nosniff');
@@ -811,129 +815,151 @@ try {
             if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ($f['size'] ?? 0) > 5 * 1024 * 1024) {
                 na_err(I18n::ui('Choose a JSON file (up to 5 MB).'));
             }
-            $count = Exams::importVariant($paperId, $api[3], (string)file_get_contents($f['tmp_name']), (string)($_POST['mode'] ?? 'replace') !== 'append');
+            $count = Assignments::importVariant($paperId, $api[3], (string)file_get_contents($f['tmp_name']), (string)($_POST['mode'] ?? 'replace') !== 'append');
             na_out(['imported' => $count]);
         }
     }
 
     // ---- Exams -------------------------------------------------------------------------------
-    if ($api[0] === 'exams') {
+    if ($api[0] === 'assignments') {
         $rosterOptions = fn() => Spr::isUnlocked() ? Spr::rosterOptions() : null;
 
         if ($n === 1 && $method === 'GET') {
-            na_out(['exams' => array_map('na_exam_summary', Exams::listExams())]);
+            na_out(['assignments' => array_map('na_assignment_summary', Assignments::listAssignments())]);
         }
         if ($n === 1 && $method === 'POST') {
             $roster = na_roster_from($in);
-            $id = Exams::createExam(na_str($in, 'title'), na_str($in, 'contentId'), na_str($in, 'lang') ?: null);
+            $id = Assignments::createAssignment(na_str($in, 'title'), na_str($in, 'contentId'), na_str($in, 'lang') ?: null, na_str($in, 'type', 'exam'), (int)($in['dueAt'] ?? 0) ?: null);
             if ($roster) {
-                Exams::setRoster($id, $roster);
+                Assignments::setRoster($id, $roster);
             }
             na_out(['id' => $id], 201);
         }
         if ($n === 2 && $api[1] === 'options' && $method === 'GET') {
             $usage = na_usage_counts();
             na_out([
-                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents()),
+                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Assignments::listContents()),
                 'languages' => I18n::available(),
                 'rosterOptions' => $rosterOptions(),
             ]);
         }
 
-        $examId = (string)($api[1] ?? '');
-        $exam = Exams::validId($examId) ? Exams::getExam($examId) : null;
-        if ($exam === null) {
-            na_err(I18n::ui('Exam not found.'), 404);
+        $assignmentId = (string)($api[1] ?? '');
+        $assignment = Assignments::validId($assignmentId) ? Assignments::getAssignment($assignmentId) : null;
+        if ($assignment === null) {
+            na_err(I18n::ui('Assignment not found.'), 404);
         }
 
         if ($n === 2 && $method === 'GET') {
             $usage = na_usage_counts();
             $paper = null;
-            if (!empty($exam['contentId']) && ($content = Exams::getContent($exam['contentId'])) !== null) {
+            if (!empty($assignment['contentId']) && ($content = Assignments::getContent($assignment['contentId'])) !== null) {
                 $paper = na_paper_summary($content, $usage);
             }
             na_out([
-                'exam' => na_exam_summary($exam) + [
-                    'codesByVariant' => (object)$exam['codes'],
-                    'variantKeys' => $exam['variantKeys'],
-                    'settings' => Exams::settingsOf($exam),
-                    'roster' => Exams::rosterOf($exam),
+                'assignment' => na_assignment_summary($assignment) + [
+                    'codesByVariant' => (object)$assignment['codes'],
+                    'variantKeys' => $assignment['variantKeys'],
+                    'settings' => Assignments::settingsOf($assignment),
+                    'roster' => Assignments::rosterOf($assignment),
                 ],
                 'paperDetail' => $paper,
-                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Exams::listContents()),
+                'papers' => array_map(fn($c) => na_paper_summary($c, $usage), Assignments::listContents()),
                 'languages' => I18n::available(),
                 'rosterOptions' => $rosterOptions(),
-                'submissionCount' => Exams::submissionCount($examId),
+                'submissionCount' => Assignments::submissionCount($assignmentId),
             ]);
         }
         if ($n === 2 && $method === 'PUT') {
             $roster = na_roster_from($in);
             $codes = !empty($in['generate']) || !is_array($in['codes'] ?? null) ? [] : array_map('strval', $in['codes']);
             $s = is_array($in['settings'] ?? null) ? $in['settings'] : [];
-            Exams::saveExam(
-                $examId,
-                na_str($in, 'title', $exam['title']),
+            Assignments::saveAssignment(
+                $assignmentId,
+                na_str($in, 'title', $assignment['title']),
                 !empty($in['published']),
                 ['monitor' => !empty($s['monitor']), 'fullscreen' => !empty($s['fullscreen']), 'timeLimitMin' => (int)($s['timeLimitMin'] ?? 0)],
-                na_str($in, 'lang', $exam['lang']),
-                na_str($in, 'contentId', (string)($exam['contentId'] ?? '')),
-                $codes
+                na_str($in, 'lang', $assignment['lang']),
+                na_str($in, 'contentId', (string)($assignment['contentId'] ?? '')),
+                $codes,
+                isset($in['type']) ? na_str($in, 'type') : null,
+                array_key_exists('dueAt', $in) ? ((int)$in['dueAt'] ?: null) : null
             );
             if ($roster !== false) {
-                Exams::setRoster($examId, $roster);
+                Assignments::setRoster($assignmentId, $roster);
             }
             na_out(['ok' => true]);
         }
+        // Extra time for a running exam: everybody at once ...
+        if ($n === 3 && $api[2] === 'extra-time' && $method === 'POST') {
+            $total = Assignments::addExtraTime($assignmentId, (int)($in['minutes'] ?? 0));
+            na_out(['ok' => true, 'extraMinutes' => $total]);
+        }
+        // ... or one student who is still working.
+        if ($n === 5 && $api[2] === 'submissions' && $api[4] === 'extra-time' && $method === 'POST') {
+            $total = Assignments::addExtraTimeFor($assignmentId, $api[3], (int)($in['minutes'] ?? 0));
+            na_out(['ok' => true, 'extraMinutes' => $total]);
+        }
+        // Let a student work on a handed-in submission again.
+        if ($n === 5 && $api[2] === 'submissions' && $api[4] === 'unlock' && $method === 'POST') {
+            Assignments::unlockSubmission($assignmentId, $api[3], (int)($in['minutes'] ?? 10));
+            na_out(['ok' => true]);
+        }
         if ($n === 3 && $api[2] === 'publish' && $method === 'POST') {
-            Exams::setPublished($examId, !empty($in['published']));
+            Assignments::setPublished($assignmentId, !empty($in['published']));
             na_out(['ok' => true]);
         }
         if ($n === 2 && $method === 'DELETE') {
-            Exams::deleteExam($examId);
+            Assignments::deleteAssignment($assignmentId);
             na_out(['ok' => true]);
         }
         if ($n === 3 && $api[2] === 'paper' && $method === 'POST') {
             // Pick an existing paper or start a new blank one for an exam that has none.
             if (na_str($in, 'contentId') !== '') {
-                Exams::attachContent($examId, na_str($in, 'contentId'));
+                Assignments::attachContent($assignmentId, na_str($in, 'contentId'));
             } else {
-                $cid = Exams::createContent(na_str($in, 'title') ?: $exam['title'], [], na_str($in, 'kind', 'written'));
-                Exams::attachContent($examId, $cid);
+                $cid = Assignments::createContent(na_str($in, 'title') ?: $assignment['title'], [], na_str($in, 'kind', 'written'));
+                Assignments::attachContent($assignmentId, $cid);
             }
             na_out(['ok' => true]);
         }
 
         if ($n === 3 && $api[2] === 'results' && $method === 'GET') {
             $maxByVariant = [];
-            foreach ($exam['variantKeys'] as $k) {
-                $maxByVariant[$k] = round(Exams::maxScore(Exams::getExam($examId, $k)), 2);
+            foreach ($assignment['variantKeys'] as $k) {
+                $maxByVariant[$k] = round(Assignments::maxScore(Assignments::getAssignment($assignmentId, $k)), 2);
             }
             $rows = [];
-            foreach (Exams::listSubmissions($examId) as $sub) {
-                $variant = Exams::resolveVariant(['variants' => array_map(fn($k) => ['key' => $k], $exam['variantKeys'])], $sub['variant'] ?? null);
+            foreach (Assignments::listSubmissions($assignmentId) as $sub) {
+                $variant = Assignments::resolveVariant(['variants' => array_map(fn($k) => ['key' => $k], $assignment['variantKeys'])], $sub['variant'] ?? null);
                 $rows[] = [
                     'id' => $sub['id'],
                     'name' => trim($sub['firstName'] . ' ' . $sub['lastName']),
                     'variant' => $variant,
                     'status' => $sub['status'] ?? 'submitted',
-                    'score' => ($sub['status'] ?? '') === 'working' ? null : round(Exams::totalScore($sub), 2),
+                    'score' => ($sub['status'] ?? '') === 'working' ? null : round(Assignments::totalScore($sub), 2),
                     'max' => $maxByVariant[$variant] ?? null,
                     'startedAt' => $sub['startedAt'] ?? null,
                     'submittedAt' => $sub['submittedAt'] ?? null,
                     'durationSec' => $sub['durationSec'] ?? null,
-                    'flags' => Exams::flagSummary($sub),
+                    'flags' => Assignments::flagSummary($sub),
+                    'late' => !empty($sub['late']),
+                    'overtimeSec' => $sub['overtimeSec'] ?? null,
+                    'extraMinutes' => (int)($sub['extraMinutes'] ?? 0),
+                    'unlocked' => !empty($sub['unlockedAt']),
+                    'deadlineAt' => ($sub['status'] ?? '') === 'working' ? Assignments::deadlineAt($assignment, $sub) : null,
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
-                    'assigned' => na_assigned_name($exam, $sub),
+                    'assigned' => na_assigned_name($assignment, $sub),
                 ];
             }
-            na_out(['exam' => na_exam_summary($exam) + ['variantKeys' => $exam['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions()]);
+            na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions()]);
         }
 
         // Export selected submissions as a ZIP, streamed to the client (nothing is kept on the server).
         if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'export' && $method === 'POST') {
             $ids = array_values(array_filter((array)($_POST['sids'] ?? $in['sids'] ?? []), 'is_string'));
             @set_time_limit(0);
-            SubmissionExport::stream($examId, $ids);
+            SubmissionExport::stream($assignmentId, $ids);
             exit;
         }
 
@@ -942,12 +968,12 @@ try {
             $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
             $done = 0;
             foreach ($ids as $sid) {
-                $s = Exams::getSubmission($examId, $sid);
+                $s = Assignments::getSubmission($assignmentId, $sid);
                 if ($s === null || ($s['status'] ?? '') !== 'working') {
                     continue;
                 }
                 try {
-                    Exams::submit($examId, $sid, ['answers' => [], 'events' => []], []);
+                    Assignments::submit($assignmentId, $sid, ['answers' => [], 'events' => []], []);
                     $done++;
                 } catch (StorageException $e) {
                     // already submitted meanwhile: skip
@@ -969,7 +995,7 @@ try {
                 $titles[$c['slug']] = $c['title'];
             }
             foreach ($ids as $sid) {
-                $s = Exams::getSubmission($examId, $sid);
+                $s = Assignments::getSubmission($assignmentId, $sid);
                 if ($s === null || ($s['status'] ?? '') === 'working') {
                     $notFound++;
                     continue;
@@ -995,7 +1021,7 @@ try {
             foreach ($matches as $class => $list) {
                 foreach ($list as [$sid, $studentId]) {
                     try {
-                        Spr::assignSubmission($examId, $sid, $class, $studentId);
+                        Spr::assignSubmission($assignmentId, $sid, $class, $studentId);
                         $assigned++;
                     } catch (StorageException $e) {
                         $notFound++;
@@ -1010,8 +1036,8 @@ try {
             $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
             $removed = 0;
             foreach ($ids as $sid) {
-                if (Exams::getSubmission($examId, $sid) !== null) {
-                    Exams::deleteSubmission($examId, $sid);
+                if (Assignments::getSubmission($assignmentId, $sid) !== null) {
+                    Assignments::deleteSubmission($assignmentId, $sid);
                     $removed++;
                 }
             }
@@ -1020,17 +1046,17 @@ try {
 
         if ($n >= 4 && $api[2] === 'submissions') {
             $sid = $api[3];
-            $sub = Exams::getSubmission($examId, $sid);
+            $sub = Assignments::getSubmission($assignmentId, $sid);
             if ($sub === null) {
                 na_err(I18n::ui('Unknown submission.'), 404);
             }
-            $subExam = Exams::getExam($examId, $sub['variant'] ?? null); // the variant this student sat
+            $subAssignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null); // the variant this student sat
 
             // A file the student uploaded with the submission (a drawing). Same headers as the
             // original /admin route: student uploads are untrusted, so only known-safe image
             // types are rendered inline and everything else downloads.
             if ($n === 6 && $api[4] === 'files' && $method === 'GET') {
-                $file = Exams::submissionFile($examId, $sid, $api[5]);
+                $file = Assignments::submissionFile($assignmentId, $sid, $api[5]);
                 if ($file === null) {
                     na_err(I18n::ui('Not found'), 404);
                 }
@@ -1050,7 +1076,7 @@ try {
             }
 
             if ($n === 4 && $method === 'GET') {
-                $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted'));
+                $queue = array_values(array_filter(Assignments::listSubmissions($assignmentId), fn($x) => ($x['status'] ?? '') === 'submitted'));
                 usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
                 $ids = array_column($queue, 'id');
                 $pos = array_search($sid, $ids, true);
@@ -1059,29 +1085,29 @@ try {
                     'name' => trim($x['firstName'] . ' ' . $x['lastName']),
                     'variant' => $x['variant'] ?? null,
                     'submittedAt' => $x['submittedAt'] ?? null,
-                    'flagged' => Exams::flagSummary($x)['count'] > 0,
-                    'hasDraft' => McpDrafts::get($examId, $x['id']) !== null,
+                    'flagged' => Assignments::flagSummary($x)['count'] > 0,
+                    'hasDraft' => McpDrafts::get($assignmentId, $x['id']) !== null,
                 ], $queue);
-                $live = ($sub['status'] ?? '') === 'working' ? (Exams::readDraft($examId, $sid) ?? ['answers' => []]) : ['answers' => []];
+                $live = ($sub['status'] ?? '') === 'working' ? (Assignments::readDraft($assignmentId, $sid) ?? ['answers' => []]) : ['answers' => []];
                 na_out([
-                    'exam' => ['id' => $examId, 'title' => $exam['title'], 'variantKeys' => $exam['variantKeys'], 'kind' => $subExam['kind'] ?? 'written'],
-                    'questions' => $subExam['questions'],
-                    'maxScore' => round(Exams::maxScore($subExam), 2),
-                    'submission' => na_submission_view($subExam, $sub),
+                    'assignment' => ['id' => $assignmentId, 'title' => $assignment['title'], 'variantKeys' => $assignment['variantKeys'], 'kind' => $subAssignment['kind'] ?? 'written', 'type' => Assignments::typeOf($assignment)],
+                    'questions' => $subAssignment['questions'],
+                    'maxScore' => round(Assignments::maxScore($subAssignment), 2),
+                    'submission' => na_submission_view($subAssignment, $sub),
                     // Marks staged by Claude through /mcp: a suggestion only, the teacher loads and saves it.
-                    'claudeDraft' => McpDrafts::get($examId, $sid),
+                    'claudeDraft' => McpDrafts::get($assignmentId, $sid),
                     'liveDraft' => (object)($live['answers'] ?? []),
                     'queue' => $items,
                     'queuePosition' => $pos === false ? null : $pos,
                     'rosterOptions' => $rosterOptions(),
-                    'filesBase' => '/newadmin/api/exams/' . rawurlencode($examId) . '/submissions/' . rawurlencode($sid) . '/files/',
+                    'filesBase' => '/newadmin/api/assignments/' . rawurlencode($assignmentId) . '/submissions/' . rawurlencode($sid) . '/files/',
                 ]);
             }
 
             if ($n === 4 && $method === 'PUT') {
                 $scores = [];
                 $given = is_array($in['scores'] ?? null) ? $in['scores'] : [];
-                foreach ($subExam['questions'] as $q) {
+                foreach ($subAssignment['questions'] as $q) {
                     $v = $given[$q['id']] ?? null;
                     $v = str_replace(',', '.', trim((string)$v));
                     // Blank = not scored yet. Scores are not capped at the question's points so
@@ -1091,7 +1117,7 @@ try {
                 $action = na_str($in, 'action', 'save');
                 $comment = mb_substr(na_str($in, 'comment'), 0, 5000);
                 // Locked read-modify-write, a late beacon cannot overwrite the marks.
-                Exams::mutateSubmission($examId, $sid, function (array $s) use ($scores, $comment, $action): array {
+                Assignments::mutateSubmission($assignmentId, $sid, function (array $s) use ($scores, $comment, $action): array {
                     $s['scores'] = $scores;
                     $s['comment'] = $comment;
                     if ($s['status'] !== 'working') {
@@ -1105,11 +1131,11 @@ try {
                     return $s;
                 });
                 if ($action === 'mark') {
-                    McpDrafts::delete($examId, $sid); // recorded by the teacher: the suggestion is done
+                    McpDrafts::delete($assignmentId, $sid); // recorded by the teacher: the suggestion is done
                 }
                 $next = null;
                 if ($action === 'mark') {
-                    $queue = array_values(array_filter(Exams::listSubmissions($examId), fn($x) => ($x['status'] ?? '') === 'submitted' && $x['id'] !== $sid));
+                    $queue = array_values(array_filter(Assignments::listSubmissions($assignmentId), fn($x) => ($x['status'] ?? '') === 'submitted' && $x['id'] !== $sid));
                     usort($queue, fn($x, $y) => (int)$x['submittedAt'] <=> (int)$y['submittedAt']);
                     $next = $queue[0]['id'] ?? null;
                 }
@@ -1117,22 +1143,22 @@ try {
             }
 
             if ($n === 5 && $api[4] === 'claude-draft' && $method === 'DELETE') {
-                McpDrafts::delete($examId, $sid);
+                McpDrafts::delete($assignmentId, $sid);
                 na_out(['ok' => true]);
             }
 
             if ($n === 4 && $method === 'DELETE') {
-                McpDrafts::delete($examId, $sid);
-                Exams::deleteSubmission($examId, $sid);
+                McpDrafts::delete($assignmentId, $sid);
+                Assignments::deleteSubmission($assignmentId, $sid);
                 na_out(['ok' => true]);
             }
 
             if ($n === 5 && $api[4] === 'assign' && $method === 'POST') {
                 na_locked();
                 if (na_str($in, 'student') === '') {
-                    Spr::assignSubmission($examId, $sid, null, null);
+                    Spr::assignSubmission($assignmentId, $sid, null, null);
                 } else {
-                    Spr::assignSubmission($examId, $sid, na_str($in, 'class'), na_str($in, 'student'));
+                    Spr::assignSubmission($assignmentId, $sid, na_str($in, 'class'), na_str($in, 'student'));
                 }
                 na_out(['ok' => true]);
             }

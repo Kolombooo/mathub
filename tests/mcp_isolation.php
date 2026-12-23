@@ -40,14 +40,14 @@ check(strpos($index, "'/mcp'") !== false && strpos($index, "'/mcp'") < strpos($i
 const NAME = 'Zdenka', SURNAME = 'Canarynova', STUDENT_ID = 'stu_canary_77', CLASS_SLUG = 'class-x', RECORD = 'CANARY-RECORD-TEXT';
 file_put_contents($tmp . '/content/class-x/spr.enc', RECORD . ' ' . NAME . ' ' . SURNAME);
 file_put_contents($tmp . '/data/spr_keys.json', json_encode(['wrapped' => RECORD]));
-$cid = Exams::createContent('Algebra', Exams::normalizeQuestions([['type' => 'short_text', 'text' => '2+2?', 'points' => 2, 'accepted' => ['4']], ['type' => 'long_text', 'text' => 'Explain', 'points' => 3]]));
-$eid = Exams::createExam('Algebra test', $cid);
-Exams::setRoster($eid, ['class' => CLASS_SLUG, 'students' => [['id' => STUDENT_ID, 'name' => NAME . ' ' . SURNAME]]]);
-$sid = Exams::createSubmission($eid, NAME, SURNAME);
-Exams::setSubmissionStudent($eid, $sid, CLASS_SLUG, STUDENT_ID);
-$exam = Exams::getExam($eid);
-$qids = array_column($exam['questions'], 'id');
-Exams::submit($eid, $sid, ['answers' => [$qids[0] => '4', $qids[1] => 'Because.'], 'events' => [['type' => 'left_page', 'at' => time(), 'detail' => json_encode(['durationSec' => 3])]]], []);
+$cid = Assignments::createContent('Algebra', Assignments::normalizeQuestions([['type' => 'short_text', 'text' => '2+2?', 'points' => 2, 'accepted' => ['4']], ['type' => 'long_text', 'text' => 'Explain', 'points' => 3]]));
+$eid = Assignments::createAssignment('Algebra test', $cid);
+Assignments::setRoster($eid, ['class' => CLASS_SLUG, 'students' => [['id' => STUDENT_ID, 'name' => NAME . ' ' . SURNAME]]]);
+$sid = Assignments::createSubmission($eid, NAME, SURNAME);
+Assignments::setSubmissionStudent($eid, $sid, CLASS_SLUG, STUDENT_ID);
+$assignment = Assignments::getAssignment($eid);
+$qids = array_column($assignment['questions'], 'id');
+Assignments::submit($eid, $sid, ['answers' => [$qids[0] => '4', $qids[1] => 'Because.'], 'events' => [['type' => 'left_page', 'at' => time(), 'detail' => json_encode(['durationSec' => 3])]]], []);
 $snapshot = hash_file('sha256', $tmp . '/data/exams/' . $eid . '/submissions/' . $sid . '.json');
 
 // ---- 3. Every tool's output is free of identities and records ----
