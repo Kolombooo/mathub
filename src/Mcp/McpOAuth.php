@@ -192,13 +192,27 @@ final class McpOAuth
         return $a !== null && (int)$a['exp'] > time() ? 'oauth:' . $a['family'] : null;
     }
 
-    /** @return list<array{id:string,client:string,createdAt:int}> */
+    /** Remembers when an approval was last used (written at most every 5 minutes). */
+    public static function touch(string $family): void
+    {
+        $f = self::read()['families'][$family] ?? null;
+        if ($f === null || time() - (int)($f['lastUsedAt'] ?? 0) <= 300) {
+            return;
+        }
+        self::update(function (array &$s) use ($family) {
+            if (isset($s['families'][$family])) {
+                $s['families'][$family]['lastUsedAt'] = time();
+            }
+        });
+    }
+
+    /** @return list<array{id:string,client:string,createdAt:int,lastUsedAt:?int}> */
     public static function grants(): array
     {
         $s = self::read();
         $out = [];
         foreach ($s['families'] as $id => $f) {
-            $out[] = ['id' => (string)$id, 'client' => (string)($s['clients'][$f['client']]['name'] ?? $f['client']), 'createdAt' => (int)$f['createdAt']];
+            $out[] = ['id' => (string)$id, 'client' => (string)($s['clients'][$f['client']]['name'] ?? $f['client']), 'createdAt' => (int)$f['createdAt'], 'lastUsedAt' => isset($f['lastUsedAt']) ? (int)$f['lastUsedAt'] : null];
         }
         return $out;
     }

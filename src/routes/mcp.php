@@ -44,6 +44,8 @@ if ($tokenId === null) {
     mcp_reply(401, ['error' => 'Invalid or missing bearer token'], ['WWW-Authenticate: Bearer resource_metadata="' . McpOAuth::baseUrl() . '/.well-known/oauth-protected-resource"']);
 }
 
+str_starts_with($tokenId, 'oauth:') ? McpOAuth::touch(substr($tokenId, 6)) : McpToken::touch($tokenId);
+
 $raw = (string)file_get_contents('php://input', false, null, 0, 2 * 1024 * 1024);
 $msg = json_decode($raw, true);
 if (!is_array($msg)) {

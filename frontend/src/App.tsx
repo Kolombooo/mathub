@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { setCsrf, type Session } from './api';
 import { AppProvider } from './app-context';
 import { Shell } from './components/Shell';
-import { Account, Login, Recover, RecoveryCode, SetPassword } from './pages/auth';
+import { Settings, Login, Recover, RecoveryCode, SetPassword } from './pages/auth';
 import { Today } from './pages/Today';
 import { ClassesPage } from './pages/Classes';
 import { ClassPage } from './pages/Class';
@@ -53,7 +53,8 @@ export function App({ initial }: { initial: Session }) {
             <Route path="/newadmin/papers/:paperId" element={<PaperBuilder />} />
             <Route path="/newadmin/exams" element={<ExamsPage />} />
             <Route path="/newadmin/exams/:examId" element={<ExamPage />} />
-            <Route path="/newadmin/account" element={<Account />} />
+            <Route path="/newadmin/settings" element={<Settings />} />
+            <Route path="/newadmin/account" element={<Navigate to="/newadmin/settings" replace />} />
             <Route path="*" element={<Navigate to="/newadmin" replace />} />
           </Route>
         </Routes>

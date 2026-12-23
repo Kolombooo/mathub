@@ -87,7 +87,7 @@ echo "http\n";
 $tok = McpToken::create('test');
 $port = random_int(20000, 40000);
 $env = ['MATHUB_DATA_DIR' => $tmp . '/data', 'MATHUB_CONTENT_DIR' => $tmp . '/content', 'PATH' => getenv('PATH')];
-$proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $root . '/public', $root . '/public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $root, $env);
+$proc = proc_open([PHP_BINARY, "-S", "127.0.0.1:$port", '-t', $root . '/public', $root . '/public/router.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $root, $env);
 usleep(600000);
 $post = function (?string $token, array $body) use ($port): array {
     $h = ['Content-Type: application/json'] + ($token ? [1 => 'Authorization: Bearer ' . $token] : []);
@@ -183,6 +183,37 @@ check($c === 200 && ($tk2['access_token'] ?? '') !== $tk['access_token'], 'refre
 check($c === 400, 'replaying the old refresh token fails');
 [$c] = $post($tk2['access_token'], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 check($c === 401, 'replay revoked the whole grant');
+
+echo "settings api\n";
+$jar = tempnam(sys_get_temp_dir(), 'jar');
+$api = function (string $method, string $path, ?array $body = null, ?string $csrf = null) use ($port, $jar): array {
+    $ch = curl_init("http://127.0.0.1:$port/newadmin/api/$path");
+    $h = ['Accept: application/json', 'Content-Type: application/json'] + ($csrf ? [2 => 'X-CSRF-Token: ' . $csrf] : []);
+    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar, CURLOPT_HTTPHEADER => $h]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+    }
+    $res = (string)curl_exec($ch);
+    return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), json_decode($res, true) ?? []];
+};
+[$c] = $api('GET', 'mcp');
+check($c === 401, 'connections list needs the teacher login');
+[, $sess] = $api('GET', 'session');
+[$c, $sess] = $api('POST', 'login', ['username' => 'teacher', 'password' => 'changeme'], $sess['csrf']);
+$csrf = $sess['csrf'];
+[$c, $list] = $api('GET', 'mcp');
+$types = array_column($list['connections'] ?? [], 'type');
+check($c === 200 && in_array('token', $types, true) && !str_contains(json_encode($list), 'hash') && str_ends_with($list['url'], '/mcp'), 'lists tokens without hashes, plus the /mcp address');
+[$c] = $api('POST', 'mcp/tokens', ['label' => 'Claude Code']);
+check($c === 400, 'creating a token needs the CSRF token');
+[$c, $new] = $api('POST', 'mcp/tokens', ['label' => 'Claude Code'], $csrf);
+[$mc] = $post($new['token'] ?? '', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
+check($c === 201 && $mc === 200, 'a token created in Settings works on /mcp');
+[, $list] = $api('GET', 'mcp');
+check(!str_contains(json_encode($list), (string)$new['token']), 'the plain token is never listed again');
+[$c] = $api('DELETE', 'mcp/connections/' . $new['id'], [], $csrf);
+[$mc] = $post($new['token'], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
+check($c === 200 && $mc === 401, 'removing it in Settings revokes it');
 proc_terminate($proc);
 
 exec('rm -rf ' . escapeshellarg($tmp));

@@ -49,13 +49,7 @@ Approving does not log you in to MatHub and does not unlock student records. It 
 
 ## Option B: Claude Code or the API (token instead of the browser)
 
-On the MatHub server:
-
-```bash
-docker compose exec mathub php tools/mcp-token.php create "Claude Code"
-```
-
-It prints a token (`mhk_…`) **once**. Then, on your computer:
+In MatHub open **Settings → Claude connections → Create access token**, name it, and copy the token (`mhk_…`). It is shown **once**. (From a terminal: `docker compose exec mathub php tools/mcp-token.php create "Claude Code"`.) Then, on your computer:
 
 ```bash
 claude mcp add --transport http mathub https://mathub.example.com/mcp --header "Authorization: Bearer mhk_PASTE_TOKEN_HERE"
@@ -87,6 +81,10 @@ Claude saves drafts. **Nothing is recorded yet.**
 Claude sees students only as random ids. You see the names in MatHub.
 
 ## Seeing and removing access
+
+In MatHub open **Settings → Claude connections**. It shows the address to paste into Claude, every connector and token with when it was connected and last used, and a **Remove** button for each. You can also create an access token there (for Claude Code); it is shown only once.
+
+The same from the command line:
 
 ```bash
 docker compose exec mathub php tools/mcp-token.php list

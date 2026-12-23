@@ -389,6 +389,33 @@ try {
         }
     }
 
+    // ---- Settings: Claude (MCP) connections ----------------------------------------------------
+    // Lists what may use /mcp and lets the teacher approve (token) or revoke. Plain tokens are
+    // shown once, at creation; only hashes are stored.
+    if ($api[0] === 'mcp') {
+        if ($n === 1 && $method === 'GET') {
+            $rows = [];
+            foreach (McpToken::all() as $t) {
+                $rows[] = ['id' => $t['id'], 'type' => 'token', 'name' => $t['label'], 'createdAt' => (int)$t['createdAt'], 'lastUsedAt' => $t['lastUsedAt'] ?? null];
+            }
+            foreach (McpOAuth::grants() as $g) {
+                $rows[] = ['id' => $g['id'], 'type' => 'oauth', 'name' => $g['client'], 'createdAt' => $g['createdAt'], 'lastUsedAt' => $g['lastUsedAt']];
+            }
+            usort($rows, fn($a, $b) => $b['createdAt'] <=> $a['createdAt']);
+            na_out(['url' => McpOAuth::baseUrl() . '/mcp', 'connections' => $rows]);
+        }
+        if ($n === 2 && $api[1] === 'tokens' && $method === 'POST') {
+            $label = trim(na_str($in, 'label'));
+            na_out(McpToken::create($label !== '' ? $label : 'Claude'), 201);
+        }
+        if ($n === 3 && $api[1] === 'connections' && $method === 'DELETE') {
+            if (!McpToken::revoke($api[2]) && !McpOAuth::revokeGrant($api[2])) {
+                na_err(I18n::ui('Not found'), 404);
+            }
+            na_out(['ok' => true]);
+        }
+    }
+
     // ---- Navigation badge + Today ------------------------------------------------------------
     if ($n === 1 && $api[0] === 'nav' && $method === 'GET') {
         $toMark = 0;
