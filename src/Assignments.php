@@ -554,7 +554,7 @@ final class Assignments
     }
 
     /** Ids that would collide with fixed /exams/<word> routes. */
-    private const RESERVED_IDS = ['enter', 'code-runner'];
+    private const RESERVED_IDS = ['enter', 'code-runner', 'free', 'csrf'];
 
     public static function createAssignment(string $title, ?string $contentId, ?string $lang = null, string $type = 'exam', ?int $dueAt = null): string
     {
