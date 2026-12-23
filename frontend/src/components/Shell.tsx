@@ -28,7 +28,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const p = loc.pathname;
   const classMatch = p.match(/^\/newadmin\/classes\/([^/]+)/);
-  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/exams') ? 'exams' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/account') ? 'account' : '';
+  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/exams') ? 'exams' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/settings') ? 'settings' : '';
 
   const go = (to: string) => {
     navigate(to);
@@ -80,7 +80,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
       ),
     },
     { key: 'theme', icon: <BulbOutlined />, label: themeLabel, onClick: () => setMode(nextMode) },
-    { key: 'account', icon: <UserOutlined />, label: t('Account'), onClick: () => go('/newadmin/account') },
+    { key: 'settings', icon: <UserOutlined />, label: t('Settings'), onClick: () => go('/newadmin/settings') },
     { key: 'logout', icon: <LogoutOutlined />, label: t('Log out'), onClick: () => setConfirmOut(true) },
   ];
 

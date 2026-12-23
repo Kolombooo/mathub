@@ -54,6 +54,19 @@ final class McpToken
         return true;
     }
 
+    /** Remembers when a token was last used (written at most every 5 minutes). */
+    public static function touch(string $id): void
+    {
+        $tokens = self::all();
+        foreach ($tokens as &$t) {
+            if ($t['id'] === $id && time() - (int)($t['lastUsedAt'] ?? 0) > 300) {
+                $t['lastUsedAt'] = time();
+                self::save($tokens);
+                return;
+            }
+        }
+    }
+
     /** Token id when the bearer token is valid, else null. */
     public static function verify(?string $bearer): ?string
     {
