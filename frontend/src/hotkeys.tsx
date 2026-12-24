@@ -18,6 +18,7 @@ export const TAB_KEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 export const ACTIONS: ActionDef[] = [
   ...DIGITS.map((d, i) => ({ id: `nav.${i + 1}`, label: `Sidebar link ${i + 1}`, group: 'Navigation' as const, def: d })),
   ...TAB_KEYS.map((k, i) => ({ id: `tab.${i + 1}`, label: `Tab ${i + 1}`, group: 'Tabs' as const, def: k })),
+  { id: 'search', label: 'Search everything', group: 'Navigation', def: 'ctrl+f' },
   { id: 'new', label: 'Create new', group: 'Page', def: 'n' },
   { id: 'save', label: 'Save', group: 'Page', def: 'ctrl+s' },
   { id: 'back', label: 'Go back', group: 'Page', def: 'backspace' },

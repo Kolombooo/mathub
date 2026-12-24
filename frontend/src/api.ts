@@ -76,6 +76,20 @@ export interface Session {
 
 export type AssignmentType = 'exam' | 'classwork' | 'homework';
 
+export interface Grading {
+  gradesEnabled: boolean;
+  grades: { label: string; min: number }[];
+  showPercent: boolean;
+  latePenaltyPct: number;
+}
+
+export interface Schedule {
+  enabled: boolean;
+  opensAt: number | null;
+  closesAt: number | null;
+  state: 'open' | 'before' | 'after';
+}
+
 export interface AssignmentSummary {
   id: string;
   title: string;
@@ -95,6 +109,8 @@ export interface AssignmentSummary {
   flagged: number;
   total: number;
   rosterClass: string | null;
+  schedule: Schedule;
+  grading: Grading;
 }
 
 export interface PaperSummary {

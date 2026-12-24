@@ -1,6 +1,6 @@
-import { Alert, Badge, Button, Card, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Segmented, Select, Space, Switch, Table, Typography, Spin, Tag } from 'antd';
+import { Alert, Badge, Button, Card, Checkbox, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Segmented, Select, Space, Switch, Table, Typography, Spin, Tag } from 'antd';
 import dayjs from 'dayjs';
-import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, DownOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
+import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, DeleteOutlined, DownOutlined, DownloadOutlined, EditOutlined, ExportOutlined, FullscreenOutlined, PlusOutlined, ReloadOutlined, MinusCircleFilled } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, enc, getCsrf, type AssignmentSummary, type AssignmentType, type PaperSummary, type RosterOption } from '../api';
@@ -9,7 +9,7 @@ import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useLoad } from '../hooks';
 import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
-import { copyText, fmtClock, fmtDuration, fmtScore } from '../util';
+import { copyText, fmtClock, fmtDuration, fmtPct, fmtScore, gradeOf, pctOf } from '../util';
 import { StatusDot, RosterPicker, useTypeLabel } from './Assignments';
 import { KIND_COLOR, variantLabel } from './Papers';
 import { App as AntApp } from 'antd';
@@ -50,6 +50,8 @@ export function AssignmentPage() {
   const [sharing, setSharing] = useState(false);
   const [paperId, setPaperId] = useState('');
   const [extraOpen, setExtraOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [grades, setGrades] = useState<{ label: string; min: number }[]>([]);
   const typeLabel = useTypeLabel();
   const typeW: AssignmentType | undefined = Form.useWatch('type', form);
   useBeforeUnload(dirty);
@@ -58,7 +60,8 @@ export function AssignmentPage() {
   useEffect(() => {
     if (!data) return;
     const e = data.assignment;
-    form.setFieldsValue({ title: e.title, lang: e.lang, contentId: e.paper?.id ?? '', type: e.type, dueAt: e.dueAt ? dayjs.unix(e.dueAt) : null, monitor: e.settings.monitor, fullscreen: e.settings.fullscreen, timeLimitMin: e.settings.timeLimitMin });
+    form.setFieldsValue({ title: e.title, lang: e.lang, contentId: e.paper?.id ?? '', type: e.type, dueAt: e.dueAt ? dayjs.unix(e.dueAt) : null, monitor: e.settings.monitor, fullscreen: e.settings.fullscreen, timeLimitMin: e.settings.timeLimitMin, scheduleEnabled: e.schedule.enabled, opensAt: e.schedule.opensAt ? dayjs.unix(e.schedule.opensAt) : null, closesAt: e.schedule.closesAt ? dayjs.unix(e.schedule.closesAt) : null, showPercent: e.grading.showPercent, gradesEnabled: e.grading.gradesEnabled, latePenaltyPct: e.grading.latePenaltyPct });
+    setGrades(e.grading.grades.map((g) => ({ ...g })));
     setCodes({ ...e.codesByVariant });
     setPaperId(e.paper?.id ?? '');
     setRoster(
@@ -93,6 +96,8 @@ export function AssignmentPage() {
           type: v.type ?? assignment.type,
           dueAt: v.type === 'homework' && v.dueAt ? v.dueAt.unix() : null,
           settings: { monitor: !!v.monitor, fullscreen: !!v.fullscreen, timeLimitMin: Number(v.timeLimitMin) || 0 },
+          schedule: { enabled: !!v.scheduleEnabled, opensAt: v.opensAt ? v.opensAt.unix() : null, closesAt: v.closesAt ? v.closesAt.unix() : null },
+          grading: { showPercent: !!v.showPercent, gradesEnabled: !!v.gradesEnabled, grades, latePenaltyPct: Number(v.latePenaltyPct) || 0 },
           codes,
           generate,
           roster: data.rosterOptions === null ? undefined : { mode: roster.mode, class: roster.class, students: roster.students },
@@ -115,6 +120,8 @@ export function AssignmentPage() {
     <Space size={12}>
       <Tag>{typeLabel(assignment.type)}</Tag>
       {tag}
+      {assignment.published && assignment.schedule.state === 'before' && <Tag color="gold">{t('Opens {time}', { time: dayjs.unix(assignment.schedule.opensAt ?? 0).format('D. M. HH:mm') })}</Tag>}
+      {assignment.published && assignment.schedule.state === 'after' && <Tag>{t('Closed by schedule')}</Tag>}
     </Space>
   );
 
@@ -141,6 +148,7 @@ export function AssignmentPage() {
                 {assignment.type === 'exam' && assignment.timeLimitMin > 0 && assignment.published && (
                   <Button icon={<ClockCircleOutlined />} onClick={() => setExtraOpen(true)}>{t('Extra time')}</Button>
                 )}
+                <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>{t('Export results')}</Button>
                 {assignment.published ? <Button danger loading={saving} onClick={() => save(false)}>{t('Unpublish')}</Button> : null}
               </>
             ) : (
@@ -265,6 +273,65 @@ export function AssignmentPage() {
                   <RosterPicker options={data.rosterOptions} value={roster} onChange={(v) => { setRoster(v); setDirty(true); }} />
                 </Card>
 
+                <Card title={t('Schedule')}>
+                  <SettingRow name="scheduleEnabled" title={t('Open and close automatically')} help={t('Students can only start between these times, on top of being published. Turn it off and the assignment is open whenever it is published.')} />
+                  <Form.Item noStyle shouldUpdate={(a, b) => a.scheduleEnabled !== b.scheduleEnabled}>
+                    {({ getFieldValue }) =>
+                      getFieldValue('scheduleEnabled') ? (
+                        <Space wrap size={16} align="start">
+                          <Form.Item name="opensAt" label={t('Opens')} style={{ margin: 0 }}>
+                            <DatePicker showTime={{ format: 'HH:mm' }} format="D. M. YYYY HH:mm" style={{ width: 220 }} />
+                          </Form.Item>
+                          <Form.Item
+                            name="closesAt"
+                            label={t('Closes')}
+                            dependencies={['opensAt']}
+                            style={{ margin: 0 }}
+                            rules={[({ getFieldValue: g }) => ({ validator: (_, v) => (!v || !g('opensAt') || v.isAfter(g('opensAt')) ? Promise.resolve() : Promise.reject(new Error(t('The closing time must be after the opening time.')))) })]}
+                          >
+                            <DatePicker showTime={{ format: 'HH:mm' }} format="D. M. YYYY HH:mm" style={{ width: 220 }} />
+                          </Form.Item>
+                        </Space>
+                      ) : null
+                    }
+                  </Form.Item>
+                  <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0' }}>{t('Students who are already working can still finish and hand in after it closes.')}</Typography.Paragraph>
+                </Card>
+
+                <Card title={t('Marks and grades')}>
+                  <SettingRow name="showPercent" title={t('Show the percentage while marking')} help={t('Next to the total in the marking screen.')} />
+                  <SettingRow name="gradesEnabled" title={t('Show a grade')} help={t('Turns the percentage into a grade using the scale below. Shown in marking, results and exports.')} />
+                  <Form.Item noStyle shouldUpdate={(a, b) => a.gradesEnabled !== b.gradesEnabled}>
+                    {({ getFieldValue }) =>
+                      getFieldValue('gradesEnabled') ? (
+                        <div style={{ marginBottom: 16 }}>
+                          <Typography.Text type="secondary">{t('A student gets a grade from this percentage upwards.')}</Typography.Text>
+                          {grades.map((g, i) => (
+                            <Space key={i} style={{ display: 'flex', marginTop: 8 }}>
+                              <Input style={{ width: 80 }} maxLength={8} value={g.label} placeholder={t('Grade')} onChange={(e) => { setGrades(grades.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))); setDirty(true); }} />
+                              <InputNumber style={{ width: 110 }} min={0} max={100} addonAfter="%" value={g.min} onChange={(v) => { setGrades(grades.map((x, j) => (j === i ? { ...x, min: Number(v) || 0 } : x))); setDirty(true); }} />
+                              <Button type="text" icon={<DeleteOutlined />} aria-label={t('Remove')} disabled={grades.length <= 1} onClick={() => { setGrades(grades.filter((_, j) => j !== i)); setDirty(true); }} />
+                            </Space>
+                          ))}
+                          <Space style={{ marginTop: 8 }}>
+                            <Button size="small" icon={<PlusOutlined />} onClick={() => { setGrades([...grades, { label: '', min: 0 }]); setDirty(true); }}>{t('Add grade')}</Button>
+                            <Button size="small" type="link" onClick={() => { setGrades([{ label: '1', min: 90 }, { label: '2', min: 75 }, { label: '3', min: 60 }, { label: '4', min: 45 }, { label: '5', min: 0 }]); setDirty(true); }}>{t('Reset to 1–5')}</Button>
+                          </Space>
+                        </div>
+                      ) : null
+                    }
+                  </Form.Item>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 16, justifyContent: 'space-between' }}>
+                    <div>
+                      <div>{t('Late penalty (%)')}</div>
+                      <Typography.Text type="secondary">{t('Late hand-ins show a suggested score with this percentage taken off, as a hint while marking. 0 turns it off.')}</Typography.Text>
+                    </div>
+                    <Form.Item name="latePenaltyPct" style={{ margin: 0 }}>
+                      <InputNumber min={0} max={100} style={{ width: 96 }} />
+                    </Form.Item>
+                  </div>
+                </Card>
+
                 {type === 'exam' && <Card title={t('Conditions')}>
                   <SettingRow name="monitor" title={t('Log leaving the page')} help={t('Records tab switches, closing or reloading. Students are told monitoring is on.')} />
                   <SettingRow name="fullscreen" title={t('Require fullscreen')} help={t('Starts in fullscreen and requires it until the student submits.')} />
@@ -304,7 +371,7 @@ export function AssignmentPage() {
           </div>
         )}
         {tab === 'paper' && <PaperTab data={data} onChanged={reload} />}
-        {tab === 'results' && <ResultsTab assignmentId={assignmentId} assignment={assignment} extraOpen={extraOpen} onExtraClose={() => { setExtraOpen(false); reload(); }} />}
+        {tab === 'results' && <ResultsTab assignmentId={assignmentId} assignment={assignment} exportOpen={exportOpen} onExportClose={() => setExportOpen(false)} extraOpen={extraOpen} onExtraClose={() => { setExtraOpen(false); reload(); }} />}
       </Page>
       <ShareModal open={sharing} onClose={() => setSharing(false)} assignment={assignment} dirty={dirty} />
       <Modal
@@ -499,9 +566,10 @@ interface ResultsData {
   rows: ResultRow[];
   now: number;
   rosterOptions: RosterOption[] | null;
+  notSubmitted: { id: string; name: string; state: 'none' | 'working' }[];
 }
 
-function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { assignmentId: string; assignment: AssignmentSummary; extraOpen: boolean; onExtraClose: () => void }) {
+function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extraOpen, onExtraClose }: { assignmentId: string; assignment: AssignmentSummary; exportOpen: boolean; onExportClose: () => void; extraOpen: boolean; onExtraClose: () => void }) {
   const { t, fmtTime } = useI18n();
   const navigate = useNavigate();
   const run = useAction();
@@ -571,7 +639,18 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
       title: t('Score'),
       kind: 'number',
       value: (r) => r.score ?? -1,
-      render: (r) => (r.status === 'working' ? <span style={{ color: 'var(--ant-color-text-tertiary)' }}>{t('Not yet')}</span> : `${fmtScore(r.score)} / ${fmtScore(r.max)}${r.status === 'submitted' ? ' ' + t('auto') : ''}`),
+      render: (r) => {
+        if (r.status === 'working') return <span style={{ color: 'var(--ant-color-text-tertiary)' }}>{t('Not yet')}</span>;
+        const pct = r.score != null ? pctOf(r.score, r.max) : null;
+        const grade = gradeOf(assignment.grading, pct);
+        return (
+          <>
+            {`${fmtScore(r.score)} / ${fmtScore(r.max)}${r.status === 'submitted' ? ' ' + t('auto') : ''}`}
+            {pct != null && assignment.grading.showPercent && <span style={{ color: 'var(--ant-color-text-tertiary)' }}> · {fmtPct(pct)}</span>}
+            {grade != null && <Tag color="blue" style={{ marginInlineStart: 8 }}>{grade}</Tag>}
+          </>
+        );
+      },
     },
     {
       key: 'submittedAt',
@@ -708,7 +787,9 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
           }
         />
       </Card>
+      <NotSubmitted students={data?.notSubmitted ?? []} />
       <QuestionAnalytics stats={data?.questionStats ?? []} />
+      <ExportModal open={exportOpen} onClose={onExportClose} assignmentId={assignmentId} gradesEnabled={assignment.grading.gradesEnabled} multiVariant={(data?.assignment.variantKeys.length ?? 1) > 1} />
       <AssignModal
         assignmentId={assignmentId}
         row={assigning}
@@ -943,6 +1024,102 @@ function QuestionAnalytics({ stats }: { stats: VariantStats[] }) {
         ))}
       </Space>
     </Card>
+  );
+}
+
+function NotSubmitted({ students }: { students: { id: string; name: string; state: 'none' | 'working' }[] }) {
+  const { t } = useI18n();
+  const { message } = AntApp.useApp();
+  if (students.length === 0) return null;
+  const none = students.filter((s) => s.state === 'none').length;
+  return (
+    <Card
+      title={t('Not handed in yet ({n})', { n: students.length })}
+      extra={
+        <Button
+          icon={<CopyOutlined />}
+          onClick={async () => {
+            await copyText(students.map((s) => s.name).join('\n'));
+            message.success(t('Names copied.'));
+          }}
+        >
+          {t('Copy names')}
+        </Button>
+      }
+    >
+      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+        {t('Students on the roster without a handed-in attempt: {a} have not started, {b} are still working.', { a: none, b: students.length - none })}
+      </Typography.Paragraph>
+      <Space size={[8, 8]} wrap>
+        {students.map((s) => (
+          <Tag key={s.id} color={s.state === 'working' ? 'blue' : undefined}>
+            {s.name}
+            {s.state === 'working' ? ` · ${t('Working')}` : ''}
+          </Tag>
+        ))}
+      </Space>
+    </Card>
+  );
+}
+
+function ExportModal({ open, onClose, assignmentId, gradesEnabled, multiVariant }: { open: boolean; onClose: () => void; assignmentId: string; gradesEnabled: boolean; multiVariant: boolean }) {
+  const { t } = useI18n();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [o, setO] = useState({ scope: 'finished', delimiter: 'semicolon', perQuestion: false, percent: true, grade: true, late: false, comment: false });
+  void multiVariant;
+  const set = (k: keyof typeof o, v: string | boolean) => setO((x) => ({ ...x, [k]: v }));
+  return (
+    <Modal
+      open={open}
+      title={t('Export results')}
+      okText={t('Download CSV')}
+      okButtonProps={{ icon: <DownloadOutlined /> }}
+      cancelText={t('Cancel')}
+      onCancel={onClose}
+      onOk={() => {
+        formRef.current?.submit();
+        onClose();
+      }}
+    >
+      <form ref={formRef} method="post" action={`/newadmin/api/assignments/${enc(assignmentId)}/results/export`} target="_blank" style={{ margin: 0 }}>
+        <input type="hidden" name="csrf_token" value={getCsrf()} />
+        <input type="hidden" name="scope" value={o.scope} />
+        <input type="hidden" name="delimiter" value={o.delimiter} />
+        {(['perQuestion', 'percent', 'grade', 'late', 'comment'] as const).map((k) => (
+          <input key={k} type="hidden" name={k} value={o[k] ? '1' : '0'} />
+        ))}
+      </form>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <div>
+          <div style={{ marginBottom: 4 }}>{t('Which attempts')}</div>
+          <Radio.Group value={o.scope} onChange={(e) => set('scope', e.target.value)} optionType="button" options={[
+            { value: 'marked', label: t('Marked only') },
+            { value: 'finished', label: t('Handed in') },
+            { value: 'all', label: t('Everyone, also working') },
+          ]} />
+        </div>
+        <div>
+          <div style={{ marginBottom: 4 }}>{t('Columns')}</div>
+          <Space direction="vertical" size={4}>
+            <Checkbox checked={o.percent} onChange={(e) => set('percent', e.target.checked)}>{t('Percentage')}</Checkbox>
+            <Checkbox checked={o.grade && gradesEnabled} disabled={!gradesEnabled} onChange={(e) => set('grade', e.target.checked)}>
+              {t('Grade')} {!gradesEnabled && <Typography.Text type="secondary">({t('turn on grades in Setup')})</Typography.Text>}
+            </Checkbox>
+            <Checkbox checked={o.perQuestion} onChange={(e) => set('perQuestion', e.target.checked)}>{t('Score of every question')}</Checkbox>
+            <Checkbox checked={o.late} onChange={(e) => set('late', e.target.checked)}>{t('Late flag')}</Checkbox>
+            <Checkbox checked={o.comment} onChange={(e) => set('comment', e.target.checked)}>{t('Your comment')}</Checkbox>
+          </Space>
+        </div>
+        <div>
+          <div style={{ marginBottom: 4 }}>{t('Separator')}</div>
+          <Radio.Group value={o.delimiter} onChange={(e) => set('delimiter', e.target.value)} optionType="button" options={[
+            { value: 'semicolon', label: t('Semicolon (Czech Excel)') },
+            { value: 'comma', label: t('Comma') },
+            { value: 'tab', label: t('Tab') },
+          ]} />
+        </div>
+      </Space>
+    </Modal>
   );
 }
 

@@ -81,6 +81,12 @@ final class McpServer
                         return self::fail('Unknown exam.');
                     }
                     return self::text(['submissions' => McpGateway::listSubmissions($str('examId'), $status)]);
+                case 'find_submission':
+                    $q = trim($str('query'));
+                    if ($q === '') {
+                        return self::fail('Give a submission id or a student name in query.');
+                    }
+                    return self::text(['matches' => McpGateway::find($q)]);
                 case 'get_submission':
                     $r = McpGateway::submission($str('examId'), $str('submissionId'));
                     return $r === null ? self::fail('Unknown submission.') : self::text($r);
@@ -116,6 +122,7 @@ final class McpServer
             ['name' => 'list_assignments', 'description' => 'List exams/assignments with how many submissions wait to be marked.', 'inputSchema' => $obj([], []), 'annotations' => $ro],
             ['name' => 'get_assignment', 'description' => 'Get an assignment\'s questions, points and correct answers (the marking scheme).', 'inputSchema' => $obj(['examId' => $s('Exam id'), 'variant' => $s('Variant letter (optional)')], ['examId']), 'annotations' => $ro],
             ['name' => 'list_submissions', 'description' => 'List anonymous submissions of an exam. Default status: submitted (waiting to be marked).', 'inputSchema' => $obj(['examId' => $s('Exam id'), 'status' => ['type' => 'string', 'enum' => ['submitted', 'marked', 'working', 'any']]], ['examId']), 'annotations' => $ro],
+            ['name' => 'find_submission', 'description' => 'Find submissions across ALL assignments by submission id or by a student name (case and accents ignored; every word must match). Returns the same anonymous summaries as list_submissions plus the exam id and title: the name is only used for the search and is never returned. Then call get_submission.', 'inputSchema' => $obj(['query' => $s('A submission id, or part of a student name')], ['query']), 'annotations' => $ro],
             ['name' => 'get_submission', 'description' => 'Get one submission: answers, the questions of its variant, automatic scores and any staged marks. Contains no student identity.', 'inputSchema' => $obj(['examId' => $s('Exam id'), 'submissionId' => $s('Submission id')], ['examId', 'submissionId']), 'annotations' => $ro],
             ['name' => 'get_submission_image', 'description' => 'Fetch a drawing a student submitted (file name from get_submission.files).', 'inputSchema' => $obj(['examId' => $s('Exam id'), 'submissionId' => $s('Submission id'), 'file' => $s('File name')], ['examId', 'submissionId', 'file']), 'annotations' => $ro],
             [

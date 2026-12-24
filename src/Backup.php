@@ -13,6 +13,61 @@ final class Backup
     /** Paths (relative to data/) that are never put in a backup. */
     private const SKIP_DATA = ['mcp/tokens.json', 'mcp/oauth.json'];
 
+    public const DEFAULT_REMINDER_DAYS = 30;
+
+    private static function statePath(): string
+    {
+        return Config::dataDir() . '/backup.json';
+    }
+
+    private static function state(): array
+    {
+        $raw = is_file(self::statePath()) ? json_decode((string)file_get_contents(self::statePath()), true) : null;
+        return is_array($raw) ? $raw : [];
+    }
+
+    private static function saveState(array $state): void
+    {
+        $tmp = self::statePath() . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        file_put_contents($tmp, json_encode($state, JSON_PRETTY_PRINT));
+        rename($tmp, self::statePath());
+    }
+
+    /**
+     * Last download time and the reminder interval. `due` is true when a reminder is on (days > 0)
+     * and the last backup is older than that (or there never was one but the site has existed that long).
+     *
+     * @return array{lastAt:?int, days:int, due:bool, ageDays:?int}
+     */
+    public static function reminder(): array
+    {
+        $st = self::state();
+        $days = array_key_exists('days', $st) ? max(0, min(3650, (int)$st['days'])) : self::DEFAULT_REMINDER_DAYS;
+        $last = isset($st['lastAt']) && (int)$st['lastAt'] > 0 ? (int)$st['lastAt'] : null;
+        $since = $last ?? (isset($st['since']) ? (int)$st['since'] : null);
+        if ($since === null) { // first look: start counting now, so a new site is not nagged on day one
+            $st['since'] = time();
+            self::saveState($st);
+            $since = $st['since'];
+        }
+        $age = (int)floor((time() - $since) / 86400);
+        return ['lastAt' => $last, 'days' => $days, 'due' => $days > 0 && $age >= $days, 'ageDays' => $last === null ? null : $age];
+    }
+
+    public static function setReminderDays(int $days): void
+    {
+        $st = self::state();
+        $st['days'] = max(0, min(3650, $days));
+        self::saveState($st);
+    }
+
+    public static function markDone(): void
+    {
+        $st = self::state();
+        $st['lastAt'] = time();
+        self::saveState($st);
+    }
+
     public static function filename(): string
     {
         return 'mathub-backup-' . date('Y-m-d-His') . '.zip';

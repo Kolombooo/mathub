@@ -149,7 +149,145 @@ function na_assignment_summary(array $assignment): array
         'flagged' => $stats['flagged'],
         'total' => $stats['total'],
         'rosterClass' => Assignments::rosterOf($assignment)['class'] ?? null,
+        'schedule' => Assignments::scheduleOf($assignment) + ['state' => Assignments::scheduleState($assignment)],
+        'grading' => Assignments::gradingOf($assignment),
     ];
+}
+
+/** Roster students with no handed-in attempt: [{id, name, state: none|working}]. Empty without a roster. */
+function na_not_submitted(array $assignment): array
+{
+    $roster = Assignments::rosterOf($assignment);
+    if ($roster === null) {
+        return [];
+    }
+    $state = [];
+    foreach (Assignments::listSubmissions($assignment['id']) as $sub) {
+        $sid = (string)($sub['studentId'] ?? '');
+        if ($sid === '') {
+            continue;
+        }
+        $done = in_array($sub['status'] ?? '', ['submitted', 'marked'], true);
+        $state[$sid] = $done ? 'done' : ($state[$sid] ?? 'working');
+        if ($done) {
+            $state[$sid] = 'done';
+        }
+    }
+    $out = [];
+    foreach ($roster['students'] as $st) {
+        if (($state[$st['id']] ?? 'none') !== 'done') {
+            $out[] = ['id' => $st['id'], 'name' => $st['name'], 'state' => $state[$st['id']] ?? 'none'];
+        }
+    }
+    return $out;
+}
+
+/** One CSV cell: quoted when needed, and a leading = + - @ is defused so a name cannot become a spreadsheet formula. */
+function na_csv_cell($v, string $d): string
+{
+    if ($v === null) {
+        return '';
+    }
+    $v = is_float($v) ? rtrim(rtrim(number_format($v, 2, $d === ';' ? ',' : '.', ''), '0'), $d === ';' ? ',' : '.') : (string)$v;
+    if ($v !== '' && strpbrk($v[0], "=+-@\t\r") !== false && !is_numeric(str_replace(',', '.', $v))) {
+        $v = "'" . $v;
+    }
+    return preg_match('/["\r\n' . preg_quote($d, '/') . ']/', $v) ? '"' . str_replace('"', '""', $v) . '"' : $v;
+}
+
+function na_results_csv(array $assignment): void
+{
+    $id = $assignment['id'];
+    $d = ['semicolon' => ';', 'comma' => ',', 'tab' => "\t"][(string)($_POST['delimiter'] ?? 'semicolon')] ?? ';';
+    $scope = in_array($_POST['scope'] ?? '', ['marked', 'finished', 'all'], true) ? $_POST['scope'] : 'finished';
+    $flag = fn(string $k, bool $def) => isset($_POST[$k]) ? $_POST[$k] === '1' : $def;
+    $perQuestion = $flag('perQuestion', false);
+    $withPercent = $flag('percent', true);
+    $withGrade = $flag('grade', true) && Assignments::gradingOf($assignment)['gradesEnabled'];
+    $withLate = $flag('late', false);
+    $withComment = $flag('comment', false);
+    $grading = Assignments::gradingOf($assignment);
+
+    $variants = [];
+    $nq = 0;
+    foreach ($assignment['variantKeys'] as $k) {
+        $variants[$k] = Assignments::getAssignment($id, $k);
+        $nq = max($nq, count($variants[$k]['questions'] ?? []));
+    }
+    $multi = count($assignment['variantKeys']) > 1;
+    $head = [I18n::ui('Last name'), I18n::ui('First name')];
+    if ($multi) {
+        $head[] = I18n::ui('Variant');
+    }
+    $head[] = I18n::ui('Status');
+    array_push($head, I18n::ui('Score'), I18n::ui('Max'));
+    if ($withPercent) {
+        $head[] = I18n::ui('Percent');
+    }
+    if ($withGrade) {
+        $head[] = I18n::ui('Grade');
+    }
+    if ($withLate) {
+        $head[] = I18n::ui('Late');
+    }
+    if ($perQuestion) {
+        for ($i = 1; $i <= $nq; $i++) {
+            $pts = array_values(array_unique(array_map(fn($v) => (float)($v['questions'][$i - 1]['points'] ?? -1), $variants)));
+            $head[] = 'Q' . $i . (count($pts) === 1 && $pts[0] >= 0 ? ' (/' . rtrim(rtrim(number_format($pts[0], 2, '.', ''), '0'), '.') . ')' : '');
+        }
+    }
+    if ($withComment) {
+        $head[] = I18n::ui('Comment');
+    }
+
+    $rows = [];
+    foreach (Assignments::listSubmissions($id) as $sub) {
+        $status = (string)($sub['status'] ?? 'submitted');
+        if ($scope === 'marked' ? $status !== 'marked' : ($scope === 'finished' ? $status === 'working' : false)) {
+            continue;
+        }
+        $vk = Assignments::resolveVariant(['variants' => array_map(fn($k) => ['key' => $k], $assignment['variantKeys'])], $sub['variant'] ?? null);
+        $qs = $variants[$vk]['questions'] ?? [];
+        $max = $variants[$vk] ? Assignments::maxScore($variants[$vk]) : 0.0;
+        $score = Assignments::totalScore($sub);
+        $pct = $max > 0 ? round($score / $max * 100, 1) : null;
+        $row = [trim((string)$sub['lastName']), trim((string)$sub['firstName'])];
+        if ($multi) {
+            $row[] = $vk;
+        }
+        $row[] = ['working' => I18n::ui('Working'), 'submitted' => I18n::ui('To mark'), 'marked' => I18n::ui('Marked')][$status] ?? $status;
+        array_push($row, round($score, 2), round($max, 2));
+        if ($withPercent) {
+            $row[] = $pct;
+        }
+        if ($withGrade) {
+            $row[] = $pct === null ? null : Assignments::gradeFor($grading, $pct);
+        }
+        if ($withLate) {
+            $row[] = !empty($sub['late']) ? I18n::ui('Yes') : '';
+        }
+        if ($perQuestion) {
+            for ($i = 0; $i < $nq; $i++) {
+                $qid = $qs[$i]['id'] ?? null;
+                $v = $qid !== null ? ($sub['scores'][$qid] ?? null) : null;
+                $row[] = $v === null ? null : round((float)$v, 2);
+            }
+        }
+        if ($withComment) {
+            $row[] = (string)($sub['comment'] ?? '');
+        }
+        $rows[] = $row;
+    }
+    usort($rows, fn($a, $b) => strcasecmp((string)$a[0] . ' ' . $a[1], (string)$b[0] . ' ' . $b[1]));
+
+    session_write_close();
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^a-z0-9._-]/i', '_', $id) . '-results.csv"');
+    header('X-Content-Type-Options: nosniff');
+    echo "\xEF\xBB\xBF"; // BOM: Excel reads it as UTF-8, so Czech letters survive
+    foreach (array_merge([$head], $rows) as $r) {
+        echo implode($d, array_map(fn($c) => na_csv_cell($c, $d), $r)), "\r\n";
+    }
 }
 
 function na_paper_summary(array $c, array $usage): array
@@ -430,15 +568,69 @@ try {
     }
 
     if ($n === 1 && $api[0] === 'storage' && $method === 'GET') {
-        na_out(Storage::usage(10));
+        na_out(Storage::usage(10) + ['backup' => Backup::reminder()]);
+    }
+    if ($n === 2 && $api[0] === 'storage' && $api[1] === 'backup-reminder' && $method === 'PUT') {
+        Backup::setReminderDays((int)($in['days'] ?? 0));
+        na_out(['ok' => true, 'backup' => Backup::reminder()]);
     }
 
     // Whole-site backup (content/ + data/) streamed as a ZIP. POST so it is CSRF-protected.
     if ($n === 2 && $api[0] === 'storage' && $api[1] === 'backup' && $method === 'POST') {
         @set_time_limit(0);
         session_write_close(); // do not hold the session lock while the archive streams
+        Backup::markDone();
         Backup::stream();
         exit;
+    }
+
+    // Global search (Ctrl+F in the SPA): titles of classes, topics, materials, papers, assignments and, while the
+    // records are unlocked, students. Accent and case insensitive; every word must match. Returns SPA paths.
+    if ($n === 1 && $api[0] === 'search' && $method === 'GET') {
+        $fold = function (string $x): string {
+            $x = mb_strtolower($x);
+            return class_exists('Normalizer') ? (preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($x, Normalizer::FORM_D)) ?? $x) : $x;
+        };
+        $words = array_values(array_filter(preg_split('/\s+/u', $fold(trim((string)($_GET['q'] ?? '')))) ?: []));
+        if (!$words) {
+            na_out(['results' => []]);
+        }
+        $results = [];
+        $add = function (string $type, string $title, string $sub, string $path) use (&$results, $words, $fold): void {
+            $hay = $fold($title);
+            foreach ($words as $w) {
+                if (!str_contains($hay, $w)) {
+                    return;
+                }
+            }
+            $results[] = ['type' => $type, 'title' => $title, 'sub' => $sub, 'path' => $path];
+        };
+        $e = 'rawurlencode';
+        foreach (Storage::listClasses() as $c) {
+            $add('class', $c['title'], '', '/newadmin/classes/' . $e($c['slug']));
+            foreach (Storage::listTopics($c['slug']) as $t) {
+                $base = '/newadmin/classes/' . $e($c['slug']) . '/topics/' . $e($t['slug']);
+                $add('topic', $t['title'], $c['title'], $base);
+                foreach (Storage::listMaterials($c['slug'], $t['slug']) as $m) {
+                    $add('material', $m['title'], $c['title'] . ' › ' . $t['title'], $base . '/materials/' . $e($m['slug']));
+                }
+            }
+            if (Spr::isUnlocked()) {
+                try {
+                    foreach (Spr::listStudents($c['slug']) as $st) {
+                        $add('student', (string)$st['name'], $c['title'], '/newadmin/classes/' . $e($c['slug']) . '/students/' . $e((string)$st['id']));
+                    }
+                } catch (StorageException $ex) {
+                }
+            }
+        }
+        foreach (Assignments::listContents() as $p) {
+            $add('paper', (string)$p['title'], '', '/newadmin/papers/' . $e((string)$p['id']));
+        }
+        foreach (Assignments::allAssignments() as $a) {
+            $add('assignment', (string)$a['title'], '', '/newadmin/assignments/' . $e((string)$a['id']));
+        }
+        na_out(['results' => array_slice($results, 0, 40)]);
     }
 
     if ($n === 1 && $api[0] === 'today' && $method === 'GET') {
@@ -480,7 +672,7 @@ try {
             }
         }
         usort($queue, fn($a, $b) => ($a['oldestAt'] ?? PHP_INT_MAX) <=> ($b['oldestAt'] ?? PHP_INT_MAX));
-        na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish]);
+        na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish, 'backup' => Backup::reminder()]);
     }
 
     // ---- Student accounts ----------------------------------------------------------------------
@@ -1084,6 +1276,12 @@ try {
             if ($roster !== false) {
                 Assignments::setRoster($assignmentId, $roster);
             }
+            if (is_array($in['schedule'] ?? null)) {
+                Assignments::saveSchedule($assignmentId, $in['schedule']);
+            }
+            if (is_array($in['grading'] ?? null)) {
+                Assignments::saveGrading($assignmentId, $in['grading']);
+            }
             na_out(['ok' => true]);
         }
         // Extra time for a running exam: everybody at once ...
@@ -1150,7 +1348,13 @@ try {
                     'hasDraft' => ($sub['status'] ?? '') === 'submitted' && McpDrafts::get($assignmentId, $sub['id']) !== null,
                 ];
             }
-            na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions(), 'questionStats' => Assignments::questionStats($assignmentId)]);
+            na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions(), 'questionStats' => Assignments::questionStats($assignmentId), 'notSubmitted' => na_not_submitted($assignment)]);
+        }
+
+        // Results as a CSV file (opens in Excel / Sheets). POST from a form so it is CSRF-protected and downloads.
+        if ($n === 4 && $api[2] === 'results' && $api[3] === 'export' && $method === 'POST') {
+            na_results_csv($assignment);
+            exit;
         }
 
         // Export selected submissions as a ZIP, streamed to the client (nothing is kept on the server).
@@ -1312,7 +1516,7 @@ try {
                 ], $queue);
                 $live = ($sub['status'] ?? '') === 'working' ? (Assignments::readDraft($assignmentId, $sid) ?? ['answers' => []]) : ['answers' => []];
                 na_out([
-                    'assignment' => ['id' => $assignmentId, 'title' => $assignment['title'], 'variantKeys' => $assignment['variantKeys'], 'kind' => $subAssignment['kind'] ?? 'written', 'type' => Assignments::typeOf($assignment)],
+                    'assignment' => ['id' => $assignmentId, 'title' => $assignment['title'], 'variantKeys' => $assignment['variantKeys'], 'kind' => $subAssignment['kind'] ?? 'written', 'type' => Assignments::typeOf($assignment), 'grading' => Assignments::gradingOf($assignment)],
                     'questions' => $subAssignment['questions'],
                     'maxScore' => round(Assignments::maxScore($subAssignment), 2),
                     'submission' => na_submission_view($subAssignment, $sub),

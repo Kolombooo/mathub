@@ -16,6 +16,7 @@ interface TodayData {
   toMark: { id: string; title: string; waiting: number; oldestAt: number | null }[];
   toMarkTotal: number;
   toFinish: { id: string; title: string; state: 'ready' | 'needs_paper' }[];
+  backup: { lastAt: number | null; days: number; due: boolean; ageDays: number | null };
 }
 
 export function Today() {
@@ -56,6 +57,14 @@ export function Today() {
         {!data && !error && <Skeleton active />}
         {data && (
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            {data.backup.due && (
+              <Alert
+                type="warning"
+                showIcon
+                message={data.backup.lastAt ? t('Your last backup is {n} days old.', { n: data.backup.ageDays ?? 0 }) : t('You have not downloaded a backup yet.')}
+                action={<Button size="small" onClick={() => navigate('/newadmin/storage')}>{t('Back up now')}</Button>}
+              />
+            )}
             {data.running.length > 0 && (
               <Card
                 title={t('Running now')}

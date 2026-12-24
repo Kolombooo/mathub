@@ -64,12 +64,19 @@ $out = [
     $call('get_submission', ['examId' => $eid, 'submissionId' => $sid]),
     $call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 2.5], 'comment' => 'ok']),
     $call('get_submission', ['examId' => $eid, 'submissionId' => $sid]),
+    $call('find_submission', ['query' => $sid]),
+    $call('find_submission', ['query' => 'zdenka canarynova']),
+    $call('find_submission', ['query' => 'ZDĚNKA']),
+    $call('find_submission', ['query' => 'nobodyatall']),
 ];
 $all = implode("\n", $out);
 foreach ([NAME, SURNAME, STUDENT_ID, CLASS_SLUG, RECORD, 'roster', 'studentId', 'firstName', 'lastName', 'left_page'] as $needle) {
     check(stripos($all, $needle) === false, "no '$needle' in any tool output");
 }
 check(str_contains($out[3], $sid) && str_contains($out[3], 'Because.'), 'get_submission still returns the id and the answers');
+check(str_contains($out[6], $sid) && str_contains($out[7], $sid) && str_contains($out[8], $sid), 'find_submission finds the attempt by id and by name (case and accents ignored)');
+check(str_contains($out[9], "matches") && !str_contains($out[9], $sid), 'find_submission with a non-matching name finds nothing');
+check(!str_contains($out[7], 'Answer') && !str_contains($out[7], 'Because.'), 'find_submission returns a summary only, no answers');
 
 // ---- 4. The only write is a draft; the submission itself is untouched ----
 echo "writes\n";
@@ -79,7 +86,7 @@ check(str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $si
 check(str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => ['nope' => 1]]), 'Unknown question'), 'unknown question id is rejected');
 check(str_contains($call('stage_marks', ['examId' => '../x', 'submissionId' => $sid, 'scores' => [$qids[0] => 1]]), 'Unknown submission'), 'path-like exam id is rejected');
 $names = array_column(json_decode(json_encode((new ReflectionMethod('McpServer', 'tools'))->invoke(null)), true), 'name');
-check($names === ['list_assignments', 'get_assignment', 'list_submissions', 'get_submission', 'get_submission_image', 'stage_marks'], 'tool list is exactly the expected six');
+check($names === ['list_assignments', 'get_assignment', 'list_submissions', 'find_submission', 'get_submission', 'get_submission_image', 'stage_marks'], 'tool list is exactly the expected seven');
 check(!isset($server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'get_student_records', 'arguments' => []]])['error']) && str_contains($call('get_student_records', []), 'Unknown tool'), 'a records tool does not exist');
 
 // ---- 5. HTTP: auth, no session cookie, no student data ----
