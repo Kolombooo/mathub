@@ -25,7 +25,7 @@ final class Accounts
 
     private static function blank(): array
     {
-        return ['enabled' => false, 'gatedClasses' => [], 'accounts' => [], 'throttle' => []];
+        return ['enabled' => false, 'defaultPassword' => '', 'gatedClasses' => [], 'accounts' => [], 'throttle' => []];
     }
 
     private static function read(): array
@@ -70,6 +70,32 @@ final class Accounts
         self::mutate(function (array &$d) use ($enabled) {
             $d['enabled'] = $enabled;
         });
+    }
+
+    /** The default password the teacher hands out ('' = none). Students still using it must change it. */
+    public static function defaultPassword(): string
+    {
+        return (string)(self::read()['defaultPassword'] ?? '');
+    }
+
+    public static function setDefaultPassword(string $password): void
+    {
+        if ($password !== '' && mb_strlen($password) < 8) {
+            throw new StorageException(I18n::ui('Password must be at least 8 characters.'));
+        }
+        if (strlen($password) > 200) {
+            throw new StorageException(I18n::ui('Password is too long.'));
+        }
+        self::mutate(function (array &$d) use ($password) {
+            $d['defaultPassword'] = $password;
+        });
+    }
+
+    /** True when this plain password equals the configured default password. */
+    public static function isDefaultPassword(string $password): bool
+    {
+        $default = self::defaultPassword();
+        return $default !== '' && hash_equals($default, $password);
     }
 
     /** @return list<string> class slugs that can only be used while logged in (stale slugs dropped) */
@@ -267,17 +293,45 @@ final class Accounts
         });
     }
 
+    /** Student-chosen password change; needs the current password. Clears the "must change" flag. */
+    public static function changePassword(string $id, string $current, string $new, string $repeat): void
+    {
+        $account = self::get($id);
+        if ($account === null || !password_verify($current, (string)($account['passwordHash'] ?? ''))) {
+            usleep(500000);
+            throw new StorageException(I18n::ui('The current password is wrong.'));
+        }
+        if ($new !== $repeat) {
+            throw new StorageException(I18n::ui('The passwords do not match.'));
+        }
+        if (self::isDefaultPassword($new)) {
+            throw new StorageException(I18n::ui('Choose a password different from the default one.'));
+        }
+        self::setPassword($id, $new);
+        unset($_SESSION['account_must_change']);
+    }
+
     // ---------- Session ----------
 
-    public static function login(string $id): void
+    /** `$password` is the plain password just used; when it is the default one the student must change it. */
+    public static function login(string $id, string $password = ''): void
     {
         session_regenerate_id(true); // keeps $_SESSION (unlocked assignments), changes the id
         $_SESSION['account_id'] = $id;
+        unset($_SESSION['account_must_change']);
+        if ($password !== '' && self::isDefaultPassword($password)) {
+            $_SESSION['account_must_change'] = true;
+        }
+    }
+
+    public static function mustChangePassword(): bool
+    {
+        return !empty($_SESSION['account_must_change']) && self::current() !== null;
     }
 
     public static function logout(): void
     {
-        unset($_SESSION['account_id']);
+        unset($_SESSION['account_id'], $_SESSION['account_must_change']);
         session_regenerate_id(true);
     }
 

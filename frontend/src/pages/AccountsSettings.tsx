@@ -1,4 +1,5 @@
-import { Card, Switch, Typography } from 'antd';
+import { useEffect, useState } from 'react';
+import { Button, Card, Input, Space, Switch, Typography, message } from 'antd';
 import { api, enc } from '../api';
 import { useApp } from '../app-context';
 import { useAction, useLoad } from '../hooks';
@@ -11,6 +12,10 @@ export function AccountsSettings() {
   const run = useAction();
   const { refreshNav } = useApp();
   const { data, reload } = useLoad<AccountsData>('accounts');
+  const [defaultPw, setDefaultPw] = useState('');
+  useEffect(() => {
+    if (data) setDefaultPw(data.defaultPassword);
+  }, [data?.defaultPassword]);
 
   return (
     <Card title={t('Student accounts')} style={{ maxWidth: 720 }}>
@@ -30,6 +35,25 @@ export function AccountsSettings() {
         />
         <span>{t('Allow student accounts')}</span>
       </div>
+      <Typography.Title level={5}>{t('Default password')}</Typography.Title>
+      <Typography.Paragraph type="secondary">
+        {t('Students who sign in with this password must change it before they can continue. Leave empty for no default password.')}
+      </Typography.Paragraph>
+      <Space.Compact style={{ width: '100%', maxWidth: 360, marginBottom: 24 }}>
+        <Input value={defaultPw} maxLength={200} onChange={(e) => setDefaultPw(e.target.value)} autoComplete="off" />
+        <Button
+          type="primary"
+          disabled={!data || defaultPw === data.defaultPassword}
+          onClick={async () => {
+            if ((await run(() => api.put('accounts/default-password', { password: defaultPw }))).ok) {
+              message.success(t('Default password saved.'));
+              reload();
+            }
+          }}
+        >
+          {t('Save')}
+        </Button>
+      </Space.Compact>
       <Typography.Title level={5}>{t('Classes that need a login')}</Typography.Title>
       <Typography.Paragraph type="secondary">
         {t('Assignments of a selected class can only be opened and handed in while logged in as a student of that class.')}

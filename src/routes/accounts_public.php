@@ -43,9 +43,29 @@ if (count($decoded) === 2 && in_array($decoded[1], ['login', 'register'], true))
         } catch (StorageException $e) {
             $accountPage('account_' . $kind, ['error' => $e->getMessage(), 'email' => $email, 'notice' => null]);
         }
-        Accounts::login($id);
+        Accounts::login($id, $password);
         unset($_SESSION['account_notice']);
         redirect('/');
+    }
+}
+
+if ($decoded === ['account', 'password']) {
+    $acc = Accounts::current();
+    if ($acc === null) {
+        redirect('/account/login');
+    }
+    $forced = Accounts::mustChangePassword();
+    if ($method === 'GET') {
+        $accountPage('account_password', ['error' => null, 'forced' => $forced, 'done' => !empty($_GET['done'])]);
+    }
+    if ($method === 'POST') {
+        requireCsrf();
+        try {
+            Accounts::changePassword((string)$acc['id'], (string)($_POST['current'] ?? ''), (string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
+        } catch (StorageException $e) {
+            $accountPage('account_password', ['error' => $e->getMessage(), 'forced' => $forced, 'done' => false]);
+        }
+        redirect($forced ? '/' : '/account/password?done=1');
     }
 }
 
