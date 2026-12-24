@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Select, Switch, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, Menu, Typography, Space, Modal, Popconfirm, Radio, Select, Switch, Table, Tabs, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -209,30 +209,52 @@ export function Recover({ onSession }: { onSession: (s: Session) => void }) {
   );
 }
 
-const SETTINGS_TABS = ['account', 'claude', 'accounts', 'personalization', 'shortcuts'] as const;
+const SETTINGS_TABS = TAB_CHOICES.settings;
 
-/** Settings: one tab per area, so new areas can be added without crowding the page. */
+/** Placeholder for settings areas that are not built yet. */
+function ComingSoon({ title }: { title: string }) {
+  const { t } = useI18n();
+  return (
+    <Card title={title} style={{ maxWidth: 720 }}>
+      <Typography.Text type="secondary">{t('Nothing here yet.')}</Typography.Text>
+    </Card>
+  );
+}
+
 export function Settings() {
   const { t } = useI18n();
   const { session } = useApp();
   const [params, setParams] = useSearchParams();
   const tab = useTab('settings', params.get('tab'));
+  const go = (k: string) => setParams({ tab: k }, { replace: true });
+  const pages: Record<string, { label: string; body: ReactNode }> = {
+    security: { label: t('Security'), body: <AccountTab /> },
+    mcp: { label: t('MCP server'), body: <ClaudeConnections /> },
+    personalization: { label: t('Personalization'), body: <PersonalizationTab /> },
+    shortcuts: { label: t('Shortcuts'), body: <ShortcutsTab /> },
+    accounts: { label: t('Accounts'), body: <AccountsSettings /> },
+    teachers: { label: t('Teachers'), body: <ComingSoon title={t('Teachers')} /> },
+    audit: { label: t('Audit log'), body: <ComingSoon title={t('Audit log')} /> },
+  };
+  const item = (k: string) => ({ key: k, label: <Hint action={`tab.${SETTINGS_TABS.indexOf(k as never) + 1}`}><span>{pages[k].label}</span></Hint> });
   return (
     <>
       <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
-      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => setParams({ tab: k }, { replace: true })]))} />
-      <Page narrow>
-        <Tabs
-          activeKey={tab}
-          onChange={(k) => setParams({ tab: k }, { replace: true })}
-          items={[
-            { key: 'account', label: t('Account'), children: <AccountTab /> },
-            { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
-            { key: 'accounts', label: t('Accounts'), children: <AccountsSettings /> },
-            { key: 'personalization', label: t('Personalization'), children: <PersonalizationTab /> },
-            { key: 'shortcuts', label: t('Shortcuts'), children: <ShortcutsTab /> },
-          ].map((it, i) => ({ ...it, label: <Hint action={`tab.${i + 1}`}><span>{it.label}</span></Hint> }))}
-        />
+      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => go(k)]))} />
+      <Page>
+        <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <Menu
+            mode="inline"
+            selectedKeys={[tab]}
+            onClick={(e) => go(e.key)}
+            style={{ width: 220, flex: '0 0 auto' }}
+            items={[
+              { type: 'group', label: t('Account'), children: ['security', 'mcp', 'personalization', 'shortcuts'].map(item) },
+              { type: 'group', label: t('System'), children: ['accounts', 'teachers', 'audit'].map(item) },
+            ]}
+          />
+          <div style={{ flex: '1 1 480px', minWidth: 0 }}>{pages[tab].body}</div>
+        </div>
       </Page>
     </>
   );
@@ -337,7 +359,7 @@ function PersonalizationTab() {
         <Radio.Button value="cs">Čeština</Radio.Button>
         <Radio.Button value="en">English</Radio.Button>
       </Radio.Group>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>{t('Saved in this browser.')}</Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>{t('Saved on the server, so it follows you to any browser.')}</Typography.Paragraph>
       <Typography.Paragraph strong style={{ marginTop: 24, marginBottom: 4 }}>{t('Default tab')}</Typography.Paragraph>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>{t('Which tab opens first on each page. Links that name a tab still open that tab.')}</Typography.Paragraph>
       <DefaultTabRow page="class" label={t('Class page')} />
@@ -351,7 +373,7 @@ function DefaultTabRow({ page, label }: { page: TabPage; label: string }) {
   const { t } = useI18n();
   const names: Record<string, string> = {
     topics: t('Topics'), students: t('Students'), setup: t('Setup'), paper: t('Paper'), results: t('Results'),
-    account: t('Account'), claude: t('Claude'), accounts: t('Accounts'), personalization: t('Personalization'), shortcuts: t('Shortcuts'),
+    security: t('Security'), mcp: t('MCP server'), accounts: t('Accounts'), personalization: t('Personalization'), shortcuts: t('Shortcuts'), teachers: t('Teachers'), audit: t('Audit log'),
   };
   const current = useTab(page, null);
   return (

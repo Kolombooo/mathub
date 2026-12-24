@@ -113,6 +113,7 @@ function na_session_info(): array
         'sprUnlocked' => $loggedIn && Spr::isUnlocked(),
         'recoveryPending' => $loggedIn && Spr::pendingRecoveryCode() !== null,
         'defaultPassword' => $loggedIn && Auth::usesDefaultPassword(),
+        'preferences' => $loggedIn ? (object)Preferences::all() : (object)[],
     ];
 }
 
@@ -534,6 +535,15 @@ try {
     // ---- Settings: Claude (MCP) connections ----------------------------------------------------
     // Lists what may use /mcp and lets the teacher approve (token) or revoke. Plain tokens are
     // shown once, at creation; only hashes are stored.
+    if ($n === 1 && $api[0] === 'preferences') {
+        if ($method === 'GET') {
+            na_out((object)Preferences::all());
+        }
+        if ($method === 'PUT') {
+            na_out((object)Preferences::update($in));
+        }
+    }
+
     if ($api[0] === 'mcp') {
         if ($n === 1 && $method === 'GET') {
             $rows = [];

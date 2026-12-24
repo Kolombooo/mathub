@@ -9,6 +9,7 @@ import { useAction, useBeforeUnload, useIsMobile, useLoad } from '../hooks';
 import { highlightPython } from '../highlight';
 import { fmtClock, fmtDuration, fmtPct, fmtScore, gradeOf, pctOf } from '../util';
 import { AssignModal } from './Assignment';
+import { updatePrefs, usePrefsStore } from '../prefs';
 import { App as AntApp } from 'antd';
 import { Hint, Keys } from '../hotkeys';
 
@@ -60,17 +61,10 @@ export function MarkingPage() {
   const [assign, setAssign] = useState(false);
   const firstInput = useRef<any>(null);
   useBeforeUnload(dirty);
-  // "By question": mark one question for every student in turn. The switch is remembered in this browser.
+  // "By question": mark one question for every student in turn. The switch is remembered on the server.
   const [params, setParams] = useSearchParams();
-  const [byQuestion, setByQuestionState] = useState(() => localStorage.getItem('marking-by-question') === '1');
-  const setByQuestion = (on: boolean) => {
-    setByQuestionState(on);
-    try {
-      localStorage.setItem('marking-by-question', on ? '1' : '0');
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const byQuestion = !!usePrefsStore().markingByQuestion;
+  const setByQuestion = (on: boolean) => updatePrefs({ markingByQuestion: on });
   const qParam = params.get('q');
 
   useEffect(() => {
