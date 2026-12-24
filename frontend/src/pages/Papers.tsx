@@ -1,5 +1,5 @@
-import { Button, Dropdown, Form, Input, Modal, Radio, Tag, Alert } from 'antd';
-import { MoreOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Form, Input, Modal, Radio, Tag, Alert, Tooltip } from 'antd';
+import { CopyOutlined, DeleteOutlined, FolderOpenOutlined, PlusOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, enc, type PaperSummary } from '../api';
@@ -60,12 +60,16 @@ export function PapersPage() {
       kind: 'none',
       fixed: 'right',
       render: (r) => (
-        <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <Link to={`/newadmin/papers/${enc(r.id)}`}>{t('Open')}</Link>
-          <a onClick={() => dup(r)}>{t('Duplicate')}</a>
-          <Dropdown trigger={['click']} menu={{ items: [{ key: 'del', danger: true, label: t('Delete paper…'), onClick: () => (r.usedBy > 0 ? setBlocked(r) : setRemoving(r)) }] }}>
-            <Button type="text" size="small" icon={<MoreOutlined />} aria-label={t('More')} />
-          </Dropdown>
+        <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <Tooltip title={t('Open')}>
+            <Button type="text" size="small" icon={<FolderOpenOutlined />} aria-label={t('Open')} onClick={() => navigate(`/newadmin/papers/${enc(r.id)}`)} />
+          </Tooltip>
+          <Tooltip title={t('Duplicate')}>
+            <Button type="text" size="small" icon={<CopyOutlined />} aria-label={t('Duplicate')} onClick={() => dup(r)} />
+          </Tooltip>
+          <Tooltip title={t('Delete paper…')}>
+            <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label={t('Delete paper…')} onClick={() => (r.usedBy > 0 ? setBlocked(r) : setRemoving(r))} />
+          </Tooltip>
         </span>
       ),
     },
