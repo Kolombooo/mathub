@@ -82,6 +82,7 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
 .ant-btn-primary:not(.ant-btn-background-ghost) .keycap { color: rgba(255, 255, 255, .7); }
 .ant-btn > .keycaps { margin-inline-start: -2px; }
 .ant-tabs-tab .keycaps { margin-inline-start: 6px; }
+.ant-menu-item .keycaps { margin-inline-start: 8px; }
 .ant-btn > .keycaps { transform: translateY(-1px); }
 .hide-key-hints .keycaps { display: none; }
 /* Sidebar: names fade out when long, key caps stay in one column on the right */

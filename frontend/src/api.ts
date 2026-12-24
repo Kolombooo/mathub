@@ -72,6 +72,8 @@ export interface Session {
   sprUnlocked: boolean;
   recoveryPending: boolean;
   defaultPassword: boolean;
+  name?: string | null;
+  superuser?: boolean;
   preferences?: import('./prefs').ServerPrefs;
 }
 

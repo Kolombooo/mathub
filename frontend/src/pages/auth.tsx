@@ -10,6 +10,8 @@ import { useAction, useLoad } from '../hooks';
 import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
 import { AccountsSettings } from './AccountsSettings';
+import { LanguageSettings } from './LanguageSettings';
+import { TeachersSettings } from './TeachersSettings';
 import { ACTIONS, comboFromEvent, comboOf, Hint, Keycaps, Keys, setPrefs, usePrefs } from '../hotkeys';
 import { TAB_CHOICES, setDefaultTab, useTab, type TabPage } from '../defaultTabs';
 
@@ -225,7 +227,8 @@ export function Settings() {
   const { t } = useI18n();
   const { session } = useApp();
   const [params, setParams] = useSearchParams();
-  const tab = useTab('settings', params.get('tab'));
+  const asked = useTab('settings', params.get('tab'));
+  const tab = asked === 'teachers' && !session.superuser ? 'security' : asked;
   const go = (k: string) => setParams({ tab: k }, { replace: true });
   const pages: Record<string, { label: string; body: ReactNode }> = {
     security: { label: t('Security'), body: <AccountTab /> },
@@ -233,13 +236,15 @@ export function Settings() {
     personalization: { label: t('Personalization'), body: <PersonalizationTab /> },
     shortcuts: { label: t('Shortcuts'), body: <ShortcutsTab /> },
     accounts: { label: t('Accounts'), body: <AccountsSettings /> },
-    teachers: { label: t('Teachers'), body: <ComingSoon title={t('Teachers')} /> },
+    language: { label: t('Language'), body: <LanguageSettings /> },
+    teachers: { label: t('Teachers'), body: <TeachersSettings /> },
     audit: { label: t('Audit log'), body: <ComingSoon title={t('Audit log')} /> },
   };
+  const visible = (k: string) => k !== 'teachers' || !!session.superuser;
   const item = (k: string) => ({ key: k, label: <Hint action={`tab.${SETTINGS_TABS.indexOf(k as never) + 1}`}><span>{pages[k].label}</span></Hint> });
   return (
     <>
-      <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
+      <PageHeader title={t('Settings')} subtitle={session.name ?? session.username ?? undefined} />
       <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => go(k)]))} />
       <Page>
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -250,7 +255,7 @@ export function Settings() {
             style={{ width: 220, flex: '0 0 auto' }}
             items={[
               { type: 'group', label: t('Account'), children: ['security', 'mcp', 'personalization', 'shortcuts'].map(item) },
-              { type: 'group', label: t('System'), children: ['accounts', 'teachers', 'audit'].map(item) },
+              { type: 'group', label: t('System'), children: ['accounts', 'language', 'teachers', 'audit'].filter(visible).map(item) },
             ]}
           />
           <div style={{ flex: '1 1 480px', minWidth: 0 }}>{pages[tab].body}</div>
@@ -373,7 +378,7 @@ function DefaultTabRow({ page, label }: { page: TabPage; label: string }) {
   const { t } = useI18n();
   const names: Record<string, string> = {
     topics: t('Topics'), students: t('Students'), setup: t('Setup'), paper: t('Paper'), results: t('Results'),
-    security: t('Security'), mcp: t('MCP server'), accounts: t('Accounts'), personalization: t('Personalization'), shortcuts: t('Shortcuts'), teachers: t('Teachers'), audit: t('Audit log'),
+    security: t('Security'), mcp: t('MCP server'), accounts: t('Accounts'), language: t('Language'), personalization: t('Personalization'), shortcuts: t('Shortcuts'), teachers: t('Teachers'), audit: t('Audit log'),
   };
   const current = useTab(page, null);
   return (
@@ -393,6 +398,24 @@ function AccountTab() {
   const { session } = useApp();
   return (
     <>
+        <Card title={t('Profile')} style={{ maxWidth: 480, marginBottom: 16 }}>
+          <Form
+            layout="vertical"
+            initialValues={{ username: session.username, name: session.name }}
+            onFinish={async (v) => {
+              const r = await run(() => api.put<Session>('account/profile', { name: v.name }), t('Changes saved.'));
+              if (r.ok) setSession(r.data);
+            }}
+          >
+            <Form.Item name="username" label={t('Username')} extra={t('Username cannot be changed.')}>
+              <Input disabled />
+            </Form.Item>
+            <Form.Item name="name" label={t('Name')} rules={[{ required: true, message: t('Name is required.') }]}>
+              <Input />
+            </Form.Item>
+            <Button type="primary" htmlType="submit">{t('Save')}</Button>
+          </Form>
+        </Card>
         <Card title={t('Change password')} style={{ maxWidth: 480, marginBottom: 16 }}>
           <Form
             form={form}
@@ -416,12 +439,12 @@ function AccountTab() {
             </Button>
           </Form>
         </Card>
-        <Card title={t('Recovery code')} style={{ maxWidth: 480, marginBottom: 16 }}>
+        {session.superuser && <Card title={t('Recovery code')} style={{ maxWidth: 480, marginBottom: 16 }}>
           <Typography.Paragraph type="secondary">{t('A new code replaces the old one, which stops working.')}</Typography.Paragraph>
           <Button onClick={() => setConfirmRegen(true)} disabled={!session.sprUnlocked}>
             {t('Create a new recovery code')}
           </Button>
-        </Card>
+        </Card>}
       <Modal
         open={confirmRegen}
         title={t('Create a new recovery code?')}

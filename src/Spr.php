@@ -63,9 +63,20 @@ final class Spr
      * first use (and queues the recovery code for one-time display), otherwise
      * unwraps it into the session. Returns true if a recovery code is waiting.
      */
-    public static function unlockOnLogin(string $password): bool
+    public static function unlockOnLogin(string $password, string $username = '', bool $super = true): bool
     {
         $keys = self::loadKeys();
+        if (!$super) {
+            // A teacher account has its own password-wrapped copy of the master key (made by the superuser).
+            $wrap = $keys['users'][$username] ?? null;
+            if (is_array($wrap)) {
+                $master = self::unwrap($wrap, self::passwordKey($password, $wrap));
+                if ($master !== null) {
+                    $_SESSION[self::SESSION_KEY] = $master;
+                }
+            }
+            return false;
+        }
         if ($keys === null) {
             $master = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
             $recovery = self::newRecoveryCode();
@@ -82,17 +93,25 @@ final class Spr
     }
 
     /** Re-wraps the master key after a password change. $current must already be verified. */
-    public static function changePassword(string $current, string $new): void
+    public static function changePassword(string $current, string $new, string $username = '', bool $super = true): void
     {
         $keys = self::loadKeys();
         if ($keys === null) {
             return;
         }
-        $master = self::unwrap($keys['password'], self::passwordKey($current, $keys['password']));
+        $wrap = $super ? $keys['password'] : ($keys['users'][$username] ?? null);
+        if (!is_array($wrap)) {
+            return;
+        }
+        $master = self::unwrap($wrap, self::passwordKey($current, $wrap));
         if ($master === null) {
             return;
         }
-        $keys['password'] = self::wrapWithPassword($master, $new);
+        if ($super) {
+            $keys['password'] = self::wrapWithPassword($master, $new);
+        } else {
+            $keys['users'][$username] = self::wrapWithPassword($master, $new);
+        }
         self::writeKeys($keys);
         $_SESSION[self::SESSION_KEY] = $master;
     }
@@ -130,6 +149,30 @@ final class Spr
         self::writeKeys($keys);
         $_SESSION[self::SESSION_KEY] = $master;
         return true;
+    }
+
+    /**
+     * Gives a teacher account access to the student records (or sets their new password after a reset).
+     * Needs the superuser's unlocked session, which holds the master key.
+     */
+    public static function grantUser(string $username, string $password): void
+    {
+        $master = self::masterKey();
+        $keys = self::loadKeys();
+        if ($keys === null) {
+            return;
+        }
+        $keys['users'][$username] = self::wrapWithPassword($master, $password);
+        self::writeKeys($keys);
+    }
+
+    public static function revokeUser(string $username): void
+    {
+        $keys = self::loadKeys();
+        if ($keys !== null && isset($keys['users'][$username])) {
+            unset($keys['users'][$username]);
+            self::writeKeys($keys);
+        }
     }
 
     public static function hasKeys(): bool

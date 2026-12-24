@@ -1396,14 +1396,14 @@ final class Assignments
      *
      * @param array<string,mixed> $draftScores
      */
-    public static function markFromDraft(string $assignmentId, string $sid, array $draftScores, string $draftComment): bool
+    public static function markFromDraft(string $assignmentId, string $sid, array $draftScores, string $draftComment, array $signature = []): bool
     {
         $assignment = self::getAssignmentForSubmission($assignmentId, $sid);
         if ($assignment === null) {
             return false;
         }
         $done = false;
-        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $draftScores, $draftComment, &$done): ?array {
+        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $draftScores, $draftComment, $signature, &$done): ?array {
             if (($sub['status'] ?? '') !== 'submitted') {
                 return null;
             }
@@ -1425,6 +1425,7 @@ final class Assignments
             }
             $sub['status'] = 'marked';
             $sub['markedAt'] = time();
+            $sub = $signature + $sub;
             $done = true;
             return $sub;
         });
@@ -1995,7 +1996,7 @@ final class Assignments
             $sub['status'] = 'working';
             $sub['submittedAt'] = null;
             $sub['unlockedAt'] = $now;
-            unset($sub['durationSec'], $sub['late'], $sub['overtimeSec'], $sub['markedAt']);
+            unset($sub['durationSec'], $sub['late'], $sub['overtimeSec'], $sub['markedAt'], $sub['markedBy'], $sub['markedByName']);
             if ($timed) {
                 $sub['reopenUntil'] = $now + $minutes * 60;
             }

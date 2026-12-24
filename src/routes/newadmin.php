@@ -107,6 +107,8 @@ function na_session_info(): array
     return [
         'authenticated' => $loggedIn,
         'username' => $loggedIn ? Auth::username() : null,
+        'name' => $loggedIn ? Auth::name() : null,
+        'superuser' => $loggedIn && Auth::isSuperuser(),
         'csrf' => Csrf::token(),
         'lang' => I18n::defaultLang(),
         'languages' => I18n::available(),
@@ -237,6 +239,7 @@ function na_results_csv(array $assignment): void
             $head[] = 'Q' . $i . (count($pts) === 1 && $pts[0] >= 0 ? ' (/' . rtrim(rtrim(number_format($pts[0], 2, '.', ''), '0'), '.') . ')' : '');
         }
     }
+    $head[] = I18n::ui('Marked by');
     if ($withComment) {
         $head[] = I18n::ui('Comment');
     }
@@ -274,6 +277,8 @@ function na_results_csv(array $assignment): void
                 $row[] = $v === null ? null : round((float)$v, 2);
             }
         }
+        $marker = na_marker($sub);
+        $row[] = $marker['name'] ?? '';
         if ($withComment) {
             $row[] = (string)($sub['comment'] ?? '');
         }
@@ -409,7 +414,20 @@ function na_submission_view(array $assignment, array $sub): array
         'flags' => Assignments::flagSummary($sub),
         'assigned' => na_assigned_name($assignment, $sub),
         'total' => round(Assignments::totalScore($sub), 2),
+        'markedBy' => na_marker($sub),
+        'markedAt' => $sub['markedAt'] ?? null,
     ];
+}
+
+/** Who marked a submission: the account's current name, or the name saved at the time if it was removed. */
+function na_marker(array $sub): ?array
+{
+    if (($sub['status'] ?? '') !== 'marked' || empty($sub['markedBy'])) {
+        return null;
+    }
+    $u = (string)$sub['markedBy'];
+    $name = Auth::nameOf($u);
+    return ['username' => $u, 'name' => $name !== $u ? $name : (string)($sub['markedByName'] ?? $u)];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -477,7 +495,7 @@ try {
             na_err(I18n::ui('Invalid username or password.'), 401);
         }
         // Unlocks (or on first use creates) the key for the encrypted student records.
-        Spr::unlockOnLogin($password);
+        Spr::unlockOnLogin($password, Auth::username(), Auth::isSuperuser());
         na_out(na_session_info());
     }
 
@@ -514,8 +532,71 @@ try {
         if (!Auth::changePassword($current, $new)) {
             na_err(I18n::ui('Current password is incorrect.'), 422, ['field' => 'currentPassword']);
         }
-        Spr::changePassword($current, $new);
+        Spr::changePassword($current, $new, Auth::username(), Auth::isSuperuser());
         na_out(na_session_info());
+    }
+
+    // Own profile: the username is fixed, the name can be changed.
+    if ($n === 2 && $api[0] === 'account' && $api[1] === 'profile' && $method === 'PUT') {
+        $name = trim(na_str($in, 'name'));
+        if ($name === '') {
+            na_err(I18n::ui('Name is required.'), 422, ['field' => 'name']);
+        }
+        Auth::setName(Auth::username(), $name);
+        na_out(na_session_info());
+    }
+
+    // Teacher accounts (superuser only).
+    if ($api[0] === 'teachers') {
+        if (!Auth::isSuperuser()) {
+            na_err(I18n::ui('Only the superuser can do this.'), 403);
+        }
+        if ($n === 1 && $method === 'GET') {
+            na_out(['teachers' => Auth::listUsers()]);
+        }
+        if ($n === 1 && $method === 'POST') {
+            $username = strtolower(trim(na_str($in, 'username')));
+            $password = na_str($in, 'password');
+            if (!Spr::isUnlocked()) {
+                na_err(I18n::ui('Student records are locked. Log out and log in again to unlock them.'), 423);
+            }
+            Auth::create($username, na_str($in, 'name'), $password);
+            Spr::grantUser($username, $password);
+            na_out(['teachers' => Auth::listUsers()]);
+        }
+        if ($n === 2 && $method === 'PUT') {
+            $target = strtolower($api[1]);
+            $name = trim(na_str($in, 'name'));
+            $password = na_str($in, 'password');
+            if (!in_array($target, array_column(Auth::listUsers(), 'username'), true)) {
+                na_err(I18n::ui('Not found.'), 404);
+            }
+            if ($name !== '') {
+                Auth::setName($target, $name);
+            }
+            if ($password !== '') {
+                if (strlen($password) < 8) {
+                    na_err(I18n::ui('New password must be at least 8 characters.'), 422, ['field' => 'password']);
+                }
+                if ($target === Auth::username()) {
+                    na_err(I18n::ui('Change your own password under Security.'), 422, ['field' => 'password']);
+                }
+                if (!Spr::isUnlocked()) {
+                    na_err(I18n::ui('Student records are locked. Log out and log in again to unlock them.'), 423);
+                }
+                Auth::setPassword($target, $password);
+                Spr::grantUser($target, $password);
+            }
+            na_out(['teachers' => Auth::listUsers()] + ['session' => na_session_info()]);
+        }
+        if ($n === 2 && $method === 'DELETE') {
+            $target = strtolower($api[1]);
+            if (!Auth::delete($target)) {
+                na_err(I18n::ui('This account cannot be removed.'), 422);
+            }
+            Spr::revokeUser($target);
+            na_out(['teachers' => Auth::listUsers()]);
+        }
     }
 
     if ($n === 2 && $api[0] === 'recovery-code') {
@@ -528,6 +609,9 @@ try {
             na_out(na_session_info());
         }
         if ($api[1] === 'regenerate' && $method === 'POST') {
+            if (!Auth::isSuperuser()) {
+                na_err(I18n::ui('Only the superuser can do this.'), 403);
+            }
             na_out(['code' => Spr::regenerateRecoveryCode()] + na_session_info());
         }
     }
@@ -541,6 +625,28 @@ try {
         }
         if ($method === 'PUT') {
             na_out((object)Preferences::update($in));
+        }
+    }
+
+    if ($api[0] === 'languages') {
+        if ($n === 1 && $method === 'GET') {
+            na_out(['languages' => I18n::available()]);
+        }
+        if ($n === 2 && $api[1] !== '' && I18n::isAvailable($api[1])) {
+            if ($method === 'GET') {
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => I18n::isCustomized($api[1])]);
+            }
+            if ($method === 'PUT') {
+                $err = I18n::saveRaw($api[1], (string)($in['json'] ?? ''));
+                if ($err !== null) {
+                    na_err($err, 422, ['field' => 'json']);
+                }
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => true]);
+            }
+            if ($method === 'DELETE') {
+                I18n::resetCustom($api[1]);
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => false]);
+            }
         }
     }
 
@@ -1372,6 +1478,7 @@ try {
                     'lastSeenAt' => ($sub['status'] ?? '') === 'working' ? (int)(($sub['beat']['last'] ?? null) ?: ($sub['startedAt'] ?? 0)) : null,
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
                     'assigned' => na_assigned_name($assignment, $sub),
+                    'markedBy' => na_marker($sub),
                     'hasDraft' => ($sub['status'] ?? '') === 'submitted' && McpDrafts::get($assignmentId, $sub['id']) !== null,
                 ];
             }
@@ -1406,7 +1513,7 @@ try {
                 if ($draft === null) {
                     continue;
                 }
-                if (Assignments::markFromDraft($assignmentId, $s['id'], (array)($draft['scores'] ?? []), (string)($draft['comment'] ?? ''))) {
+                if (Assignments::markFromDraft($assignmentId, $s['id'], (array)($draft['scores'] ?? []), (string)($draft['comment'] ?? ''), ['markedBy' => Auth::username(), 'markedByName' => Auth::name()])) {
                     McpDrafts::delete($assignmentId, $s['id']);
                     $accepted++;
                 } else {
@@ -1570,15 +1677,19 @@ try {
                 $action = na_str($in, 'action', 'save');
                 $comment = mb_substr(na_str($in, 'comment'), 0, 5000);
                 // Locked read-modify-write, a late beacon cannot overwrite the marks.
-                Assignments::mutateSubmission($assignmentId, $sid, function (array $s) use ($scores, $comment, $action): array {
+                $signature = ['markedBy' => Auth::username(), 'markedByName' => Auth::name()];
+                Assignments::mutateSubmission($assignmentId, $sid, function (array $s) use ($scores, $comment, $action, $signature): array {
                     $s['scores'] = $scores;
                     $s['comment'] = $comment;
                     if ($s['status'] !== 'working') {
                         if ($action === 'mark') {
                             $s['status'] = 'marked';
                             $s['markedAt'] = time();
+                            $s['markedBy'] = $signature['markedBy'];
+                            $s['markedByName'] = $signature['markedByName'];
                         } elseif ($action === 'unmark') {
                             $s['status'] = 'submitted';
+                            unset($s['markedBy'], $s['markedByName'], $s['markedAt']);
                         }
                     }
                     return $s;

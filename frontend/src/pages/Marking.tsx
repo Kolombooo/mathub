@@ -35,6 +35,8 @@ interface MarkData {
     events: { at: number; label: string; flagged: boolean }[];
     flags: { count: number; awaySec: number };
     assigned: { id: string; name: string; class: string | null } | null;
+    markedBy: { username: string; name: string } | null;
+    markedAt: number | null;
     total: number;
   };
   liveDraft: Record<string, { code: string; at: number }>;
@@ -223,6 +225,7 @@ export function MarkingPage() {
                 <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: working ? '#1890ff' : sub.status === 'marked' ? '#52c41a' : '#faad14', marginRight: 8 }} />
                 {working ? t('Still working') : sub.status === 'marked' ? t('Marked') : t('To mark')}
               </span>
+              {sub.status === 'marked' && sub.markedBy && <Typography.Text type="secondary">{t('by {name}', { name: sub.markedBy.name })}</Typography.Text>}
               {data.assignment.variantKeys.length > 1 && sub.variant && <Tag>{t('Variant')} {sub.variant}</Tag>}
             </div>
             <div style={{ color: 'var(--ant-color-text-tertiary)', marginTop: 4 }}>
