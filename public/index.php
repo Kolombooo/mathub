@@ -91,12 +91,15 @@ if ($method === 'GET' && $path === '/') {
     $account = Accounts::current();
     $codeNotice = $_SESSION['assignments_code_notice'] ?? null;
     unset($_SESSION['assignments_code_notice']);
+    $codeInfo = $_SESSION['assignments_code_info'] ?? null;
+    unset($_SESSION['assignments_code_info']);
     View::render('home', [
         'title' => I18n::t($lang, 'breadcrumb.classes'),
         'lang' => $lang,
         'classes' => Storage::listClasses(),
         'codeError' => $codeError,
         'codeNotice' => $codeNotice,
+        'codeInfo' => $codeInfo,
         'account' => $account,
         'myAssignments' => $account !== null ? Accounts::assignmentsFor($account) : [],
     ]);

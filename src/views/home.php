@@ -59,6 +59,9 @@
     <?php if (!empty($codeNotice)): ?>
         <div class="flash"><?= View::e($codeNotice) ?> <a href="/account/login"><?= View::tr('Log in') ?></a></div>
     <?php endif; ?>
+    <?php if (!empty($codeInfo)): ?>
+        <div class="flash"><?= View::e($codeInfo) ?></div>
+    <?php endif; ?>
     <?php if ($codeError): ?>
         <div class="flash flash-error"><?= View::e(I18n::t($lang, 'exams.code.wrong')) ?></div>
     <?php endif; ?>

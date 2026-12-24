@@ -1,19 +1,19 @@
-import { Alert, Button, Card, Input, InputNumber, Select, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Input, InputNumber, Segmented, Select, Space, Spin, Switch, Tag, Typography } from 'antd';
 import { ArrowLeftOutlined, CheckOutlined, CopyOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, FlagOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, enc, type Question, type RosterOption } from '../api';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api, enc, type Grading, type Question, type RosterOption } from '../api';
 import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useIsMobile, useLoad } from '../hooks';
 import { highlightPython } from '../highlight';
-import { fmtClock, fmtDuration, fmtScore } from '../util';
+import { fmtClock, fmtDuration, fmtPct, fmtScore, gradeOf, pctOf } from '../util';
 import { AssignModal } from './Assignment';
 import { App as AntApp } from 'antd';
 import { Hint, Keys } from '../hotkeys';
 
 interface MarkData {
-  assignment: { id: string; title: string; variantKeys: string[]; kind: string; type: string };
+  assignment: { id: string; title: string; variantKeys: string[]; kind: string; type: string; grading: Grading };
   questions: Question[];
   maxScore: number;
   submission: {
@@ -60,6 +60,18 @@ export function MarkingPage() {
   const [assign, setAssign] = useState(false);
   const firstInput = useRef<any>(null);
   useBeforeUnload(dirty);
+  // "By question": mark one question for every student in turn. The switch is remembered in this browser.
+  const [params, setParams] = useSearchParams();
+  const [byQuestion, setByQuestionState] = useState(() => localStorage.getItem('marking-by-question') === '1');
+  const setByQuestion = (on: boolean) => {
+    setByQuestionState(on);
+    try {
+      localStorage.setItem('marking-by-question', on ? '1' : '0');
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const qParam = params.get('q');
 
   useEffect(() => {
     if (!data) return;
@@ -83,7 +95,12 @@ export function MarkingPage() {
   const working = sub.status === 'working';
   const name = `${sub.firstName} ${sub.lastName}`;
   const back = `/newadmin/assignments/${enc(assignmentId)}?tab=results`;
-  const goto = (id: string) => navigate(`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(id)}`);
+  const goto = (id: string) => navigate(`/newadmin/assignments/${enc(assignmentId)}/marking/${enc(id)}${byQuestion && qParam ? `?q=${enc(qParam)}` : ''}`);
+  // The question being marked in by-question mode: the one in the URL, else the first that still needs a hand mark.
+  const focusQ: Question | undefined = byQuestion
+    ? data.questions.find((q) => q.id === qParam) ?? data.questions.find((q) => !Object.prototype.hasOwnProperty.call(sub.autoScores, q.id as string) || sub.autoScores[q.id as string] == null) ?? data.questions[0]
+    : undefined;
+  const pickQuestion = (id: string) => setParams({ q: id }, { replace: true });
   const pos = data.queuePosition;
   const prev = pos != null && pos > 0 ? data.queue[pos - 1].id : null;
   const next = pos != null ? (pos + 1 < data.queue.length ? data.queue[pos + 1].id : null) : data.queue[0]?.id ?? null;
@@ -93,13 +110,24 @@ export function MarkingPage() {
     modal.confirm({ title: t('Leave without saving?'), content: t('Your marks for this student have not been saved.'), okText: t('Leave'), okButtonProps: { danger: true }, cancelText: t('Keep marking'), onOk: to });
   };
 
-  const save = async (action: 'save' | 'mark' | 'unmark') => {
+  // By question: save, and finish the student (mark) once every question has a score; then on to the next one.
+  const saveAndNext = async () => {
+    const allScored = data.questions.every((q) => scores[q.id as string] !== '' && scores[q.id as string] != null);
+    if (sub.status === 'submitted' && allScored) return save('mark');
+    const ok = await save('save', true);
+    if (!ok) return;
+    if (next) goto(next);
+    else message.info(t('That was the last student in the queue for this question.'));
+  };
+
+  const save = async (action: 'save' | 'mark' | 'unmark', quiet = false): Promise<boolean> => {
     setSaving(true);
-    const r = await run(() => api.put<{ next: string | null }>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`, { scores, comment, action }), action === 'mark' ? t('Saved and marked.') : t('Saved.'));
+    const r = await run(() => api.put<{ next: string | null }>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`, { scores, comment, action }), quiet ? undefined : action === 'mark' ? t('Saved and marked.') : t('Saved.'));
     setSaving(false);
-    if (!r.ok) return;
+    if (!r.ok) return false;
     setDirty(false);
     refreshNav();
+    if (quiet) return true;
     if (action === 'mark') {
       if (r.data.next) goto(r.data.next);
       else {
@@ -109,6 +137,7 @@ export function MarkingPage() {
     } else {
       reload();
     }
+    return true;
   };
 
   const loadDraft = () => {
@@ -133,6 +162,14 @@ export function MarkingPage() {
     setDirty(true);
   };
 
+  const grading = data.assignment.grading;
+  const pct = pctOf(total, data.maxScore);
+  const grade = gradeOf(grading, pct);
+  // Late penalty is a hint: take the percentage off the total, never off the saved marks.
+  const penalized = Math.max(0, total * (1 - grading.latePenaltyPct / 100));
+  const pctAfter = pctOf(penalized, data.maxScore);
+  const gradeAfter = gradeOf(grading, pctAfter);
+
   return (
     <div style={{ minHeight: '100vh' }}>
       <Keys
@@ -141,7 +178,7 @@ export function MarkingPage() {
           prev: prev ? () => confirmLeave(() => goto(prev)) : undefined,
           next: next ? () => confirmLeave(() => goto(next)) : undefined,
           save: working || saving ? undefined : () => void save('save'),
-          markdone: working || saving || sub.status === 'marked' ? undefined : () => void save('mark'),
+          markdone: working || saving ? undefined : byQuestion ? () => void saveAndNext() : sub.status === 'marked' ? undefined : () => void save('mark'),
         }}
       />
       <div style={{ background: 'var(--ant-color-bg-container, #fff)', borderBottom: '1px solid var(--ant-color-split)', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', position: 'sticky', top: 0, zIndex: 10 }}>
@@ -152,6 +189,10 @@ export function MarkingPage() {
         </Hint>
         <Typography.Text strong style={{ fontSize: 16 }}>{data.assignment.title}</Typography.Text>
         <div style={{ flex: 1 }} />
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} title={t('Mark one question for every student, then the next question.')}>
+          <Switch size="small" checked={byQuestion} onChange={(on) => { setByQuestion(on); if (!on) setParams({}, { replace: true }); }} />
+          {t('By question')}
+        </label>
         {pos != null && <Typography.Text type="secondary">{t('{a} of {b} to mark', { a: pos + 1, b: data.queue.length })}</Typography.Text>}
         <Hint action="prev"><Button disabled={!prev} onClick={() => prev && confirmLeave(() => goto(prev))}>{t('Previous')}</Button></Hint>
         <Hint action="next"><Button disabled={!next} onClick={() => next && confirmLeave(() => goto(next))}>{t('Next')}</Button></Hint>
@@ -214,9 +255,26 @@ export function MarkingPage() {
             />
           )}
 
+          {byQuestion && !working && focusQ && (
+            <Card size="small">
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                <Typography.Text type="secondary">{t('Marking one question for every student in the queue. Students whose every question has a score are marked automatically.')}</Typography.Text>
+                <Segmented
+                  value={focusQ.id as string}
+                  onChange={(v) => {
+                    const go = () => pickQuestion(String(v));
+                    if (!dirty) go();
+                    else confirmLeave(go);
+                  }}
+                  options={data.questions.map((q, i) => ({ value: q.id as string, label: `${t('Q')}${i + 1}` }))}
+                />
+              </Space>
+            </Card>
+          )}
           {data.questions.map((q, i) => {
             const id = q.id as string;
             if (working && q.type !== 'code') return null;
+            if (byQuestion && !working && q !== focusQ) return null;
             const auto = sub.autoScores[id];
             const hasAuto = Object.prototype.hasOwnProperty.call(sub.autoScores, id);
             return (
@@ -265,9 +323,32 @@ export function MarkingPage() {
         {!working && (
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
             <Card>
-              <div style={{ fontSize: 24, fontWeight: 500 }}>{fmtScore(total)} / {fmtScore(data.maxScore)}</div>
+              <div style={{ fontSize: 24, fontWeight: 500 }}>
+                {fmtScore(total)} / {fmtScore(data.maxScore)}
+                {pct != null && grading.showPercent && <span style={{ marginLeft: 12, fontSize: 18, color: 'var(--ant-color-text-secondary)' }}>{fmtPct(pct)}</span>}
+                {grade != null && <Tag color="blue" style={{ marginLeft: 12, fontSize: 16, padding: '2px 10px' }}>{t('Grade')} {grade}</Tag>}
+              </div>
               <div style={{ color: 'var(--ant-color-text-tertiary)', marginBottom: 12 }}>{t('{a} of {b} scored', { a: scored, b: data.questions.length })}</div>
-              {sub.status === 'marked' ? (
+              {sub.late && grading.latePenaltyPct > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  message={t('Late: suggested penalty {p} %', { p: String(grading.latePenaltyPct).replace('.', ',') })}
+                  description={t('{a} / {b} after the penalty{pct}. This is only a hint; the marks you save are not changed.', {
+                    a: fmtScore(penalized),
+                    b: fmtScore(data.maxScore),
+                    pct: pctAfter != null ? ` (${fmtPct(pctAfter)}${gradeAfter != null ? `, ${t('Grade')} ${gradeAfter}` : ''})` : '',
+                  })}
+                />
+              )}
+              {byQuestion ? (
+                <Space direction="vertical" style={{ width: '100%' }}>
+                  <Hint action="markdone"><Button type="primary" block loading={saving} onClick={() => void saveAndNext()}>{t('Save and next student')}</Button></Hint>
+                  <Hint action="save"><Button block loading={saving} onClick={() => save('save')}>{t('Save')}</Button></Hint>
+                  {sub.status === 'marked' && <Button block loading={saving} onClick={() => save('unmark')}>{t('Save and reopen')}</Button>}
+                </Space>
+              ) : sub.status === 'marked' ? (
                 <Space direction="vertical" style={{ width: '100%' }}>
                   <Hint action="save"><Button type="primary" block loading={saving} onClick={() => save('save')}>{t('Save')}</Button></Hint>
                   <Button block loading={saving} onClick={() => save('unmark')}>{t('Save and reopen')}</Button>

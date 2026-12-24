@@ -18,6 +18,7 @@ import { AssignmentPage } from './pages/Assignment';
 import { MarkingPage } from './pages/Marking';
 import { AccountsPage } from './pages/Accounts';
 import { DialogKeys } from './hotkeys';
+import { GlobalSearch } from './components/GlobalSearch';
 
 export function App({ initial }: { initial: Session }) {
   const [session, setSessionState] = useState<Session>(initial);
@@ -43,6 +44,8 @@ export function App({ initial }: { initial: Session }) {
       ) : session.recoveryPending ? (
         <RecoveryCode />
       ) : (
+        <>
+        <GlobalSearch />
         <Routes>
           <Route path="/newadmin/assignments/:assignmentId/marking/:sid" element={<MarkingPage />} />
           <Route element={<Shell />}>
@@ -64,6 +67,7 @@ export function App({ initial }: { initial: Session }) {
             <Route path="*" element={<Navigate to="/newadmin" replace />} />
           </Route>
         </Routes>
+        </>
       )}
     </AppProvider>
   );

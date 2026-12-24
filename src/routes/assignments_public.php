@@ -61,7 +61,7 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter'] && str_starts_wi
         redirect('/assignments/free');
     }
     $freeAssignment = Assignments::findByCode($freeCode);
-    if ($freeAssignment !== null && !empty($freeAssignment['published']) && ($freeAssignment['kind'] ?? 'written') === 'code' && !Accounts::gates($freeAssignment)) {
+    if ($freeAssignment !== null && Assignments::isOpen($freeAssignment) && ($freeAssignment['kind'] ?? 'written') === 'code' && !Accounts::gates($freeAssignment)) {
         $_SESSION['assignments_free'][$freeAssignment['id']] = $freeAssignment['variant'];
         redirect('/assignments/free/' . rawurlencode($freeAssignment['id']));
     }
@@ -75,7 +75,7 @@ if ($method === 'GET' && ($decoded[0] ?? '') === 'assignments' && ($decoded[1] ?
     $freeAssignment = null;
     if (count($decoded) === 3) {
         $freeAssignment = Assignments::getAssignment($decoded[2], $_SESSION['assignments_free'][$decoded[2]] ?? null);
-        if ($freeAssignment === null || empty($freeAssignment['published']) || ($freeAssignment['kind'] ?? 'written') !== 'code' || empty($_SESSION['assignments_free'][$decoded[2]])) {
+        if ($freeAssignment === null || !Assignments::isOpen($freeAssignment) || ($freeAssignment['kind'] ?? 'written') !== 'code' || empty($_SESSION['assignments_free'][$decoded[2]])) {
             redirect('/');
         }
     }
@@ -100,6 +100,14 @@ if ($method === 'GET' && ($decoded[0] ?? '') === 'assignments' && ($decoded[1] ?
 if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
     requireCsrf();
     $assignment = Assignments::findByCode((string)($_POST['code'] ?? ''));
+    if ($assignment !== null && !empty($assignment['published']) && !Assignments::isOpen($assignment)) {
+        // Right code, but outside its schedule: say so instead of "wrong code".
+        $sched = Assignments::scheduleOf($assignment);
+        $_SESSION['assignments_code_info'] = Assignments::scheduleState($assignment) === 'before'
+            ? I18n::ui('This assignment opens on {when}.', ['when' => date('j. n. Y H:i', (int)$sched['opensAt'])])
+            : I18n::ui('This assignment is closed.');
+        redirect('/');
+    }
     if ($assignment !== null && !empty($assignment['published'])) {
         accountAccess($assignment, $problem);
         if ($problem === 'login') {
@@ -154,7 +162,7 @@ if ($method === 'GET' && $decoded === ['assignments', 'code-runner']) {
 if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'assignments') {
     $assignmentId = $decoded[1];
     $assignment = Assignments::getAssignment($assignmentId);
-    if ($assignment === null || empty($assignment['published'])) {
+    if ($assignment === null || !Assignments::isOpen($assignment)) {
         notFound();
     }
     // A logged-in student who is on the roster opens the assignment without typing its code.
@@ -195,7 +203,7 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
         jsonResponse(['ok' => false, 'error' => 'csrf'], 400);
     }
     $assignment = Assignments::getAssignment($assignmentId);
-    if ($assignment === null || empty($assignment['published'])) {
+    if ($assignment === null || !Assignments::isOpen($assignment)) {
         jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
     }
     // Login-only class: the student is whoever the account is linked to, never someone chosen in the form.

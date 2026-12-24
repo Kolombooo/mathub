@@ -1379,3 +1379,70 @@ body.page-exam-ide .code-exam-blank { grid-template-columns: minmax(0, 1fr); }
     body.page-exam-ide .code-side-foot .exam-submit { width: auto; flex: none; }
     body.page-exam-ide .code-main { padding: 0.5rem; }
 }
+
+/* ---------- Print: materials come out as clean handouts ---------- */
+@media print {
+    :root, :root[data-theme="dark"], :root[data-theme="light"] {
+        color-scheme: light;
+    }
+    html, body {
+        background: #fff !important;
+        color: #000 !important;
+    }
+    .site-header, .site-footer, .breadcrumbs, .material-toc, [data-theme-toggle], .theme-toggle,
+    .skip-link, .inline-form {
+        display: none !important;
+    }
+    .site-main {
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .material-layout {
+        display: block !important;
+    }
+    .material {
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        color: #000 !important;
+        font-size: 11.5pt;
+        line-height: 1.5;
+    }
+    .material h1, .material h2, .material h3, .material h4 {
+        color: #000 !important;
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+    .material pre, .material table, .material img, .material blockquote, .material figure {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .material img {
+        max-width: 100% !important;
+        height: auto;
+    }
+    .material pre {
+        white-space: pre-wrap;
+        border: 1px solid #999;
+        background: #f5f5f5 !important;
+        color: #000 !important;
+    }
+    /* Show where a link goes, since paper cannot be clicked (not for in-page anchors). */
+    .material a[href^="http"]::after {
+        content: " (" attr(href) ")";
+        font-size: 9pt;
+        word-break: break-all;
+    }
+    .material a {
+        color: #000 !important;
+        text-decoration: underline;
+    }
+    @page {
+        margin: 18mm 16mm;
+    }
+}

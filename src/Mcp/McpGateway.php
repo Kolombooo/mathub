@@ -101,6 +101,36 @@ final class McpGateway
         return $out;
     }
 
+    /**
+     * Looks up attempts across all assignments by submission id or by a student's name. The name is only
+     * a search key: Assignments resolves it and hands back ids, so no name ever passes through this class
+     * or into the response. Each hit carries the same anonymous summary as list_submissions.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public static function find(string $query): array
+    {
+        $out = [];
+        foreach (Assignments::findSubmissionRefs($query) as [$assignmentId, $sid]) {
+            $sub = Assignments::getSubmission($assignmentId, $sid);
+            $assignment = Assignments::getAssignment($assignmentId);
+            if ($sub === null || $assignment === null) {
+                continue;
+            }
+            $out[] = [
+                'examId' => $assignmentId,
+                'examTitle' => (string)$assignment['title'],
+                'submissionId' => (string)$sub['id'],
+                'variant' => $sub['variant'] ?? null,
+                'status' => (string)($sub['status'] ?? 'submitted'),
+                'submittedAt' => $sub['submittedAt'] ?? null,
+                'late' => !empty($sub['late']),
+                'hasStagedMarks' => McpDrafts::get($assignmentId, (string)$sub['id']) !== null,
+            ];
+        }
+        return $out;
+    }
+
     /** One submission: answers and existing marks, no identity. */
     public static function submission(string $assignmentId, string $sid): ?array
     {

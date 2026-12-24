@@ -465,7 +465,7 @@ final class Assignments
                 continue;
             }
             $assignment = self::getAssignment($entry);
-            if ($assignment === null || ($publishedOnly && empty($assignment['published']))) {
+            if ($assignment === null || ($publishedOnly && !self::isOpen($assignment))) {
                 continue;
             }
             $out[] = $assignment;
@@ -592,6 +592,104 @@ final class Assignments
     {
         $t = (string)($assignment['type'] ?? 'exam');
         return in_array($t, self::TYPES_OF_ASSIGNMENT, true) ? $t : 'exam';
+    }
+
+    // ---------- Schedule, grades, late penalty ----------
+
+    /** Default grade scale (Czech 1-5): a grade is given from `min` percent upwards. */
+    public const DEFAULT_GRADES = [['label' => '1', 'min' => 90], ['label' => '2', 'min' => 75], ['label' => '3', 'min' => 60], ['label' => '4', 'min' => 45], ['label' => '5', 'min' => 0]];
+
+    /** @return array{enabled:bool, opensAt:?int, closesAt:?int} */
+    public static function scheduleOf(array $assignment): array
+    {
+        $s = (array)($assignment['schedule'] ?? []);
+        $at = fn($v) => is_numeric($v) && (int)$v > 0 ? (int)$v : null;
+        return ['enabled' => !empty($s['enabled']), 'opensAt' => $at($s['opensAt'] ?? null), 'closesAt' => $at($s['closesAt'] ?? null)];
+    }
+
+    /** Where the schedule puts the assignment right now: 'open' | 'before' | 'after' ('open' when scheduling is off). */
+    public static function scheduleState(array $assignment, ?int $now = null): string
+    {
+        $s = self::scheduleOf($assignment);
+        $now ??= time();
+        if (!$s['enabled']) {
+            return 'open';
+        }
+        if ($s['opensAt'] !== null && $now < $s['opensAt']) {
+            return 'before';
+        }
+        if ($s['closesAt'] !== null && $now >= $s['closesAt']) {
+            return 'after';
+        }
+        return 'open';
+    }
+
+    /** Students can start it: published, and inside its schedule when one is switched on. */
+    public static function isOpen(array $assignment, ?int $now = null): bool
+    {
+        return !empty($assignment['published']) && self::scheduleState($assignment, $now) === 'open';
+    }
+
+    public static function saveSchedule(string $assignmentId, array $in): void
+    {
+        $assignment = self::rawAssignment($assignmentId);
+        if ($assignment === null) {
+            throw new StorageException(I18n::ui('Assignment not found.'));
+        }
+        $s = ['enabled' => !empty($in['enabled']), 'opensAt' => null, 'closesAt' => null];
+        foreach (['opensAt', 'closesAt'] as $k) {
+            $v = $in[$k] ?? null;
+            $s[$k] = is_numeric($v) && (int)$v > 0 ? (int)$v : null;
+        }
+        if ($s['enabled'] && $s['opensAt'] !== null && $s['closesAt'] !== null && $s['closesAt'] <= $s['opensAt']) {
+            throw new StorageException(I18n::ui('The closing time must be after the opening time.'));
+        }
+        $assignment['schedule'] = $s;
+        self::writeJson(self::assignmentDir($assignmentId) . '/exam.json', $assignment);
+    }
+
+    /** @return array{gradesEnabled:bool, grades:list<array{label:string,min:float}>, showPercent:bool, latePenaltyPct:float} */
+    public static function gradingOf(array $assignment): array
+    {
+        $g = (array)($assignment['grading'] ?? []);
+        $grades = [];
+        foreach ((array)($g['grades'] ?? self::DEFAULT_GRADES) as $row) {
+            if (is_array($row) && isset($row['label'], $row['min']) && trim((string)$row['label']) !== '' && is_numeric($row['min'])) {
+                $grades[] = ['label' => mb_substr(trim((string)$row['label']), 0, 8), 'min' => max(0.0, min(100.0, (float)$row['min']))];
+            }
+        }
+        $grades = array_slice($grades, 0, 12);
+        usort($grades, fn($a, $b) => $b['min'] <=> $a['min']);
+        return [
+            'gradesEnabled' => !empty($g['gradesEnabled']),
+            'grades' => $grades ?: self::DEFAULT_GRADES,
+            'showPercent' => !array_key_exists('showPercent', $g) || !empty($g['showPercent']),
+            'latePenaltyPct' => max(0.0, min(100.0, round((float)($g['latePenaltyPct'] ?? 0), 2))),
+        ];
+    }
+
+    public static function saveGrading(string $assignmentId, array $in): void
+    {
+        $assignment = self::rawAssignment($assignmentId);
+        if ($assignment === null) {
+            throw new StorageException(I18n::ui('Assignment not found.'));
+        }
+        $assignment['grading'] = self::gradingOf(['grading' => $in]);
+        self::writeJson(self::assignmentDir($assignmentId) . '/exam.json', $assignment);
+    }
+
+    /** The grade label for a percentage, or null when grades are off or none fits. */
+    public static function gradeFor(array $grading, float $percent): ?string
+    {
+        if (empty($grading['gradesEnabled'])) {
+            return null;
+        }
+        foreach ($grading['grades'] as $row) {
+            if ($percent + 1e-9 >= $row['min']) {
+                return $row['label'];
+            }
+        }
+        return null;
     }
 
     /** Settings as the student runtime sees them: only exams are timed and guarded. */
@@ -1155,6 +1253,49 @@ final class Assignments
     private static function validSid(string $sid): bool
     {
         return (bool)preg_match('/^[a-f0-9]{20}$/', $sid);
+    }
+
+    /**
+     * Finds attempts across every assignment by submission id or by the student's name (case and
+     * accent insensitive, every word of the query must appear in the name). Returns ids only
+     * ([assignmentId, sid] pairs, at most 20) so callers that must stay anonymous (MCP) never see a name.
+     *
+     * @return list<array{0:string,1:string}>
+     */
+    public static function findSubmissionRefs(string $query): array
+    {
+        $query = trim($query);
+        if ($query === '') {
+            return [];
+        }
+        $fold = function (string $x): string {
+            $x = mb_strtolower($x);
+            if (class_exists('Normalizer')) {
+                $x = preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($x, Normalizer::FORM_D)) ?? $x;
+            }
+            return $x;
+        };
+        $isId = self::validSid(mb_strtolower($query));
+        $words = array_values(array_filter(preg_split('/\s+/u', $fold($query)) ?: []));
+        $out = [];
+        foreach (self::allAssignments() as $assignment) {
+            foreach (self::listSubmissions($assignment['id']) as $sub) {
+                $hit = false;
+                if ($isId) {
+                    $hit = $sub['id'] === mb_strtolower($query);
+                } else {
+                    $name = $fold(trim((string)($sub['firstName'] ?? '') . ' ' . (string)($sub['lastName'] ?? '')));
+                    $hit = $words !== [] && array_reduce($words, fn($ok, $w) => $ok && str_contains($name, $w), true);
+                }
+                if ($hit) {
+                    $out[] = [(string)$assignment['id'], (string)$sub['id']];
+                    if (count($out) >= 20) {
+                        return $out;
+                    }
+                }
+            }
+        }
+        return $out;
     }
 
     public static function getSubmission(string $assignmentId, string $sid): ?array

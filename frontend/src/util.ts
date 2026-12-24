@@ -40,3 +40,16 @@ export function fileKind(name: string): string {
   if (ext === 'pdf') return 'PDF';
   return 'File';
 }
+
+/** Percentage of max (one decimal, comma in Czech via the caller), or null when there is no maximum. */
+export function pctOf(score: number, max: number | null | undefined): number | null {
+  return max && max > 0 ? Math.round((score / max) * 1000) / 10 : null;
+}
+
+/** Grade label for a percentage, or null when grades are off. */
+export function gradeOf(grading: { gradesEnabled: boolean; grades: { label: string; min: number }[] } | undefined, pct: number | null): string | null {
+  if (!grading?.gradesEnabled || pct == null) return null;
+  return [...grading.grades].sort((a, b) => b.min - a.min).find((g) => pct + 1e-9 >= g.min)?.label ?? null;
+}
+
+export const fmtPct = (p: number) => `${String(p).replace('.', ',')} %`;

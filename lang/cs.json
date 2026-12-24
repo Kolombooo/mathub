@@ -639,5 +639,17 @@
     "Handed in": "Odevzdáno",
     "Due {date}": "Termín {date}",
     "This class needs an account. Log in to continue.": "Tato třída vyžaduje účet. Pro pokračování se přihlaste.",
-    "Signed in as {name}": "Přihlášen jako {name}"
+    "Signed in as {name}": "Přihlášen jako {name}",
+    "This assignment opens on {when}.": "Toto zadání se otevře {when}.",
+    "This assignment is closed.": "Toto zadání je zavřené.",
+    "The closing time must be after the opening time.": "Zavření musí být po otevření.",
+    "Last name": "Příjmení",
+    "First name": "Jméno",
+    "Max": "Maximum",
+    "Percent": "Procenta",
+    "Grade": "Známka",
+    "Late": "Pozdě",
+    "Comment": "Komentář",
+    "Yes": "Ano",
+    "Working": "Pracuje"
 }
