@@ -22,6 +22,29 @@ function assignmentsUnlocked(string $assignmentId): bool
     return !empty($_SESSION['assignments_unlocked'][$assignmentId]);
 }
 
+/**
+ * Account check for an assignment of a login-only class (see Accounts::gates). Returns the roster entry
+ * of the logged-in student, or null when the assignment does not require a login. Not logged in, or not
+ * a member: `$problem` says why and the caller refuses.
+ */
+function accountAccess(array $assignment, ?string &$problem): ?array
+{
+    $problem = null;
+    if (!Accounts::gates($assignment)) {
+        return null;
+    }
+    $account = Accounts::current();
+    if ($account === null) {
+        $problem = 'login';
+        return null;
+    }
+    $member = Accounts::memberOf($account, $assignment);
+    if ($member === null) {
+        $problem = 'member';
+    }
+    return $member;
+}
+
 function unlockedVariant(string $assignmentId): ?string
 {
     $v = $_SESSION['assignments_unlocked'][$assignmentId] ?? null;
@@ -38,7 +61,7 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter'] && str_starts_wi
         redirect('/assignments/free');
     }
     $freeAssignment = Assignments::findByCode($freeCode);
-    if ($freeAssignment !== null && !empty($freeAssignment['published']) && ($freeAssignment['kind'] ?? 'written') === 'code') {
+    if ($freeAssignment !== null && !empty($freeAssignment['published']) && ($freeAssignment['kind'] ?? 'written') === 'code' && !Accounts::gates($freeAssignment)) {
         $_SESSION['assignments_free'][$freeAssignment['id']] = $freeAssignment['variant'];
         redirect('/assignments/free/' . rawurlencode($freeAssignment['id']));
     }
@@ -78,6 +101,16 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
     requireCsrf();
     $assignment = Assignments::findByCode((string)($_POST['code'] ?? ''));
     if ($assignment !== null && !empty($assignment['published'])) {
+        accountAccess($assignment, $problem);
+        if ($problem === 'login') {
+            $_SESSION['assignments_code_notice'] = I18n::ui('This class needs an account. Log in to continue.');
+            redirect('/');
+        }
+        if ($problem !== null) {
+            usleep(500000);
+            $_SESSION['assignments_code_error'] = true;
+            redirect('/');
+        }
         // The unlocked value is the variant letter the code belongs to.
         $_SESSION['assignments_unlocked'][$assignment['id']] = $assignment['variant'];
         redirect('/assignments/' . rawurlencode($assignment['id']));
@@ -124,7 +157,14 @@ if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'assignments')
     if ($assignment === null || empty($assignment['published'])) {
         notFound();
     }
-    if (!assignmentsUnlocked($assignmentId)) {
+    // A logged-in student who is on the roster opens the assignment without typing its code.
+    $account = Accounts::current();
+    $member = $account !== null ? Accounts::memberOf($account, $assignment) : null;
+    if ($member !== null && !assignmentsUnlocked($assignmentId)) {
+        $_SESSION['assignments_unlocked'][$assignmentId] = array_key_first($assignment['codes']) ?? 'A';
+    }
+    accountAccess($assignment, $problem);
+    if ($problem !== null || !assignmentsUnlocked($assignmentId)) {
         redirect('/');
     }
     $assignment = Assignments::getAssignment($assignmentId, unlockedVariant($assignmentId));
@@ -141,6 +181,8 @@ if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'assignments')
         'bodyClass' => 'page-exam',
         'lang' => $lang,
         'assignment' => $assignment,
+        'accountMember' => $member,
+        'accountLocked' => Accounts::gates($assignment),
         'i18n' => I18n::group($lang, 'exam.'),
     ]);
     exit;
@@ -156,11 +198,19 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
     if ($assignment === null || empty($assignment['published'])) {
         jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
     }
+    // Login-only class: the student is whoever the account is linked to, never someone chosen in the form.
+    $member = accountAccess($assignment, $problem);
+    if ($problem !== null) {
+        jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
+    }
     $resume = (string)($_POST['resume'] ?? '');
     $sub = $resume !== '' ? Assignments::getSubmission($assignmentId, $resume) : null;
     $isExam = Assignments::typeOf($assignment) === 'exam';
     // An exam attempt can only be resumed while it is unfinished. Classwork and homework can be reopened
     // any time (a finished one just shows read-only).
+    if ($sub !== null && $member !== null && ($sub['studentId'] ?? null) !== $member['id']) {
+        jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
+    }
     if ($sub !== null && ($sub['status'] === 'working' || !$isExam)) {
         // Resuming: the attempt's random id is the credential.
         $sid = $sub['id'];
@@ -178,6 +228,9 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
                     if ($member['id'] === (string)($_POST['student_id'] ?? '')) {
                         $student = $member + ['class' => $roster['class']];
                     }
+                }
+                if ($member !== null) {
+                    $student = $member; // {id, name, class}
                 }
                 if ($student === null) {
                     throw new StorageException(I18n::ui('Choose your name from the list.'));

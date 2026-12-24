@@ -9,6 +9,7 @@ import { useTheme, type ThemeMode } from '../theme';
 import { useAction, useLoad } from '../hooks';
 import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
+import { AccountsSettings } from './AccountsSettings';
 
 function Centered({ children, width = 360 }: { children: ReactNode; width?: number }) {
   return (
@@ -206,7 +207,7 @@ export function Recover({ onSession }: { onSession: (s: Session) => void }) {
   );
 }
 
-const SETTINGS_TABS = ['account', 'claude', 'personalization'] as const;
+const SETTINGS_TABS = ['account', 'claude', 'accounts', 'personalization'] as const;
 
 /** Settings: one tab per area, so new areas can be added without crowding the page. */
 export function Settings() {
@@ -225,6 +226,7 @@ export function Settings() {
           items={[
             { key: 'account', label: t('Account'), children: <AccountTab /> },
             { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
+            { key: 'accounts', label: t('Accounts'), children: <AccountsSettings /> },
             { key: 'personalization', label: t('Personalization'), children: <PersonalizationTab /> },
           ]}
         />

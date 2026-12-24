@@ -4,6 +4,7 @@ import { api, setCsrf, setUnauthorizedHandler, type Session } from './api';
 interface Nav {
   classes: { slug: string; title: string }[];
   toMark: number;
+  accountsEnabled?: boolean;
 }
 interface AppValue {
   session: Session;
