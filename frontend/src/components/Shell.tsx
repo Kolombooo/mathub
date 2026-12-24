@@ -49,7 +49,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
       to: '/newadmin/assignments',
       icon: <ClockCircleOutlined />,
       label: (
-        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {t('Assignments')}
           {nav.toMark > 0 && <Badge count={nav.toMark} overflowCount={999} />}
         </span>
@@ -69,7 +69,9 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
     icon: en.icon,
     label: (
       <Hint action={numberKey(i)}>
-        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>{en.label}</span>
+        <span className="nav-row">
+          <span className="nav-label">{en.label}</span>
+        </span>
       </Hint>
     ),
     onClick: () => go(en.to),
@@ -131,7 +133,7 @@ export function Shell(): ReactNode {
           </Drawer>
         </>
       ) : (
-        <Layout.Sider width={208} theme="light" className="app-sider" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'auto' }}>
+        <Layout.Sider width={232} theme="light" className="app-sider" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'auto' }}>
           <NavMenu />
         </Layout.Sider>
       )}
