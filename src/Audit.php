@@ -264,7 +264,7 @@ final class Audit
     }
 
     /**
-     * Newest first. Filters: kind (one of KINDS), user, q (substring of label/target/detail). Reads at most the last 4 MB.
+     * Newest first. Filters: kind (one of KINDS), user, q (substring of label/target/detail); the SPA filters client-side with DataTable. Reads at most the last 4 MB.
      *
      * @return array{entries: array<int,array>, total: int}
      */
@@ -304,6 +304,6 @@ final class Audit
         }
         fclose($fh);
         $rows = array_reverse($rows);
-        return ['entries' => array_slice($rows, max(0, $offset), max(1, min(500, $limit))), 'total' => count($rows)];
+        return ['entries' => array_slice($rows, max(0, $offset), max(1, min(5000, $limit))), 'total' => count($rows)];
     }
 }

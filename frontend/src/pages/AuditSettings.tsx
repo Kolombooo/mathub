@@ -1,5 +1,6 @@
-import { Card, Input, Select, Space, Table, Tag, Typography } from 'antd';
-import { useState } from 'react';
+import { Alert, Card, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { DataTable, type Col } from '../components/DataTable';
 import { useLoad } from '../hooks';
 import { useI18n } from '../i18n';
 
@@ -13,72 +14,56 @@ interface Entry {
   detail: string;
 }
 
-const KINDS = ['setting', 'class', 'student', 'assignment', 'paper', 'account'] as const;
+const KINDS = ['setting', 'class', 'student', 'assignment', 'paper', 'account'];
+const VERBS = ['create', 'update', 'delete'];
 const VERB_COLOR: Record<string, string> = { create: 'green', update: 'blue', delete: 'red' };
-const PAGE = 50;
 
-/** Settings → Audit log (superuser only): who changed what, newest first. */
+/** Settings → Audit log (superuser only): who changed what, newest first. Uses the shared DataTable filters. */
 export function AuditSettings() {
   const { t } = useI18n();
-  const [kind, setKind] = useState('');
-  const [user, setUser] = useState('');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
-  const qs = new URLSearchParams({ limit: String(PAGE), offset: String((page - 1) * PAGE), kind, user, q });
-  const { data, loading } = useLoad<{ entries: Entry[]; total: number; users: string[] }>(`audit?${qs}`, { pollMs: 10000 });
+  const { data, loading, error } = useLoad<{ entries: Entry[]; total: number; users: string[] }>('audit?limit=5000', { pollMs: 10000 });
   const kindLabel: Record<string, string> = {
     setting: t('Setting'), class: t('Class'), student: t('Student'), assignment: t('Assignment'), paper: t('Paper'), account: t('Account'),
   };
   const verbLabel: Record<string, string> = { create: t('Created'), update: t('Changed'), delete: t('Deleted') };
-  const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
+
+  const cols: Col<Entry>[] = [
+    { key: 'ts', title: t('When'), kind: 'date', width: 170, value: (r) => r.ts, render: (r) => dayjs.unix(r.ts).format('L LT') },
+    { key: 'user', title: t('Who'), kind: 'select', options: (data?.users ?? []).map((u) => ({ value: u, label: u })), width: 120 },
+    { key: 'kind', title: t('Area'), kind: 'select', options: KINDS.map((k) => ({ value: k, label: kindLabel[k] })), value: (r) => r.kind, render: (r) => kindLabel[r.kind] ?? r.kind, width: 130 },
+    {
+      key: 'verb',
+      title: t('Action'),
+      kind: 'select',
+      options: VERBS.map((v) => ({ value: v, label: verbLabel[v] })),
+      render: (r) => <Tag color={VERB_COLOR[r.verb]}>{verbLabel[r.verb] ?? r.verb}</Tag>,
+      width: 110,
+    },
+    { key: 'label', title: t('Target'), kind: 'text', value: (r) => r.label || r.target },
+    { key: 'detail', title: t('Details'), kind: 'text' },
+  ];
 
   return (
-    <Card title={t('Audit log')} style={{ maxWidth: 960 }}>
+    <Card title={t('Audit log')} style={{ maxWidth: 1100 }}>
       <Typography.Paragraph type="secondary">
         {t('A record of changes to settings, classes, students, assignments, papers and accounts. Passwords, student names and record text are never stored here.')}
       </Typography.Paragraph>
-      <Space wrap style={{ marginBottom: 12 }}>
-        <Select
-          allowClear
-          placeholder={t('All areas')}
-          style={{ width: 160 }}
-          value={kind || undefined}
-          onChange={(v) => reset(setKind)(v ?? '')}
-          options={KINDS.map((k) => ({ value: k, label: kindLabel[k] }))}
-        />
-        <Select
-          allowClear
-          placeholder={t('All teachers')}
-          style={{ width: 160 }}
-          value={user || undefined}
-          onChange={(v) => reset(setUser)(v ?? '')}
-          options={(data?.users ?? []).map((u) => ({ value: u, label: u }))}
-        />
-        <Input.Search allowClear placeholder={t('Search')} style={{ width: 220 }} onSearch={reset(setQ)} />
-      </Space>
-      <Table<Entry>
-        size="small"
-        rowKey={(r) => `${r.ts}-${r.kind + r.verb}-${r.target}-${r.detail}`}
+      {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
+      <DataTable<Entry>
+        rows={data?.entries ?? []}
+        rowKey={(r) => `${r.ts}|${r.user}|${r.kind}|${r.verb}|${r.target}|${r.detail}`}
+        columns={cols}
         loading={loading && !data}
-        dataSource={data?.entries ?? []}
-        pagination={{ current: page, pageSize: PAGE, total: data?.total ?? 0, showSizeChanger: false, onChange: setPage, hideOnSinglePage: true }}
-        locale={{ emptyText: t('Nothing logged yet.') }}
-        columns={[
-          { title: t('When'), width: 150, render: (_: unknown, r) => new Date(r.ts * 1000).toLocaleString() },
-          { title: t('Who'), dataIndex: 'user', width: 110 },
-          {
-            title: t('What'),
-            width: 190,
-            render: (_: unknown, r) => (
-              <Space size={4}>
-                <Tag color={VERB_COLOR[r.verb]}>{verbLabel[r.verb] ?? r.verb}</Tag>
-                {kindLabel[r.kind] ?? r.kind}
-              </Space>
-            ),
-          },
-          { title: t('Target'), render: (_: unknown, r) => r.label || r.target },
-          { title: t('Details'), dataIndex: 'detail', ellipsis: true },
+        pageSize={50}
+        searchPlaceholder={t('Search the audit log')}
+        countLabel={(n) => t('{n} entries', { n })}
+        views={[
+          { value: 'all', label: t('All entries') },
+          { value: 'today', label: t('Today'), apply: (r) => r.filter((e) => dayjs.unix(e.ts).isSame(dayjs(), 'day')) },
+          { value: 'week', label: t('Last 7 days'), apply: (r) => r.filter((e) => dayjs.unix(e.ts).isAfter(dayjs().subtract(7, 'day'))) },
+          { value: 'deleted', label: t('Deletions'), apply: (r) => r.filter((e) => e.verb === 'delete') },
         ]}
+        empty={<Typography.Text type="secondary">{t('Nothing logged yet.')}</Typography.Text>}
       />
     </Card>
   );
