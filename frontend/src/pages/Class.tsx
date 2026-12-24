@@ -10,6 +10,7 @@ import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
 import { DeleteClassModal, LanguageSelect } from './Classes';
 import { Hint, Keys } from '../hotkeys';
+import { useTab } from '../defaultTabs';
 
 interface TopicRow {
   slug: string;
@@ -44,7 +45,7 @@ export function ClassPage() {
   const run = useAction();
   const { refreshNav, session } = useApp();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'topics' ? 'topics' : 'students';
+  const tab = useTab('class', params.get('tab')) as 'topics' | 'students';
   const { data, error, loading, reload } = useLoad<ClassData>(`classes/${enc(classSlug)}`);
   const [newTopic, setNewTopic] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -142,7 +143,7 @@ export function ClassPage() {
           { key: 'students', label: `${t('Students')}${data?.students != null ? ` (${data.students})` : ''}` },
         ]}
         activeTab={tab}
-        onTab={(k) => setParams(k === 'topics' ? { tab: 'topics' } : {})}
+        onTab={(k) => setParams({ tab: k })}
       />
       <Page>
         {tab === 'topics' ? (

@@ -166,7 +166,7 @@ export function AssignmentsPage() {
           }
         />
       </Page>
-      <NewAssignmentModal open={creating} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/newadmin/assignments/${enc(id)}`)} />
+      <NewAssignmentModal open={creating} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/newadmin/assignments/${enc(id)}?tab=setup`)} />
       <Modal
         open={!!removing}
         title={t('Delete assignment {name}?', { name: removing?.title ?? '' })}

@@ -104,7 +104,7 @@ export function Today() {
                       <div>{e.title}</div>
                       <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{e.state === 'ready' ? t('Ready, not published yet') : t('Needs a paper')}</div>
                     </div>
-                    <Button onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}`)}>{e.state === 'ready' ? t('Review') : t('Choose paper')}</Button>
+                    <Button onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}?tab=setup`)}>{e.state === 'ready' ? t('Review') : t('Choose paper')}</Button>
                   </div>
                 ))}
               </Card>
@@ -117,7 +117,7 @@ export function Today() {
           </Space>
         )}
       </Page>
-      <NewAssignmentModal open={newAssignment} onClose={() => setNewAssignment(false)} onCreated={(id) => navigate(`/newadmin/assignments/${enc(id)}`)} />
+      <NewAssignmentModal open={newAssignment} onClose={() => setNewAssignment(false)} onCreated={(id) => navigate(`/newadmin/assignments/${enc(id)}?tab=setup`)} />
       <span hidden>
         <Badge count={nav.toMark} />
         {reload.length}
