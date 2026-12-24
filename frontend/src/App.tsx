@@ -16,6 +16,7 @@ import { PaperBuilder } from './pages/PaperBuilder';
 import { AssignmentsPage } from './pages/Assignments';
 import { AssignmentPage } from './pages/Assignment';
 import { MarkingPage } from './pages/Marking';
+import { AccountsPage } from './pages/Accounts';
 
 export function App({ initial }: { initial: Session }) {
   const [session, setSessionState] = useState<Session>(initial);
@@ -54,6 +55,7 @@ export function App({ initial }: { initial: Session }) {
             <Route path="/newadmin/papers/:paperId" element={<PaperBuilder />} />
             <Route path="/newadmin/assignments" element={<AssignmentsPage />} />
             <Route path="/newadmin/assignments/:assignmentId" element={<AssignmentPage />} />
+            <Route path="/newadmin/accounts" element={<AccountsPage />} />
             <Route path="/newadmin/storage" element={<StoragePage />} />
             <Route path="/newadmin/settings" element={<Settings />} />
             <Route path="/newadmin/account" element={<Navigate to="/newadmin/settings" replace />} />

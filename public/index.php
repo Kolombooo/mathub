@@ -77,6 +77,9 @@ $decoded = array_map('rawurldecode', $segments);
 // /newadmin: Ant Design teacher dashboard (SPA shell + JSON API), see src/routes/newadmin.php.
 require dirname(__DIR__) . '/src/routes/newadmin.php';
 
+// Student accounts (sign up / log in / log out), only active when the teacher enabled them.
+require dirname(__DIR__) . '/src/routes/accounts_public.php';
+
 // ---------------------------------------------------------------------
 // Public routes
 // ---------------------------------------------------------------------
@@ -85,7 +88,18 @@ if ($method === 'GET' && $path === '/') {
     $lang = I18n::defaultLang();
     $codeError = !empty($_SESSION['assignments_code_error']);
     unset($_SESSION['assignments_code_error']);
-    View::render('home', ['title' => I18n::t($lang, 'breadcrumb.classes'), 'lang' => $lang, 'classes' => Storage::listClasses(), 'codeError' => $codeError]);
+    $account = Accounts::current();
+    $codeNotice = $_SESSION['assignments_code_notice'] ?? null;
+    unset($_SESSION['assignments_code_notice']);
+    View::render('home', [
+        'title' => I18n::t($lang, 'breadcrumb.classes'),
+        'lang' => $lang,
+        'classes' => Storage::listClasses(),
+        'codeError' => $codeError,
+        'codeNotice' => $codeNotice,
+        'account' => $account,
+        'myAssignments' => $account !== null ? Accounts::assignmentsFor($account) : [],
+    ]);
     exit;
 }
 

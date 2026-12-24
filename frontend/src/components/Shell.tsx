@@ -5,6 +5,7 @@ import {
   FileTextOutlined,
   DatabaseOutlined,
   HomeOutlined,
+  IdcardOutlined,
   LogoutOutlined,
   MenuOutlined,
   UserOutlined,
@@ -25,7 +26,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const p = loc.pathname;
   const classMatch = p.match(/^\/newadmin\/classes\/([^/]+)/);
-  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/assignments') ? 'assignments' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/storage') ? 'storage' : p.startsWith('/newadmin/settings') ? 'settings' : '';
+  const selected = p === '/newadmin' ? 'today' : classMatch ? `class:${decodeURIComponent(classMatch[1])}` : p.startsWith('/newadmin/classes') ? 'classes' : p.startsWith('/newadmin/assignments') ? 'assignments' : p.startsWith('/newadmin/papers') ? 'papers' : p.startsWith('/newadmin/accounts') ? 'accounts' : p.startsWith('/newadmin/storage') ? 'storage' : p.startsWith('/newadmin/settings') ? 'settings' : '';
 
   const go = (to: string) => {
     navigate(to);
@@ -52,6 +53,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
       onClick: () => go('/newadmin/assignments'),
     },
     { key: 'papers', icon: <FileTextOutlined />, label: t('Papers'), onClick: () => go('/newadmin/papers') },
+    ...(nav.accountsEnabled ? [{ key: 'accounts', icon: <IdcardOutlined />, label: t('Accounts'), onClick: () => go('/newadmin/accounts') }] : []),
   ];
 
   const bottomItems = [

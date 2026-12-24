@@ -28,6 +28,17 @@ $themeToggle = static function (string $class): string {
     <a class="brand" href="/"><?= View::tr('MatHub') ?></a>
     <nav>
         <?= $themeToggle('theme-toggle theme-toggle-compact') ?>
+        <?php if (Accounts::isEnabled()): ?>
+            <?php if (($navAccount = Accounts::current()) !== null): ?>
+                <form method="post" action="/account/logout" class="inline-form">
+                    <?= Csrf::field() ?>
+                    <span class="nav-account"><?= View::e($navAccount['email']) ?></span>
+                    <button type="submit" class="link-button"><?= View::tr('Log out') ?></button>
+                </form>
+            <?php else: ?>
+                <a href="/account/login"><?= View::tr('Log in') ?></a>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if (Auth::isLoggedIn()): ?>
             <a href="/newadmin"><?= View::tr('Teacher panel') ?></a>
         <?php else: ?>

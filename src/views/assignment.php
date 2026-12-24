@@ -29,12 +29,15 @@
             <p class="empty"><?= View::e(I18n::t($lang, 'exam.intro_return')) ?></p>
             <?php endif; ?>
             <?php $roster = Assignments::rosterOf($assignment); ?>
-            <?php if ($roster !== null): ?>
+            <?php if ($roster !== null && !empty($accountLocked) && !empty($accountMember)): ?>
+            <input type="hidden" name="student_id" value="<?= View::e($accountMember['id']) ?>">
+            <p><?= View::tr('Signed in as {name}', ['name' => $accountMember['name']]) ?></p>
+            <?php elseif ($roster !== null): ?>
             <label><?= View::e(I18n::t($lang, 'exam.student')) ?>
                 <select name="student_id" required>
                     <option value=""><?= View::e(I18n::t($lang, 'exam.choose_student')) ?></option>
                     <?php foreach ($roster['students'] as $member): ?>
-                        <option value="<?= View::e($member['id']) ?>"><?= View::e($member['name']) ?></option>
+                        <option value="<?= View::e($member['id']) ?>"<?= (!empty($accountMember) && $accountMember['id'] === $member['id']) ? ' selected' : '' ?>><?= View::e($member['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>

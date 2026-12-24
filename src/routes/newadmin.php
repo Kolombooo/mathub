@@ -426,7 +426,7 @@ try {
         foreach (Assignments::allAssignments() as $e) {
             $toMark += Assignments::submissionStats($e['id'])['toMark'];
         }
-        na_out(['classes' => Storage::listClasses(), 'toMark' => $toMark]);
+        na_out(['classes' => Storage::listClasses(), 'toMark' => $toMark, 'accountsEnabled' => Accounts::isEnabled()]);
     }
 
     if ($n === 1 && $api[0] === 'storage' && $method === 'GET') {
@@ -481,6 +481,85 @@ try {
         }
         usort($queue, fn($a, $b) => ($a['oldestAt'] ?? PHP_INT_MAX) <=> ($b['oldestAt'] ?? PHP_INT_MAX));
         na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish]);
+    }
+
+    // ---- Student accounts ----------------------------------------------------------------------
+    // Settings (on/off, login-only classes) and the account list. Linking an account to a student
+    // reads the encrypted student list, so it needs the records to be unlocked. Password hashes
+    // never leave Accounts.
+    if ($api[0] === 'accounts') {
+        if ($n === 1 && $method === 'GET') {
+            $gated = Accounts::gatedClasses();
+            $titles = [];
+            $classes = [];
+            foreach (Storage::listClasses() as $c) {
+                $titles[$c['slug']] = $c['title'];
+                $classes[] = ['slug' => $c['slug'], 'title' => $c['title'], 'requireLogin' => in_array($c['slug'], $gated, true)];
+            }
+            $names = []; // class => [studentId => name], only while unlocked
+            $rows = [];
+            foreach (Accounts::all() as $a) {
+                $link = null;
+                if (is_array($a['link'] ?? null)) {
+                    $cls = (string)$a['link']['class'];
+                    $sid = (string)$a['link']['studentId'];
+                    $name = null;
+                    if (Spr::isUnlocked() && isset($titles[$cls])) {
+                        if (!isset($names[$cls])) {
+                            $names[$cls] = [];
+                            try {
+                                foreach (Spr::listStudents($cls) as $st) {
+                                    $names[$cls][$st['id']] = $st['name'];
+                                }
+                            } catch (StorageException $e) {
+                            }
+                        }
+                        $name = $names[$cls][$sid] ?? null;
+                    }
+                    $link = ['class' => $cls, 'classTitle' => $titles[$cls] ?? null, 'studentId' => $sid, 'studentName' => $name];
+                }
+                $rows[] = [
+                    'id' => $a['id'],
+                    'email' => $a['email'],
+                    'method' => !empty($a['passwordHash']) ? (!empty($a['oauth']) ? 'both' : 'password') : 'oauth',
+                    'createdAt' => (int)($a['createdAt'] ?? 0),
+                    'lastLoginAt' => $a['lastLoginAt'] ?? null,
+                    'link' => $link,
+                ];
+            }
+            na_out(['enabled' => Accounts::isEnabled(), 'classes' => $classes, 'accounts' => $rows, 'sprUnlocked' => Spr::isUnlocked()]);
+        }
+        if ($n === 2 && $api[1] === 'settings' && $method === 'PUT') {
+            Accounts::setEnabled(!empty($in['enabled']));
+            na_out(['ok' => true]);
+        }
+        if ($n === 3 && $api[1] === 'classes' && $method === 'PUT') {
+            [$classSlug] = na_class($api[2]);
+            Accounts::setClassGated($classSlug, !empty($in['requireLogin']));
+            na_out(['ok' => true]);
+        }
+        if ($n === 2 && $method === 'DELETE') {
+            Accounts::delete(na_slug($api[1]));
+            na_out(['ok' => true]);
+        }
+        if ($n === 3 && $api[2] === 'link' && $method === 'PUT') {
+            $id = na_slug($api[1]);
+            if (Accounts::get($id) === null) {
+                na_err(I18n::ui('Account not found.'), 404);
+            }
+            if (empty($in['class'])) {
+                Accounts::link($id, null, null);
+                na_out(['ok' => true]);
+            }
+            na_locked();
+            [$classSlug] = na_class(na_str($in, 'class'));
+            $studentId = na_str($in, 'studentId');
+            if (Spr::getStudent($classSlug, $studentId) === null) {
+                na_err(I18n::ui('Student not found.'), 404);
+            }
+            Accounts::link($id, $classSlug, $studentId);
+            na_out(['ok' => true]);
+        }
     }
 
     // ---- Classes -----------------------------------------------------------------------------

@@ -1,0 +1,58 @@
+<?php
+// Student accounts: sign up, log in/out. Included from public/index.php (shares $method, $decoded,
+// redirect(), requireCsrf(), notFound()). Everything here is a 404 while the teacher has accounts switched off.
+// No email verification; passwords are hashed in Accounts. The page for logged-in students is the home page.
+
+if ($decoded === [] || $decoded[0] !== 'account') {
+    return;
+}
+if (!Accounts::isEnabled()) {
+    notFound();
+}
+
+$accountPage = function (string $template, array $vars = []) {
+    $lang = I18n::defaultLang();
+    View::render($template, $vars + ['lang' => $lang, 'title' => I18n::ui('Student account'), 'bodyClass' => 'page-account']);
+    exit;
+};
+
+if (count($decoded) === 2 && in_array($decoded[1], ['login', 'register'], true)) {
+    $kind = $decoded[1];
+    if (Accounts::current() !== null) {
+        redirect('/');
+    }
+    if ($method === 'GET') {
+        $accountPage('account_' . $kind, ['error' => null, 'email' => '', 'notice' => $_SESSION['account_notice'] ?? null]);
+    }
+    if ($method === 'POST') {
+        requireCsrf();
+        $email = (string)($_POST['email'] ?? '');
+        $password = (string)($_POST['password'] ?? '');
+        try {
+            if ($kind === 'register') {
+                if ($password !== (string)($_POST['password2'] ?? '')) {
+                    throw new StorageException(I18n::ui('The passwords do not match.'));
+                }
+                $id = Accounts::register($email, $password);
+            } else {
+                $id = Accounts::verify($email, $password);
+                if ($id === null) {
+                    throw new StorageException(I18n::ui('Wrong email or password, or too many attempts. Try again later.'));
+                }
+            }
+        } catch (StorageException $e) {
+            $accountPage('account_' . $kind, ['error' => $e->getMessage(), 'email' => $email, 'notice' => null]);
+        }
+        Accounts::login($id);
+        unset($_SESSION['account_notice']);
+        redirect('/');
+    }
+}
+
+if ($method === 'POST' && $decoded === ['account', 'logout']) {
+    requireCsrf();
+    Accounts::logout();
+    redirect('/');
+}
+
+notFound();
