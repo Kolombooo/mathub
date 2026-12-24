@@ -182,7 +182,7 @@ if ($method === 'GET' && count($decoded) === 2 && $decoded[0] === 'assignments')
         'lang' => $lang,
         'assignment' => $assignment,
         'accountMember' => $member,
-        'accountLocked' => Accounts::gates($assignment),
+        'accountName' => $account !== null && Assignments::rosterOf($assignment) === null ? trim((string)($account['link']['name'] ?? '')) : '',
         'i18n' => I18n::group($lang, 'exam.'),
     ]);
     exit;
@@ -199,7 +199,11 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
         jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
     }
     // Login-only class: the student is whoever the account is linked to, never someone chosen in the form.
-    $member = accountAccess($assignment, $problem);
+    accountAccess($assignment, $problem);
+    $account = Accounts::current();
+    // A logged-in student who is on the roster (or, for a free-name assignment, has a known name) is never asked who they are.
+    $member = $account !== null ? Accounts::memberOf($account, $assignment) : null;
+    $accountName = $account !== null && Assignments::rosterOf($assignment) === null ? trim((string)($account['link']['name'] ?? '')) : '';
     if ($problem !== null) {
         jsonResponse(['ok' => false, 'error' => 'unavailable'], 403);
     }
@@ -224,9 +228,9 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
             $student = null;
             $roster = Assignments::rosterOf($assignment);
             if ($roster !== null) {
-                foreach ($roster['students'] as $member) {
-                    if ($member['id'] === (string)($_POST['student_id'] ?? '')) {
-                        $student = $member + ['class' => $roster['class']];
+                foreach ($roster['students'] as $rosterStudent) {
+                    if ($rosterStudent['id'] === (string)($_POST['student_id'] ?? '')) {
+                        $student = $rosterStudent + ['class' => $roster['class']];
                     }
                 }
                 if ($member !== null) {
@@ -240,6 +244,8 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
             $last = (string)($_POST['last_name'] ?? '');
             if ($student !== null) {
                 [$first, $last] = Assignments::splitName((string)$student['name']);
+            } elseif ($accountName !== '') {
+                [$first, $last] = Assignments::splitName($accountName);
             }
             // Someone coming back (new browser, cleared storage): find their attempt by name.
             $sub = Assignments::findSubmissionFor($assignment, $first, $last, $student);

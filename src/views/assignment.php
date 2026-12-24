@@ -29,7 +29,7 @@
             <p class="empty"><?= View::e(I18n::t($lang, 'exam.intro_return')) ?></p>
             <?php endif; ?>
             <?php $roster = Assignments::rosterOf($assignment); ?>
-            <?php if ($roster !== null && !empty($accountLocked) && !empty($accountMember)): ?>
+            <?php if ($roster !== null && !empty($accountMember)): ?>
             <input type="hidden" name="student_id" value="<?= View::e($accountMember['id']) ?>">
             <p><?= View::tr('Signed in as {name}', ['name' => $accountMember['name']]) ?></p>
             <?php elseif ($roster !== null): ?>
@@ -41,6 +41,8 @@
                     <?php endforeach; ?>
                 </select>
             </label>
+            <?php elseif (!empty($accountName)): ?>
+            <p><?= View::tr('Signed in as {name}', ['name' => $accountName]) ?></p>
             <?php else: ?>
             <label><?= View::e(I18n::t($lang, 'exam.first_name')) ?>
                 <input type="text" name="first_name" required maxlength="80" autocomplete="off">

@@ -1,5 +1,9 @@
 /** Czech translations. The English text is the key (see i18n.tsx); anything missing falls back to English. */
 export const cs: Record<string, string> = {
+  'Set password': 'Nastavit heslo',
+  'Set a new password for {email}': 'Nastavit nové heslo pro {email}',
+  'At least 8 characters': 'Alespoň 8 znaků',
+  'Tell the student the new password yourself.': 'Nové heslo studentovi sdělte sami.',
   'Accounts': 'Účty',
   'OAuth': 'OAuth',
   'Password and OAuth': 'Heslo a OAuth',

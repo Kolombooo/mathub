@@ -542,6 +542,18 @@ try {
             Accounts::delete(na_slug($api[1]));
             na_out(['ok' => true]);
         }
+        if ($n === 3 && $api[2] === 'password' && $method === 'PUT') {
+            $id = na_slug($api[1]);
+            if (Accounts::get($id) === null) {
+                na_err(I18n::ui('Account not found.'), 404);
+            }
+            try {
+                Accounts::setPassword($id, na_str($in, 'password'));
+            } catch (StorageException $e) {
+                na_err($e->getMessage(), 422, ['field' => 'password']);
+            }
+            na_out(['ok' => true]);
+        }
         if ($n === 3 && $api[2] === 'link' && $method === 'PUT') {
             $id = na_slug($api[1]);
             if (Accounts::get($id) === null) {
@@ -554,10 +566,12 @@ try {
             na_locked();
             [$classSlug] = na_class(na_str($in, 'class'));
             $studentId = na_str($in, 'studentId');
-            if (Spr::getStudent($classSlug, $studentId) === null) {
+            $student = Spr::getStudent($classSlug, $studentId);
+            if ($student === null) {
                 na_err(I18n::ui('Student not found.'), 404);
             }
-            Accounts::link($id, $classSlug, $studentId);
+            // The name is kept so the student is not asked for it on free-name assignments (the list is encrypted).
+            Accounts::link($id, $classSlug, $studentId, (string)$student['name']);
             na_out(['ok' => true]);
         }
     }

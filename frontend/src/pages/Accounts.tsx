@@ -1,4 +1,4 @@
-import { Alert, Button, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { api, enc } from '../api';
 import { DataTable, type Col } from '../components/DataTable';
@@ -27,6 +27,7 @@ export function AccountsPage() {
   const run = useAction();
   const { data, error, loading, reload } = useLoad<AccountsData>('accounts', { pollMs: 5000 });
   const [linking, setLinking] = useState<AccountRow | null>(null);
+  const [resetting, setResetting] = useState<AccountRow | null>(null);
 
   const methodLabel = (m: AccountRow['method']) => (m === 'oauth' ? t('OAuth') : m === 'both' ? t('Password and OAuth') : t('Password'));
   const cols: Col<AccountRow>[] = [
@@ -58,6 +59,7 @@ export function AccountsPage() {
       render: (r) => (
         <Space size={12}>
           <a onClick={() => setLinking(r)}>{r.link ? t('Change student') : t('Assign student')}</a>
+          <a onClick={() => setResetting(r)}>{t('Set password')}</a>
           <Popconfirm
             title={t('Delete this account?')}
             description={t('The student can sign up again. Their submissions are kept.')}
@@ -97,6 +99,7 @@ export function AccountsPage() {
           empty={<p>{t('No accounts yet. Students create one on the home page once accounts are enabled.')}</p>}
         />
       </Page>
+      {resetting && <PasswordModal account={resetting} onClose={() => setResetting(null)} />}
       {linking && data && <LinkModal account={linking} data={data} onClose={() => setLinking(null)} onDone={() => { setLinking(null); reload(); }} />}
     </>
   );
@@ -157,6 +160,25 @@ function LinkModal({ account, data, onClose, onDone }: { account: AccountRow; da
           placeholder={t('Choose a student')}
         />
       </Space>
+    </Modal>
+  );
+}
+
+function PasswordModal({ account, onClose }: { account: AccountRow; onClose: () => void }) {
+  const { t } = useI18n();
+  const run = useAction();
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const r = await run(() => api.put(`accounts/${enc(account.id)}/password`, { password: pw }), t('Password changed.'));
+    setBusy(false);
+    if (r.ok) onClose();
+  };
+  return (
+    <Modal open title={t('Set a new password for {email}', { email: account.email })} okText={t('Change password')} cancelText={t('Cancel')} okButtonProps={{ disabled: pw.length < 8, loading: busy }} onOk={save} onCancel={onClose}>
+      <Input.Password autoFocus autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} onPressEnter={() => pw.length >= 8 && save()} placeholder={t('At least 8 characters')} maxLength={200} />
+      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>{t('Tell the student the new password yourself.')}</Typography.Paragraph>
     </Modal>
   );
 }
