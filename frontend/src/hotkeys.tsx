@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
 /* ---------- Actions and their default keys ---------- */
 
@@ -207,7 +207,7 @@ export function Hint({ action, children }: { action: string | null | undefined |
   const combo = p.keys[action] ?? BY_ID[action]?.def;
   if (!combo) return <>{children}</>;
   const child = children as ReactElement<{ children?: ReactNode }>;
-  return cloneElement(child, undefined, <>{child.props.children}<Keycaps combo={combo} /></>);
+  return cloneElement(child, undefined, ...Children.toArray(child.props.children), <Keycaps key="keycaps" combo={combo} />);
 }
 
 /** Key caps on their own (for places where there is no button to wrap). */

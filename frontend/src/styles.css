@@ -69,19 +69,26 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
 
 .kbd-hint { font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-/* Key caps (shortcut hints) */
+/* Key caps (shortcut hints): quiet outline, symbol in the outline colour */
 .kbd-hint { display: none; }
-.keycaps { display: inline-flex; gap: 3px; margin-inline-start: 8px; vertical-align: middle; align-items: center; font-weight: 400; }
+.keycaps { display: inline-flex; gap: 3px; margin-inline-start: 2px; align-items: center; align-self: center; flex-shrink: 0; font-weight: 400; line-height: 0; }
 .keycap {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
-  font: 500 11px/1 -apple-system, 'Segoe UI', Roboto, sans-serif; color: #f2f2f4;
-  background: #2a2a2e; border-radius: 5px; box-shadow: 0 2px 0 #0b0b0d, inset 0 0 0 1px rgba(255,255,255,.08);
+  min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
+  font: 500 10.5px/1 -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ant-color-text-quaternary, rgba(128,128,128,.6)); border: 1px solid currentColor; border-radius: 5px; background: transparent;
 }
-[data-theme='dark'] .keycap, .dark .keycap { background: #46464c; box-shadow: 0 2px 0 #1a1a1d, inset 0 0 0 1px rgba(255,255,255,.1); }
-.ant-menu-title-content > span > .keycaps { margin-inline-start: auto; }
-.ant-tabs-tab .keycap { height: 18px; min-width: 18px; font-size: 10px; }
+/* On solid blue buttons: white at 70% */
+.ant-btn-primary:not(.ant-btn-background-ghost) .keycap { color: rgba(255, 255, 255, .7); }
+.ant-btn > .keycaps { margin-inline-start: -2px; }
+.ant-tabs-tab .keycaps { margin-inline-start: 6px; }
+.ant-btn > .keycaps { transform: translateY(-1px); }
 .hide-key-hints .keycaps { display: none; }
+/* Sidebar: names fade out when long, key caps stay in one column on the right */
+.ant-menu-title-content:has(> .nav-row) { display: block; }
+.nav-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.nav-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.nav-row .keycaps { margin-inline-start: 0; }
 /* Dialog buttons: Enter on the main button, Esc on the cancel button */
 .ant-modal-footer .ant-btn-primary:last-child::after,
 .ant-modal-confirm-btns .ant-btn-primary:last-child::after { content: '↵'; }
@@ -91,9 +98,10 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
 .ant-modal-confirm-btns .ant-btn-primary:last-child::after,
 .ant-modal-footer .ant-btn-default:first-child::after,
 .ant-modal-confirm-btns .ant-btn-default:first-child::after {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; margin-inline-start: 8px; vertical-align: middle;
-  font: 500 11px/1 -apple-system, 'Segoe UI', Roboto, sans-serif; color: #f2f2f4; background: #2a2a2e; border-radius: 5px; box-shadow: 0 2px 0 #0b0b0d, inset 0 0 0 1px rgba(255,255,255,.08);
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; margin-inline-start: 8px; vertical-align: middle;
+  font: 500 10.5px/1 -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ant-color-text-quaternary, rgba(128,128,128,.6)); border: 1px solid currentColor; border-radius: 5px;
 }
+.ant-modal-footer .ant-btn-primary:last-child::after, .ant-modal-confirm-btns .ant-btn-primary:last-child::after { color: rgba(255, 255, 255, .7); }
 .hide-key-hints .ant-modal-footer .ant-btn::after, .hide-key-hints .ant-modal-confirm-btns .ant-btn::after { display: none; }
 .hide-hint-confirm .ant-modal-footer .ant-btn-primary::after, .hide-hint-confirm .ant-modal-confirm-btns .ant-btn-primary::after { display: none; }
 .hide-hint-cancel .ant-modal-footer .ant-btn-default::after, .hide-hint-cancel .ant-modal-confirm-btns .ant-btn-default::after { display: none; }
