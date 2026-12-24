@@ -72,6 +72,7 @@ export interface Session {
   sprUnlocked: boolean;
   recoveryPending: boolean;
   defaultPassword: boolean;
+  preferences?: import('./prefs').ServerPrefs;
 }
 
 export type AssignmentType = 'exam' | 'classwork' | 'homework';

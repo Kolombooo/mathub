@@ -3,9 +3,9 @@ import csCZ from 'antd/locale/cs_CZ';
 import enGB from 'antd/locale/en_GB';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
+import { updatePrefs, usePrefsStore } from './prefs';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-const KEY = 'newadmin-theme';
 
 interface ThemeValue {
   mode: ThemeMode;
@@ -17,15 +17,8 @@ const Ctx = createContext<ThemeValue>({ mode: 'system', setMode: () => {}, dark:
 /** Ant Design 4-style tokens: blue #1890ff, 2px radius, Roboto, 14px, #f0f2f5 canvas (as in the Figma file). */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { lang } = useI18n();
-  const [mode, setModeState] = useState<ThemeMode>(() => {
-    try {
-      const v = localStorage.getItem(KEY);
-      if (v === 'light' || v === 'dark' || v === 'system') return v;
-    } catch {
-      /* ignore */
-    }
-    return 'system';
-  });
+  const savedMode = usePrefsStore().theme;
+  const mode: ThemeMode = savedMode === 'light' || savedMode === 'dark' ? savedMode : 'system';
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -38,14 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.body.style.background = dark ? '#000' : '#f0f2f5';
   }, [dark]);
-  const setMode = (m: ThemeMode) => {
-    setModeState(m);
-    try {
-      localStorage.setItem(KEY, m);
-    } catch {
-      /* ignore */
-    }
-  };
+  const setMode = (m: ThemeMode) => updatePrefs({ theme: m });
   const value = useMemo(() => ({ mode, setMode, dark }), [mode, dark]);
   return (
     <Ctx.Provider value={value}>

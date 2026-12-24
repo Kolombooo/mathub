@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { setCsrf, type Session } from './api';
+import { loadPrefs } from './prefs';
 import { AppProvider } from './app-context';
 import { Shell } from './components/Shell';
 import { Settings, Login, Recover, RecoveryCode, SetPassword } from './pages/auth';
@@ -25,6 +26,7 @@ export function App({ initial }: { initial: Session }) {
   // Keep the API client's CSRF token in step with the session (it changes after logout/login).
   const setSession = (s: Session) => {
     setCsrf(s.csrf);
+    loadPrefs(s.authenticated ? s.preferences : {});
     setSessionState(s);
   };
 

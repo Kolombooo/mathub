@@ -1,18 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useEffect, type ReactNode } from 'react';
 import { cs } from './cs';
+import { updatePrefs, usePrefsStore } from './prefs';
 
 export type Lang = 'en' | 'cs';
-const KEY = 'newadmin-lang';
-
-export function initialLang(serverLang: string): Lang {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (saved === 'en' || saved === 'cs') return saved;
-  } catch {
-    /* storage unavailable */
-  }
-  return serverLang === 'en' ? 'en' : 'cs';
-}
 
 type Params = Record<string, string | number>;
 interface I18nValue {
@@ -28,16 +18,12 @@ interface I18nValue {
 const Ctx = createContext<I18nValue>(null as unknown as I18nValue);
 
 export function I18nProvider({ serverLang, children }: { serverLang: string; children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initialLang(serverLang));
-  const setLang = useCallback((l: Lang) => {
-    setLangState(l);
-    try {
-      localStorage.setItem(KEY, l);
-    } catch {
-      /* ignore */
-    }
-    document.documentElement.lang = l;
-  }, []);
+  const saved = usePrefsStore().lang;
+  const lang: Lang = saved === 'en' || saved === 'cs' ? saved : serverLang === 'en' ? 'en' : 'cs';
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const setLang = useCallback((l: Lang) => updatePrefs({ lang: l }), []);
   const value = useMemo<I18nValue>(() => {
     const locale = lang === 'cs' ? 'cs-CZ' : 'en-GB';
     const t = (text: string, params?: Params) => {

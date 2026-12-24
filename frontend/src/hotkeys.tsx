@@ -1,3 +1,4 @@
+import { getPrefs, subscribePrefs, updatePrefs } from './prefs';
 import { Children, cloneElement, isValidElement, useEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
 /* ---------- Actions and their default keys ---------- */
@@ -33,7 +34,7 @@ export const ACTIONS: ActionDef[] = [
 ];
 const BY_ID: Record<string, ActionDef> = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 
-/* ---------- Preferences (kept in this browser) ---------- */
+/* ---------- Preferences (kept on the server, see prefs.ts) ---------- */
 
 export interface Prefs {
   /** Master switch for the key hints. */
@@ -42,17 +43,17 @@ export interface Prefs {
   /** Hints switched off one by one. */
   hidden: Record<string, boolean>;
 }
-const STORE = 'newadmin-shortcuts';
-let prefs: Prefs = load();
-const listeners = new Set<() => void>();
-
-function load(): Prefs {
-  try {
-    const p = JSON.parse(localStorage.getItem(STORE) ?? '{}');
-    return { show: p.show !== false, keys: p.keys ?? {}, hidden: p.hidden ?? {} };
-  } catch {
-    return { show: true, keys: {}, hidden: {} };
+let cachedSrc: object | undefined;
+let prefs: Prefs = { show: true, keys: {}, hidden: {} };
+/** The shortcut preferences from the server store; the object is only rebuilt when the stored one changes. */
+function current(): Prefs {
+  const src = getPrefs().shortcuts;
+  if (src !== cachedSrc) {
+    cachedSrc = src;
+    prefs = { show: src?.show !== false, keys: src?.keys ?? {}, hidden: src?.hidden ?? {} };
+    applyBody();
   }
+  return prefs;
 }
 function applyBody() {
   const c = document.body.classList;
@@ -60,28 +61,15 @@ function applyBody() {
   c.toggle('hide-hint-confirm', !!prefs.hidden.confirm);
   c.toggle('hide-hint-cancel', !!prefs.hidden.cancel);
 }
-applyBody();
+subscribePrefs(() => current());
 
 export function setPrefs(next: Prefs) {
-  prefs = next;
-  try {
-    localStorage.setItem(STORE, JSON.stringify(next));
-  } catch {
-    /* storage unavailable */
-  }
-  applyBody();
-  listeners.forEach((l) => l());
+  updatePrefs({ shortcuts: next });
 }
 export function usePrefs(): Prefs {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => prefs,
-  );
+  return useSyncExternalStore(subscribePrefs, current);
 }
-export const comboOf = (id: string): string => prefs.keys[id] ?? BY_ID[id]?.def ?? '';
+export const comboOf = (id: string): string => current().keys[id] ?? BY_ID[id]?.def ?? '';
 
 /* ---------- Key matching and display ---------- */
 

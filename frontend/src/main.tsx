@@ -7,12 +7,14 @@ import { App } from './App';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { api, setCsrf, type Session } from './api';
+import { loadPrefs } from './prefs';
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 api
   .get<Session>('session')
   .then((s) => {
     setCsrf(s.csrf);
+    loadPrefs(s.preferences);
     root.render(
       <React.StrictMode>
         <I18nProvider serverLang={s.lang}>
