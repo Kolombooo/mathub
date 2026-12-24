@@ -13,6 +13,7 @@ import { copyText, fmtClock, fmtDuration, fmtScore } from '../util';
 import { StatusDot, RosterPicker, useTypeLabel } from './Assignments';
 import { KIND_COLOR, variantLabel } from './Papers';
 import { App as AntApp } from 'antd';
+import { Hint, Keys } from '../hotkeys';
 
 interface AssignmentData {
   assignment: AssignmentSummary & {
@@ -126,7 +127,9 @@ export function AssignmentPage() {
 
   return (
     <>
+      <Keys map={{ 'ctrl+s': tab !== 'results' && !saving ? () => void save(null) : undefined }} />
       <PageHeader
+        backDisabled={dirty}
         crumbs={[{ title: t('Assignments'), to: '/newadmin/assignments' }, { title: assignment.title }]}
         title={assignment.title}
         tag={headTag}
@@ -159,9 +162,11 @@ export function AssignmentPage() {
                   </Button>
                 </Dropdown>
                 {dirty && <span style={{ color: '#faad14' }}>{t('Unsaved changes')}</span>}
-                <Button loading={saving} onClick={() => save(null)}>
-                  {assignment.published ? t('Save') : t('Save draft')}
-                </Button>
+                <Hint keys="ctrl+s">
+                  <Button loading={saving} onClick={() => save(null)}>
+                    {assignment.published ? t('Save') : t('Save draft')}
+                  </Button>
+                </Hint>
                 {assignment.published ? (
                   <Button danger onClick={() => save(false)}>{t('Unpublish')}</Button>
                 ) : (
@@ -637,6 +642,7 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Keys map={{ m: counts.submitted > 0 ? markNext : undefined }} />
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         {draftCount > 0 && (
           <Button
@@ -860,9 +866,11 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
             ))}
             <Button icon={<ExportOutlined />} htmlType="submit">{t('Export {n}', { n: selected.length })}</Button>
           </form>
-          <Button type="primary" onClick={markNext} disabled={counts.submitted === 0}>
-            {t('Mark next')}
-          </Button>
+          <Hint keys="m">
+            <Button type="primary" onClick={markNext} disabled={counts.submitted === 0}>
+              {t('Mark next')}
+            </Button>
+          </Hint>
         </div>
       )}
     </Space>

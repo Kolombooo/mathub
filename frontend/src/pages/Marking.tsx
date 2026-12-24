@@ -10,6 +10,7 @@ import { highlightPython } from '../highlight';
 import { fmtClock, fmtDuration, fmtScore } from '../util';
 import { AssignModal } from './Assignment';
 import { App as AntApp } from 'antd';
+import { Hint, Keys } from '../hotkeys';
 
 interface MarkData {
   assignment: { id: string; title: string; variantKeys: string[]; kind: string; type: string };
@@ -134,15 +135,26 @@ export function MarkingPage() {
 
   return (
     <div style={{ minHeight: '100vh' }}>
+      <Keys
+        map={{
+          backspace: () => confirmLeave(() => navigate(back)),
+          arrowleft: prev ? () => confirmLeave(() => goto(prev)) : undefined,
+          arrowright: next ? () => confirmLeave(() => goto(next)) : undefined,
+          'ctrl+s': working || saving ? undefined : () => void save('save'),
+          'ctrl+enter': working || saving || sub.status === 'marked' ? undefined : () => void save('mark'),
+        }}
+      />
       <div style={{ background: 'var(--ant-color-bg-container, #fff)', borderBottom: '1px solid var(--ant-color-split)', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', position: 'sticky', top: 0, zIndex: 10 }}>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => confirmLeave(() => navigate(back))}>
-          {t('Results')}
-        </Button>
+        <Hint keys="backspace">
+          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => confirmLeave(() => navigate(back))}>
+            {t('Results')}
+          </Button>
+        </Hint>
         <Typography.Text strong style={{ fontSize: 16 }}>{data.assignment.title}</Typography.Text>
         <div style={{ flex: 1 }} />
         {pos != null && <Typography.Text type="secondary">{t('{a} of {b} to mark', { a: pos + 1, b: data.queue.length })}</Typography.Text>}
-        <Button disabled={!prev} onClick={() => prev && confirmLeave(() => goto(prev))}>{t('Previous')}</Button>
-        <Button disabled={!next} onClick={() => next && confirmLeave(() => goto(next))}>{t('Next')}</Button>
+        <Hint keys="arrowleft"><Button disabled={!prev} onClick={() => prev && confirmLeave(() => goto(prev))}>{t('Previous')}</Button></Hint>
+        <Hint keys="arrowright"><Button disabled={!next} onClick={() => next && confirmLeave(() => goto(next))}>{t('Next')}</Button></Hint>
       </div>
       <div className="mark-layout" style={{ padding: mobile ? 12 : 16 }}>
         {!mobile && (
@@ -257,13 +269,13 @@ export function MarkingPage() {
               <div style={{ color: 'var(--ant-color-text-tertiary)', marginBottom: 12 }}>{t('{a} of {b} scored', { a: scored, b: data.questions.length })}</div>
               {sub.status === 'marked' ? (
                 <Space direction="vertical" style={{ width: '100%' }}>
-                  <Button type="primary" block loading={saving} onClick={() => save('save')}>{t('Save')}</Button>
+                  <Hint keys="ctrl+s" placement="left"><Button type="primary" block loading={saving} onClick={() => save('save')}>{t('Save')}</Button></Hint>
                   <Button block loading={saving} onClick={() => save('unmark')}>{t('Save and reopen')}</Button>
                 </Space>
               ) : (
                 <Space direction="vertical" style={{ width: '100%' }}>
-                  <Button type="primary" block loading={saving} onClick={() => save('mark')}>{t('Save, mark and go to next')}</Button>
-                  <Button block loading={saving} onClick={() => save('save')}>{t('Save')}</Button>
+                  <Hint keys="ctrl+enter" placement="left"><Button type="primary" block loading={saving} onClick={() => save('mark')}>{t('Save, mark and go to next')}</Button></Hint>
+                  <Hint keys="ctrl+s" placement="left"><Button block loading={saving} onClick={() => save('save')}>{t('Save')}</Button></Hint>
                 </Space>
               )}
             </Card>

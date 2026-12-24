@@ -8,6 +8,7 @@ import { Page, PageHeader } from '../components/PageHeader';
 import { NewAssignmentModal } from './Assignments';
 import { useState } from 'react';
 import { useApp } from '../app-context';
+import { Hint, Keys } from '../hotkeys';
 
 interface TodayData {
   now: number;
@@ -33,6 +34,7 @@ export function Today() {
 
   return (
     <>
+      <Keys map={{ n: () => setNewAssignment(true) }} />
       <PageHeader
         title={t('Today')}
         subtitle={new Date().toLocaleDateString(lang === 'cs' ? 'cs-CZ' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
@@ -41,9 +43,11 @@ export function Today() {
             <Button icon={<PlusOutlined />} onClick={() => navigate('/newadmin/classes')}>
               {t('New material')}
             </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewAssignment(true)}>
-              {t('New assignment')}
-            </Button>
+            <Hint keys="n">
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewAssignment(true)}>
+                {t('New assignment')}
+              </Button>
+            </Hint>
           </Space>
         }
       />

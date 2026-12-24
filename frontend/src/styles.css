@@ -66,3 +66,5 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
   .assignment-grid, .assignment-basics { grid-template-columns: minmax(0, 1fr); }
   .assignment-side { position: static !important; }
 }
+
+.kbd-hint { font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }

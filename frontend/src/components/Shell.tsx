@@ -16,6 +16,7 @@ import { api } from '../api';
 import { useApp } from '../app-context';
 import { useI18n } from '../i18n';
 import { useIsMobile } from '../hooks';
+import { Hint, Keys, type KeyMap } from '../hotkeys';
 
 function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useI18n();
@@ -33,16 +34,19 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.();
   };
 
-  const mainItems = [
-    { key: 'today', icon: <HomeOutlined />, label: t('Today'), onClick: () => go('/newadmin') },
-    { key: 'classes', icon: <BookOutlined />, label: t('Classes'), onClick: () => go('/newadmin/classes') },
+  // Top links, in order; the number keys 1-9 (and 0 for the tenth) open them.
+  const entries = [
+    { key: 'today', to: '/newadmin', icon: <HomeOutlined />, label: <>{t('Today')}</> },
+    { key: 'classes', to: '/newadmin/classes', icon: <BookOutlined />, label: <>{t('Classes')}</> },
     ...nav.classes.map((c) => ({
       key: `class:${c.slug}`,
+      to: `/newadmin/classes/${encodeURIComponent(c.slug)}`,
+      icon: undefined,
       label: <span style={{ paddingLeft: 24 }}>{c.title}</span>,
-      onClick: () => go(`/newadmin/classes/${encodeURIComponent(c.slug)}`),
     })),
     {
       key: 'assignments',
+      to: '/newadmin/assignments',
       icon: <ClockCircleOutlined />,
       label: (
         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -50,11 +54,26 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
           {nav.toMark > 0 && <Badge count={nav.toMark} overflowCount={999} />}
         </span>
       ),
-      onClick: () => go('/newadmin/assignments'),
     },
-    { key: 'papers', icon: <FileTextOutlined />, label: t('Papers'), onClick: () => go('/newadmin/papers') },
-    ...(nav.accountsEnabled ? [{ key: 'accounts', icon: <IdcardOutlined />, label: t('Accounts'), onClick: () => go('/newadmin/accounts') }] : []),
+    { key: 'papers', to: '/newadmin/papers', icon: <FileTextOutlined />, label: <>{t('Papers')}</> },
+    ...(nav.accountsEnabled ? [{ key: 'accounts', to: '/newadmin/accounts', icon: <IdcardOutlined />, label: <>{t('Accounts')}</> }] : []),
   ];
+  const numberKey = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? '0' : null);
+  const keyMap: KeyMap = {};
+  entries.forEach((en, i) => {
+    const k = numberKey(i);
+    if (k) keyMap[k] = () => go(en.to);
+  });
+  const mainItems = entries.map((en, i) => ({
+    key: en.key,
+    icon: en.icon,
+    label: (
+      <Hint keys={numberKey(i)} placement="right">
+        <span style={{ display: 'block' }}>{en.label}</span>
+      </Hint>
+    ),
+    onClick: () => go(en.to),
+  }));
 
   const bottomItems = [
     { key: 'storage', icon: <DatabaseOutlined />, label: t('Storage'), onClick: () => go('/newadmin/storage') },
@@ -71,6 +90,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
           </Link>
         </Typography.Title>
       </div>
+      <Keys map={keyMap} />
       <Menu mode="inline" selectedKeys={[selected]} items={mainItems} style={{ borderInlineEnd: 0 }} />
       <div style={{ flex: 1 }} />
       <Menu mode="inline" selectable={false} items={bottomItems} style={{ borderInlineEnd: 0 }} />

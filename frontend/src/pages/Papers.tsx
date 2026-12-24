@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { useAction, useLoad } from '../hooks';
 import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
+import { Hint, Keys } from '../hotkeys';
 
 export const KIND_COLOR: Record<string, string> = { written: 'blue', code: 'geekblue', essay: 'gold' };
 
@@ -75,8 +76,9 @@ export function PapersPage() {
       <PageHeader
         title={t('Papers')}
         subtitle={t("A paper is what's on the assignment: the questions, essay prompt or code tasks. One paper can be used by many assignments.")}
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New paper')}</Button>}
+        extra={<Hint keys="n"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New paper')}</Button></Hint>}
       />
+      <Keys map={{ n: () => setCreating(true) }} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
         <DataTable<PaperSummary>
