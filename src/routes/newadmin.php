@@ -20,6 +20,12 @@ if ($decoded === [] || $decoded[0] !== 'newadmin') {
 
 function na_out($data, int $status = 200): void
 {
+    // Audit log: every successful teacher change (see src/Audit.php). $na_audit is set once the request is a logged-in mutation.
+    global $na_audit, $method, $api, $in;
+    if (is_array($na_audit ?? null) && $status < 400 && is_array($api ?? null)) {
+        Audit::after((string)$method, $api, is_array($in) ? $in : [], $data, $na_audit);
+        $na_audit = null;
+    }
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -520,6 +526,17 @@ try {
     // Everything else needs a logged-in teacher.
     if (!Auth::isLoggedIn()) {
         na_err(I18n::ui('Teacher login'), 401, ['authRequired' => true]);
+    }
+    if ($method !== 'GET') {
+        $na_audit = Audit::before($method, $api);
+    }
+
+    // Audit log (superuser only).
+    if ($n === 1 && $api[0] === 'audit' && $method === 'GET') {
+        if (!Auth::isSuperuser()) {
+            na_err(I18n::ui('Only the superuser can do this.'), 403);
+        }
+        na_out(Audit::read((int)($_GET['limit'] ?? 100), (int)($_GET['offset'] ?? 0), (string)($_GET['kind'] ?? ''), (string)($_GET['user'] ?? ''), (string)($_GET['q'] ?? '')) + ['users' => array_column(Auth::listUsers(), 'username')]);
     }
 
     // ---- Account / recovery code -------------------------------------------------------------
