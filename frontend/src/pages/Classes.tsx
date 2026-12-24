@@ -65,8 +65,8 @@ export function ClassesPage() {
 
   return (
     <>
-      <PageHeader title={t('Classes')} extra={<Hint keys="n"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New class')}</Button></Hint>} />
-      <Keys map={{ n: () => setCreating(true) }} />
+      <PageHeader title={t('Classes')} extra={<Hint action="new"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New class')}</Button></Hint>} />
+      <Keys map={{ new: () => setCreating(true) }} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
         <DataTable<ClassRow>

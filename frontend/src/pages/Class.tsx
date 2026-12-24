@@ -104,7 +104,7 @@ export function ClassPage() {
 
   return (
     <>
-      <Keys map={{ n: tab === 'topics' ? () => setNewTopic(true) : session.sprUnlocked ? () => setAddStudents(true) : undefined }} />
+      <Keys map={{ new: tab === 'topics' ? () => setNewTopic(true) : session.sprUnlocked ? () => setAddStudents(true) : undefined }} />
       <PageHeader
         crumbs={[{ title: t('Classes'), to: '/newadmin/classes' }, { title: data?.title ?? '…' }]}
         title={data?.title ?? '…'}
@@ -123,13 +123,13 @@ export function ClassPage() {
               {t('Class settings')}
             </Button>
             {tab === 'topics' ? (
-              <Hint keys="n">
+              <Hint action="new">
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewTopic(true)}>
                   {t('New topic')}
                 </Button>
               </Hint>
             ) : (
-              <Hint keys="n">
+              <Hint action="new">
                 <Button type="primary" icon={<UserAddOutlined />} onClick={() => setAddStudents(true)} disabled={!session.sprUnlocked}>
                   {t('Add students')}
                 </Button>

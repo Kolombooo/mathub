@@ -142,9 +142,9 @@ export function PaperBuilder() {
     <>
       <Keys
         map={{
-          'ctrl+s': saving ? undefined : () => void save(),
-          n: canAddMore && addTypes[0] ? () => add(addTypes[0]) : undefined,
-          v: () => { setCopyFrom(''); setAddVariant(true); },
+          save: saving ? undefined : () => void save(),
+          new: canAddMore && addTypes[0] ? () => add(addTypes[0]) : undefined,
+          variant: () => { setCopyFrom(''); setAddVariant(true); },
         }}
       />
       <PageHeader
@@ -183,7 +183,7 @@ export function PaperBuilder() {
                 {t('More')} <DownOutlined />
               </Button>
             </Dropdown>
-            <Hint keys="ctrl+s">
+            <Hint action="save">
               <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
                 {t('Save all')}
               </Button>
@@ -211,7 +211,7 @@ export function PaperBuilder() {
               t('Not used by any assignment yet.')
             )}
           </div>
-          <Hint keys="v">
+          <Hint action="variant">
             <Button icon={<PlusOutlined />} onClick={() => { setCopyFrom(''); setAddVariant(true); }}>
               {t('Add variant')}
             </Button>
@@ -283,7 +283,7 @@ export function PaperBuilder() {
                 <div style={{ fontWeight: 500, marginBottom: 8 }}>{t('Add a question')}</div>
                 <Space wrap size={[8, 8]}>
                   {addTypes.map((ty, i) => (
-                    <Hint key={ty} keys={i === 0 ? 'n' : null}>
+                    <Hint key={ty} action={i === 0 ? 'new' : null}>
                       <Button size="small" onClick={() => add(ty)}>
                         {typeShort(ty)}
                       </Button>

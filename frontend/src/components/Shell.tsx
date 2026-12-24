@@ -58,7 +58,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
     { key: 'papers', to: '/newadmin/papers', icon: <FileTextOutlined />, label: <>{t('Papers')}</> },
     ...(nav.accountsEnabled ? [{ key: 'accounts', to: '/newadmin/accounts', icon: <IdcardOutlined />, label: <>{t('Accounts')}</> }] : []),
   ];
-  const numberKey = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? '0' : null);
+  const numberKey = (i: number) => (i < 10 ? `nav.${i + 1}` : null);
   const keyMap: KeyMap = {};
   entries.forEach((en, i) => {
     const k = numberKey(i);
@@ -68,8 +68,8 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
     key: en.key,
     icon: en.icon,
     label: (
-      <Hint keys={numberKey(i)} placement="right">
-        <span style={{ display: 'block' }}>{en.label}</span>
+      <Hint action={numberKey(i)}>
+        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>{en.label}</span>
       </Hint>
     ),
     onClick: () => go(en.to),

@@ -177,7 +177,7 @@ export function MaterialEditor() {
 
   return (
     <>
-      <Keys map={{ 'ctrl+s': saving ? undefined : save }} />
+      <Keys map={{ save: saving ? undefined : save }} />
       <PageHeader
         onBack={cancel}
         crumbs={[
@@ -190,8 +190,8 @@ export function MaterialEditor() {
         extra={
           <Space>
             {dirty && <span style={{ color: '#faad14' }}>{t('Unsaved changes')}</span>}
-            <Hint keys="backspace"><Button onClick={cancel}>{t('Cancel')}</Button></Hint>
-            <Hint keys="ctrl+s">
+            <Hint action="back"><Button onClick={cancel}>{t('Cancel')}</Button></Hint>
+            <Hint action="save">
               <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
                 {t('Save')}
               </Button>

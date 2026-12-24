@@ -17,6 +17,7 @@ import { AssignmentsPage } from './pages/Assignments';
 import { AssignmentPage } from './pages/Assignment';
 import { MarkingPage } from './pages/Marking';
 import { AccountsPage } from './pages/Accounts';
+import { DialogKeys } from './hotkeys';
 
 export function App({ initial }: { initial: Session }) {
   const [session, setSessionState] = useState<Session>(initial);
@@ -36,6 +37,7 @@ export function App({ initial }: { initial: Session }) {
   }
   return (
     <AppProvider session={session} setSession={setSession}>
+      <DialogKeys />
       {session.defaultPassword ? (
         <SetPassword />
       ) : session.recoveryPending ? (

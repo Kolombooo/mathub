@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { useIsMobile } from '../hooks';
+import { Hint, Keys } from '../hotkeys';
 
 /**
  * One filter system for every table (Figma section 7): a search box, a Filter panel that offers
@@ -255,10 +256,13 @@ export function DataTable<T extends object>({
       {!nothingAtAll && (
         <div className="data-toolbar">
           <Input.Search allowClear placeholder={searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: mobile ? '100%' : 240 }} />
-          <Button icon={<FilterOutlined />} type={activeFilters ? 'primary' : 'default'} ghost={!!activeFilters} onClick={() => setFilterOpen(true)}>
-            {t('Filter')}
-            {activeFilters ? ` (${activeFilters})` : ''}
-          </Button>
+          <Keys map={{ filter: () => setFilterOpen(true) }} />
+          <Hint action="filter">
+            <Button icon={<FilterOutlined />} type={activeFilters ? 'primary' : 'default'} ghost={!!activeFilters} onClick={() => setFilterOpen(true)}>
+              {t('Filter')}
+              {activeFilters ? ` (${activeFilters})` : ''}
+            </Button>
+          </Hint>
           <Modal
             open={filterOpen}
             title={t('Filter')}
