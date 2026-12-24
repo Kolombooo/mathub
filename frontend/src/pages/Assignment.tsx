@@ -540,6 +540,7 @@ interface ResultRow {
   unlocked: boolean;
   deadlineAt: number | null;
   assigned: { id: string; name: string; class: string | null } | null;
+  markedBy: { username: string; name: string } | null;
   hasDraft: boolean;
 }
 interface QuestionStat {
@@ -630,6 +631,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
     { key: 'status', title: t('Status'), kind: 'select', value: (r) => statusLabel(r.status, r), render: (r) => (
       <div>
         <StatusDot color={statusColor(r.status, r)}>{statusLabel(r.status, r)}</StatusDot>
+        {r.status === 'marked' && r.markedBy && <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{t('by {name}', { name: r.markedBy.name })}</div>}
         {r.late && <Tag color="orange" style={{ marginTop: 4 }}>{assignment.type === 'homework' ? t('Late') : t('Over time')}</Tag>}
         {r.unlocked && r.status === 'working' && <Tag style={{ marginTop: 4 }}>{t('Reopened')}</Tag>}
       </div>

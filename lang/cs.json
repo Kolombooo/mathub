@@ -655,5 +655,13 @@
     "The text is not valid JSON (an object is expected).": "Text není platný JSON (očekává se objekt).",
     "Every value must be a string: {key}": "Každá hodnota musí být text: {key}",
     "\"_name\" is required.": "Položka \"_name\" je povinná.",
-    "Could not save.": "Uložení se nezdařilo."
+    "Could not save.": "Uložení se nezdařilo.",
+    "Marked by": "Hodnotil(a)",
+    "Only the superuser can do this.": "Tuto akci může provést jen superuživatel.",
+    "Name is required.": "Jméno je povinné.",
+    "Not found.": "Nenalezeno.",
+    "Change your own password under Security.": "Vlastní heslo změníte v Zabezpečení.",
+    "This account cannot be removed.": "Tento účet nelze odebrat.",
+    "Username: 2-32 letters, digits, dots, dashes or underscores.": "Uživatelské jméno: 2–32 písmen, číslic, teček, pomlček nebo podtržítek.",
+    "This username is already taken.": "Toto uživatelské jméno je již obsazeno."
 }
