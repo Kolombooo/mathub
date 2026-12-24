@@ -16,6 +16,7 @@ interface TodayData {
   toMark: { id: string; title: string; waiting: number; oldestAt: number | null }[];
   toMarkTotal: number;
   toFinish: { id: string; title: string; state: 'ready' | 'needs_paper' }[];
+  published: { id: string; title: string; type: string; dueAt: number | null; createdAt: number | null; submitted: number; total: number; toMark: number }[];
 }
 
 export function Today() {
@@ -109,6 +110,29 @@ export function Today() {
                 ))}
               </Card>
             </div>
+            {data.published.length > 0 && (
+              <div>
+                <div style={{ fontWeight: 500, marginBottom: 8 }}>{t('Published assignments')}</div>
+                <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8 }}>
+                  {data.published.map((e) => (
+                    <Card
+                      key={e.id}
+                      hoverable
+                      size="small"
+                      style={{ flex: '0 0 220px' }}
+                      onClick={() => navigate(`/newadmin/assignments/${enc(e.id)}?tab=results`)}
+                    >
+                      <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{e.type === 'exam' ? t('Exam') : e.type === 'homework' ? t('Homework') : t('Classwork')}</div>
+                      <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.title}>{e.title}</div>
+                      <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>
+                        {t('{n} submitted', { n: `${e.submitted}/${e.total}` })}
+                        {e.dueAt ? ` · ${fmtDate(e.dueAt)}` : ''}
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
             {data.running.length === 0 && data.toMark.length === 0 && data.toFinish.length === 0 && (
               <Card>
                 <Empty description={t('Nothing needs your attention. Start with a new assignment or a new material.')} />
