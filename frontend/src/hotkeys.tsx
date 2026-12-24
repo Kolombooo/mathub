@@ -176,7 +176,7 @@ export function Keys({ map }: { map: KeyMap }) {
 }
 
 /**
- * Enter presses the main button of the top dialog (Esc, which Ant Design already handles, cancels).
+ * Enter presses the main button of the top dialog, except destructive ones (Esc, which Ant Design already handles, cancels).
  * Mount once.
  */
 export function DialogKeys() {
@@ -190,7 +190,8 @@ export function DialogKeys() {
       if (el?.closest('textarea, button, a, [contenteditable="true"], [role="combobox"], .ant-picker, .ant-select-dropdown')) return;
       const btns = wrap.querySelectorAll<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary, .ant-modal-confirm-btns .ant-btn-primary');
       const ok = btns[btns.length - 1];
-      if (!ok || ok.disabled || ok.classList.contains('ant-btn-loading')) return;
+      // Never let Enter trigger a destructive button (delete, discard…): those need a deliberate click.
+      if (!ok || ok.disabled || ok.classList.contains('ant-btn-loading') || ok.classList.contains('ant-btn-dangerous')) return;
       e.preventDefault();
       ok.click();
     };

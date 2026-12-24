@@ -269,7 +269,7 @@ export function DataTable<T extends object>({
             width={680}
             onCancel={() => setFilterOpen(false)}
             footer={[
-              <Button key="clear" onClick={() => setConditions([])} disabled={conditions.length === 0}>
+              <Button key="clear" className="no-key-cap" onClick={() => setConditions([])} disabled={conditions.length === 0}>
                 {t('Clear filters')}
               </Button>,
               <Button key="close" type="primary" onClick={() => setFilterOpen(false)}>
