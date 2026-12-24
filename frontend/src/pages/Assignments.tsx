@@ -137,9 +137,9 @@ export function AssignmentsPage() {
       <PageHeader
         title={t('Assignments')}
         subtitle={t('An assignment is one sitting: a paper, its codes, who takes it and the results.')}
-        extra={<Hint keys="n"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New assignment')}</Button></Hint>}
+        extra={<Hint action="new"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New assignment')}</Button></Hint>}
       />
-      <Keys map={{ n: () => setCreating(true) }} />
+      <Keys map={{ new: () => setCreating(true) }} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
         <DataTable<AssignmentSummary>

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Switch, Table, Tabs, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,7 +10,7 @@ import { useAction, useLoad } from '../hooks';
 import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
 import { AccountsSettings } from './AccountsSettings';
-import { Hint, Keys, TAB_KEYS } from '../hotkeys';
+import { ACTIONS, comboFromEvent, comboOf, Hint, Keycaps, Keys, setPrefs, usePrefs } from '../hotkeys';
 
 function Centered({ children, width = 360 }: { children: ReactNode; width?: number }) {
   return (
@@ -208,7 +208,7 @@ export function Recover({ onSession }: { onSession: (s: Session) => void }) {
   );
 }
 
-const SETTINGS_TABS = ['account', 'claude', 'accounts', 'personalization'] as const;
+const SETTINGS_TABS = ['account', 'claude', 'accounts', 'personalization', 'shortcuts'] as const;
 
 /** Settings: one tab per area, so new areas can be added without crowding the page. */
 export function Settings() {
@@ -220,7 +220,7 @@ export function Settings() {
   return (
     <>
       <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
-      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [TAB_KEYS[i], () => setParams(k === 'account' ? {} : { tab: k }, { replace: true })]))} />
+      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => setParams(k === 'account' ? {} : { tab: k }, { replace: true })]))} />
       <Page narrow>
         <Tabs
           activeKey={tab}
@@ -230,10 +230,93 @@ export function Settings() {
             { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
             { key: 'accounts', label: t('Accounts'), children: <AccountsSettings /> },
             { key: 'personalization', label: t('Personalization'), children: <PersonalizationTab /> },
-          ].map((it, i) => ({ ...it, label: <Hint keys={TAB_KEYS[i]}><span>{it.label}</span></Hint> }))}
+            { key: 'shortcuts', label: t('Shortcuts'), children: <ShortcutsTab /> },
+          ].map((it, i) => ({ ...it, label: <Hint action={`tab.${i + 1}`}><span>{it.label}</span></Hint> }))}
         />
       </Page>
     </>
+  );
+}
+
+/** Settings → Shortcuts: rebind keys and choose which key hints are shown. */
+function ShortcutsTab() {
+  const { t } = useI18n();
+  const prefs = usePrefs();
+  const [capturing, setCapturing] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!capturing) return;
+    const on = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setCapturing(null);
+        setError('');
+        return;
+      }
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      const clash = ACTIONS.find((a) => a.id !== capturing && comboOf(a.id) === combo);
+      if (clash) {
+        setError(t('{key} is already used by "{action}".', { key: combo.toUpperCase(), action: t(clash.label) }));
+        return;
+      }
+      setPrefs({ ...prefs, keys: { ...prefs.keys, [capturing]: combo } });
+      setCapturing(null);
+      setError('');
+    };
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, [capturing, prefs, t]);
+
+  const groups = ['Navigation', 'Tabs', 'Page', 'Dialogs'] as const;
+  return (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Card style={{ maxWidth: 640 }}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+          <span>
+            <b>{t('Show key hints')}</b>
+            <div style={{ color: 'var(--ant-color-text-tertiary)' }}>{t('Key symbols next to buttons, tabs and menu items. The shortcuts keep working when hidden.')}</div>
+          </span>
+          <Switch checked={prefs.show} onChange={(show) => setPrefs({ ...prefs, show })} />
+        </Space>
+        <Button style={{ marginTop: 12 }} onClick={() => setPrefs({ show: true, keys: {}, hidden: {} })}>{t('Reset all to defaults')}</Button>
+      </Card>
+      {error && <Alert type="warning" showIcon message={error} style={{ maxWidth: 640 }} />}
+      {groups.map((g) => (
+        <Card key={g} title={t(g)} style={{ maxWidth: 640 }} styles={{ body: { padding: 0 } }}>
+          <Table
+            size="small"
+            pagination={false}
+            showHeader={false}
+            rowKey="id"
+            dataSource={ACTIONS.filter((a) => a.group === g)}
+            columns={[
+              { dataIndex: 'label', render: (_: string, a) => t(a.label) },
+              {
+                width: 150,
+                render: (_: unknown, a) =>
+                  capturing === a.id ? <span style={{ color: 'var(--ant-color-primary)' }}>{t('Press a key… (Esc cancels)')}</span> : <Keycaps combo={comboOf(a.id)} />,
+              },
+              {
+                width: 190,
+                render: (_: unknown, a) => (
+                  <Space size={4}>
+                    {!a.fixed && <Button size="small" onClick={() => { setError(''); setCapturing(a.id); }}>{t('Change')}</Button>}
+                    {!a.fixed && prefs.keys[a.id] && <Button size="small" type="text" onClick={() => { const { [a.id]: _, ...rest } = prefs.keys; setPrefs({ ...prefs, keys: rest }); }}>{t('Reset')}</Button>}
+                  </Space>
+                ),
+              },
+              {
+                width: 70,
+                render: (_: unknown, a) => <Switch size="small" aria-label={t('Show hint')} checked={!prefs.hidden[a.id]} onChange={(on) => setPrefs({ ...prefs, hidden: { ...prefs.hidden, [a.id]: !on } })} />,
+              },
+            ]}
+          />
+        </Card>
+      ))}
+    </Space>
   );
 }
 

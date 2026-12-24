@@ -8,7 +8,7 @@ import { useAction, useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
 import { Markdown, renderMarkdown } from '../components/Markdown';
 import { FilePdfOutlined, FileDoneOutlined, EditOutlined } from '@ant-design/icons';
-import { Hint, Keys } from '../hotkeys';
+import { Hint, HintCaps, Keys } from '../hotkeys';
 
 interface StudentData {
   student: { id: string; name: string };
@@ -82,7 +82,7 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
   };
   return (
     <>
-      <Keys map={{ n: () => area.current?.focus(), 'ctrl+s': addRecord }} />
+      <Keys map={{ new: () => area.current?.focus(), save: addRecord }} />
       <PageHeader
         crumbs={[
           { title: t('Classes'), to: '/newadmin/classes' },
@@ -101,10 +101,11 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
         <div style={{ maxWidth: 860 }}>
           <Card title={t('Records')} extra={<Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!data?.records.length}>{t('Export PDF')}</Button>} loading={loading && !data}>
               <>
-                <Hint keys="n" placement="topLeft">
+                <div style={{ position: 'relative' }}>
                   <Input.TextArea ref={area} rows={3} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={t('Write a record (Markdown is fine)…')} />
-                </Hint>
-                <Hint keys="ctrl+s" placement="right">
+                  <HintCaps action="new" style={{ position: 'absolute', right: 8, bottom: 6 }} />
+                </div>
+                <Hint action="save">
                   <Button type="primary" style={{ marginTop: 8 }} disabled={!adding.trim()} onClick={addRecord}>
                     {t('Add record')}
                   </Button>

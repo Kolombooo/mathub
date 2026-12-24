@@ -34,7 +34,7 @@ export function Today() {
 
   return (
     <>
-      <Keys map={{ n: () => setNewAssignment(true) }} />
+      <Keys map={{ new: () => setNewAssignment(true) }} />
       <PageHeader
         title={t('Today')}
         subtitle={new Date().toLocaleDateString(lang === 'cs' ? 'cs-CZ' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
@@ -43,7 +43,7 @@ export function Today() {
             <Button icon={<PlusOutlined />} onClick={() => navigate('/newadmin/classes')}>
               {t('New material')}
             </Button>
-            <Hint keys="n">
+            <Hint action="new">
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewAssignment(true)}>
                 {t('New assignment')}
               </Button>

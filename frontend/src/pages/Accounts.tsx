@@ -90,7 +90,7 @@ export function AccountsPage() {
 
   return (
     <>
-      <Keys map={{ n: () => setCreating(true) }} />
+      <Keys map={{ new: () => setCreating(true) }} />
       <PageHeader title={t('Accounts')} subtitle={t('Student accounts. Assign each account to a student so it sees that student’s assignments and marks.')} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
@@ -105,7 +105,7 @@ export function AccountsPage() {
           extraToolbar={
             <Space>
               {selected.length > 0 && <Button onClick={previewAuto}>{t('Auto-assign')} ({selected.length})</Button>}
-              <Hint keys="n"><Button type="primary" onClick={() => setCreating(true)}>{t('Create accounts')}</Button></Hint>
+              <Hint action="new"><Button type="primary" onClick={() => setCreating(true)}>{t('Create accounts')}</Button></Hint>
             </Space>
           }
           searchPlaceholder={t('Search accounts')}

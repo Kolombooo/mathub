@@ -127,7 +127,7 @@ export function AssignmentPage() {
 
   return (
     <>
-      <Keys map={{ 'ctrl+s': tab !== 'results' && !saving ? () => void save(null) : undefined }} />
+      <Keys map={{ save: tab !== 'results' && !saving ? () => void save(null) : undefined }} />
       <PageHeader
         backDisabled={dirty}
         crumbs={[{ title: t('Assignments'), to: '/newadmin/assignments' }, { title: assignment.title }]}
@@ -162,7 +162,7 @@ export function AssignmentPage() {
                   </Button>
                 </Dropdown>
                 {dirty && <span style={{ color: '#faad14' }}>{t('Unsaved changes')}</span>}
-                <Hint keys="ctrl+s">
+                <Hint action="save">
                   <Button loading={saving} onClick={() => save(null)}>
                     {assignment.published ? t('Save') : t('Save draft')}
                   </Button>
@@ -642,7 +642,7 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Keys map={{ m: counts.submitted > 0 ? markNext : undefined }} />
+      <Keys map={{ mark: counts.submitted > 0 ? markNext : undefined }} />
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         {draftCount > 0 && (
           <Button
@@ -866,7 +866,7 @@ function ResultsTab({ assignmentId, assignment, extraOpen, onExtraClose }: { ass
             ))}
             <Button icon={<ExportOutlined />} htmlType="submit">{t('Export {n}', { n: selected.length })}</Button>
           </form>
-          <Hint keys="m">
+          <Hint action="mark">
             <Button type="primary" onClick={markNext} disabled={counts.submitted === 0}>
               {t('Mark next')}
             </Button>

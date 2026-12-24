@@ -103,7 +103,7 @@ export function TopicPage() {
 
   return (
     <>
-      <Keys map={{ n: () => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`) }} />
+      <Keys map={{ new: () => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`) }} />
       <PageHeader
         crumbs={[{ title: t('Classes'), to: '/newadmin/classes' }, { title: data?.class.title ?? '…', to: `/newadmin/classes/${enc(classSlug)}` }, { title: data?.topic.title ?? '…' }]}
         title={data?.topic.title ?? '…'}
@@ -112,7 +112,7 @@ export function TopicPage() {
             <Button icon={<SettingOutlined />} onClick={() => setSettings(true)}>
               {t('Topic settings')}
             </Button>
-            <Hint keys="n">
+            <Hint action="new">
               <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`)}>
                 {t('New material')}
               </Button>
