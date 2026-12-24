@@ -8,7 +8,7 @@ import {
   IdcardOutlined,
   LogoutOutlined,
   MenuOutlined,
-  UserOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -79,7 +79,7 @@ function NavMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const bottomItems = [
     { key: 'storage', icon: <DatabaseOutlined />, label: t('Storage'), onClick: () => go('/newadmin/storage') },
-    { key: 'settings', icon: <UserOutlined />, label: t('Settings'), onClick: () => go('/newadmin/settings') },
+    { key: 'settings', icon: <SettingOutlined />, label: t('Settings'), onClick: () => go('/newadmin/settings') },
     { key: 'logout', icon: <LogoutOutlined />, label: t('Log out'), onClick: () => setConfirmOut(true) },
   ];
 
