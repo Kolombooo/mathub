@@ -983,15 +983,17 @@ button.code-tab.is-active { color: var(--blue); border-bottom-color: var(--blue)
 .code-run-info { color: var(--text-secondary); font-size: 13px; }
 .code-editor { border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface); height: min(46vh, 420px); min-height: 220px; resize: vertical; overflow: hidden; }
 .code-editor:focus-within { border-color: var(--blue); box-shadow: var(--focus-ring); }
-.code-editor { --cm-keyword: #7b3fa0; --cm-string: #1f7a4d; --cm-number: #b35a00; --cm-comment: #6b7686; --cm-function: #1d5fb5; --cm-type: #0f6f7a; --cm-property: #1d5fb5; --cm-punct: #4a5463; }
-:root:not([data-theme="light"]) .code-editor { --cm-keyword: #c79bf0; --cm-string: #8fd9a8; --cm-number: #f0b36a; --cm-comment: #7a8596; --cm-function: #8db4f0; --cm-type: #6fd0d8; --cm-property: #8db4f0; --cm-punct: #a9b3c3; }
-:root[data-theme="light"] .code-editor { --cm-keyword: #7b3fa0; --cm-string: #1f7a4d; --cm-number: #b35a00; --cm-comment: #6b7686; --cm-function: #1d5fb5; --cm-type: #0f6f7a; --cm-property: #1d5fb5; --cm-punct: #4a5463; }
-:root[data-theme="dark"] .code-editor { --cm-keyword: #c79bf0; --cm-string: #8fd9a8; --cm-number: #f0b36a; --cm-comment: #7a8596; --cm-function: #8db4f0; --cm-type: #6fd0d8; --cm-property: #8db4f0; --cm-punct: #a9b3c3; }
+/* Syntax colours: every token keeps >= 4.5:1 against the editor background, the active-line tint and the console/gutter surface in both themes. */
+.code-editor { --cm-keyword: #7b3fa0; --cm-string: #1f7a4d; --cm-number: #a65200; --cm-comment: #5f6b7c; --cm-function: #1d5fb5; --cm-type: #0f6f7a; --cm-property: #1d5fb5; --cm-punct: #4a5463; --cm-gutter: #647083; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .code-editor { --cm-keyword: #c79bf0; --cm-string: #8fd9a8; --cm-number: #f0b36a; --cm-comment: #8f9aab; --cm-function: #8db4f0; --cm-type: #6fd0d8; --cm-property: #8db4f0; --cm-punct: #a9b3c3; --cm-gutter: #8f9aab; } }
+:root[data-theme="light"] .code-editor { --cm-keyword: #7b3fa0; --cm-string: #1f7a4d; --cm-number: #a65200; --cm-comment: #5f6b7c; --cm-function: #1d5fb5; --cm-type: #0f6f7a; --cm-property: #1d5fb5; --cm-punct: #4a5463; --cm-gutter: #647083; }
+:root[data-theme="dark"] .code-editor { --cm-keyword: #c79bf0; --cm-string: #8fd9a8; --cm-number: #f0b36a; --cm-comment: #8f9aab; --cm-function: #8db4f0; --cm-type: #6fd0d8; --cm-property: #8db4f0; --cm-punct: #a9b3c3; --cm-gutter: #8f9aab; }
 .code-editor .cm-editor { height: 100%; outline: none; background: var(--surface); color: var(--text); }
 .code-editor .cm-content { caret-color: var(--text); }
 .code-editor .cm-cursor { border-left-color: var(--text); }
 .code-editor .cm-activeLine { background: var(--cm-activeline); }
 .code-editor .cm-activeLineGutter { background: var(--surface-hover); color: var(--text); }
+.code-editor .cm-foldGutter span { color: var(--cm-gutter); }
 /* Selection is painted in a layer behind the text, so the active line must be translucent and the
    selection must beat CodeMirror's built-in (light-theme) selection colours. */
 .code-editor { --cm-selection: rgba(70, 104, 159, 0.28); --cm-selection-match: rgba(70, 104, 159, 0.16); --cm-activeline: rgba(70, 104, 159, 0.07); }
@@ -1004,7 +1006,7 @@ button.code-tab.is-active { color: var(--blue); border-bottom-color: var(--blue)
 .code-editor .cm-editor .cm-selectionMatch { background: var(--cm-selection-match) !important; }
 .code-editor .cm-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .code-editor .cm-scroller { font-family: var(--font-mono); font-size: 14px; line-height: 1.5; overflow: auto; }
-.code-editor .cm-gutters { background: var(--surface-muted); color: var(--placeholder); border-right: 1px solid var(--border); }
+.code-editor .cm-gutters { background: var(--surface-muted); color: var(--cm-gutter); border-right: 1px solid var(--border); }
 .code-editor-builder { height: 240px; margin-bottom: 0.6rem; }
 .code-fallback { height: 100%; border: 0; resize: none; margin: 0; }
 .code-stdin-box { margin: 0.75rem 0; font-size: 14px; }
@@ -1315,3 +1317,59 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .my-assignments .card-list .card .empty { padding-right: 1.5rem; white-space: nowrap; }
 .results-table { width: 100%; border-collapse: collapse; }
 .results-table th, .results-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border, rgba(128,128,128,.25)); }
+
+
+/* ---------- Code exam IDE (student): the whole page is the editor ---------- */
+/* Layout of one task pane: tabs + editor (top) | draggable border | console with the run buttons (bottom). */
+.code-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.code-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(120px, var(--code-split, 66.7%)) 10px minmax(120px, 1fr); }
+.code-top { min-height: 0; display: flex; flex-direction: column; }
+.code-top .code-tabs { flex: none; margin-bottom: 0.5rem; }
+.code-top .code-task { flex: 1; min-height: 0; overflow: auto; }
+.code-top .code-code { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.code-top .code-editor { flex: 1; height: auto; min-height: 0; resize: none; }
+.code-console { min-height: 0; display: flex; flex-direction: column; background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.code-console .code-toolbar { flex: none; margin: 0; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.code-console .code-stdin-box { flex: none; margin: 0; padding: 0.5rem 0.75rem 0; }
+.code-console .code-output { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: transparent; }
+.code-divider { cursor: row-resize; touch-action: none; position: relative; display: flex; align-items: center; justify-content: center; }
+.code-divider::before { content: ""; width: 48px; height: 4px; border-radius: 4px; background: var(--border); transition: background .15s; }
+.code-divider:hover::before, .code-divider:focus-visible::before, .code-exam.is-resizing .code-divider::before { background: var(--blue); }
+.code-divider:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+.code-exam.is-resizing { cursor: row-resize; user-select: none; }
+.code-exam.is-resizing .code-editor, .code-exam.is-resizing .code-output { pointer-events: none; }
+.code-side-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.code-side-head .code-side-title { flex: 1; }
+.code-theme-toggle span[data-theme-label] { display: none; }
+
+/* Free editor keeps living inside the normal page: give it a fixed-height frame. */
+body.page-exam-code:not(.page-exam-ide) .code-exam { height: min(78vh, 820px); min-height: 480px; align-items: stretch; }
+body.page-exam-code:not(.page-exam-ide) .code-side { position: static; max-height: none; }
+
+/* The IDE: no site header/footer/title, sidebar left, code + console right, full viewport. */
+body.page-exam-ide { overflow: hidden; }
+body.page-exam-ide .site-header, body.page-exam-ide .site-footer,
+body.page-exam-ide .site-main > .breadcrumbs, body.page-exam-ide .site-main > h1 { display: none; }
+body.page-exam-ide .site-main { max-width: none; margin: 0; padding: 0; min-height: 0; height: 100vh; height: 100dvh; }
+body.page-exam-ide #exam-app, body.page-exam-ide #exam-main { height: 100%; }
+body.page-exam-ide #exam-main:not([hidden]) { display: flex; flex-direction: column; }
+body.page-exam-ide #exam-main > .flash { flex: none; margin: 0; border-radius: 0; }
+body.page-exam-ide .code-exam { flex: 1; min-height: 0; height: 100%; gap: 0; align-items: stretch; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--surface-muted); }
+body.page-exam-ide .code-side { position: static; max-height: none; height: 100%; min-height: 0; border: 0; border-right: 1px solid var(--border); border-radius: 0; padding: 0.75rem; }
+body.page-exam-ide .code-list { flex: 1; min-height: 0; }
+body.page-exam-ide .code-side-foot { flex: none; }
+body.page-exam-ide .code-main { min-height: 0; height: 100%; padding: 0.75rem 1rem 1rem; display: flex; flex-direction: column; }
+body.page-exam-ide .code-main > .code-pane:not([hidden]) { flex: 1; }
+body.page-exam-ide .code-head { flex: none; }
+body.page-exam-ide .code-head h2 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.page-exam-ide:has(.exam-timer) .code-head { padding-right: 9.5rem; }
+body.page-exam-ide .code-exam-blank { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 860px) {
+    body.page-exam-ide .code-exam { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    body.page-exam-ide .code-side { height: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--border); padding: 0.5rem 0.75rem; gap: 0.4rem; }
+    body.page-exam-ide .code-side .code-list { flex: none; }
+    body.page-exam-ide .code-side-foot { flex-direction: row; align-items: center; padding-top: 0.4rem; }
+    body.page-exam-ide .code-side-foot .exam-submit { width: auto; flex: none; }
+    body.page-exam-ide .code-main { padding: 0.5rem; }
+}

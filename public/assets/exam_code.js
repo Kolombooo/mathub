@@ -44,6 +44,8 @@
         var pyBase = app.dataset.pyodideBase || '';
 
         document.body.classList.add('page-exam-code');
+        // Real exams/assignments get the full-page IDE (no site header or footer); the free editor stays inside the page.
+        if (!api.free) { document.body.classList.add('page-exam-ide'); }
         state.codeAt = state.codeAt || {};
 
         // ------------------------------------------------------------------
@@ -167,7 +169,15 @@
         var side = el('aside', { class: 'code-side', 'aria-label': t('code_assignments') });
         var list = el('ul', { class: 'code-list' });
         var main = el('div', { class: 'code-main' });
-        side.appendChild(el('h2', { class: 'code-side-title', text: t('code_assignments') }));
+        var sideHead = el('div', { class: 'code-side-head' }, [el('h2', { class: 'code-side-title', text: t('code_assignments') })]);
+        // The site header (with its theme switch) is hidden in the IDE, so the sidebar carries a copy.
+        var siteToggle = !api.free && document.querySelector('.site-header [data-theme-toggle]');
+        if (siteToggle) {
+            var toggle = siteToggle.cloneNode(true);
+            toggle.className = 'theme-toggle theme-toggle-compact code-theme-toggle';
+            sideHead.appendChild(toggle);
+        }
+        side.appendChild(sideHead);
         side.appendChild(list);
         // Free editor (api.free): nothing is saved or submitted, and a blank editor has no task list at all.
         if (!api.free) { side.appendChild(el('div', { class: 'code-side-foot' }, [statusBox, api.errorBox, api.submitButton])); }
@@ -175,6 +185,18 @@
         root.appendChild(main);
 
         var items = {}, panes = {}, currentId = null;
+
+        // Share of the right-hand area given to the code (the rest is the console). Draggable, remembered.
+        var SPLIT_KEY = 'mathub-code-split', SPLIT_DEFAULT = 66.7, SPLIT_MIN = 15, SPLIT_MAX = 85;
+        var split = SPLIT_DEFAULT;
+        try { var savedSplit = parseFloat(localStorage.getItem(SPLIT_KEY)); if (savedSplit >= SPLIT_MIN && savedSplit <= SPLIT_MAX) { split = savedSplit; } } catch (e) { /* ignore */ }
+        function setSplit(v, persist) {
+            split = Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, v));
+            root.style.setProperty('--code-split', split + '%');
+            Object.keys(panes).forEach(function (id) { if (panes[id].divider) { panes[id].divider.setAttribute('aria-valuenow', String(Math.round(split))); } });
+            if (persist) { try { localStorage.setItem(SPLIT_KEY, String(split)); } catch (e) { /* ignore */ } }
+        }
+        setSplit(split, false);
 
         function codeOf(q) { return typeof state.answers[q.id] === 'string' ? state.answers[q.id] : (q.starter || ''); }
         function isEdited(q) {
@@ -232,7 +254,6 @@
             var tabCode = el('button', { type: 'button', role: 'tab', class: 'code-tab', id: 'tab-code-' + q.id, 'aria-controls': 'panel-code-' + q.id, text: t('code_tab_code') });
             tabs.appendChild(tabTask);
             tabs.appendChild(tabCode);
-            paneRoot.appendChild(tabs);
 
             // --- Zadání: server-rendered Markdown
             var task = el('div', { class: 'code-panel material code-task', role: 'tabpanel', id: 'panel-task-' + q.id, 'aria-labelledby': tabTask.id });
@@ -240,39 +261,75 @@
             if (!task.textContent.trim()) { task.appendChild(el('p', { class: 'muted', text: t('code_no_description') })); }
             task.querySelectorAll('a').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
 
-            // --- Kód: editor + run + output
+            // --- Kód: the editor (top part of the right-hand area)
             var code = el('div', { class: 'code-panel code-code', role: 'tabpanel', id: 'panel-code-' + q.id, 'aria-labelledby': tabCode.id });
+            var holder = el('div', { class: 'code-editor' });
+            code.appendChild(holder);
+
+            // --- Console (bottom part): control buttons first, then input box and output
             var runBtn = el('button', { type: 'button', class: 'code-run', text: '▶ ' + t('code_run') });
             var stopBtn = el('button', { type: 'button', class: 'button-secondary', text: t('code_stop'), hidden: 'hidden' });
             var resetBtn = el('button', { type: 'button', class: 'button-secondary', text: t('code_reset') });
+            var clearBtn = el('button', { type: 'button', class: 'button-secondary', text: t('code_clear') });
             var runInfo = el('span', { class: 'code-run-info', role: 'status', 'aria-live': 'polite' });
-            code.appendChild(el('div', { class: 'code-toolbar' }, [runBtn, stopBtn, resetBtn, el('span', { class: 'toolbar-spacer' }), runInfo]));
-
-            var holder = el('div', { class: 'code-editor' });
-            code.appendChild(holder);
+            var consoleBox = el('section', { class: 'code-console', 'aria-label': t('code_console') });
+            consoleBox.appendChild(el('div', { class: 'code-toolbar' }, [runBtn, stopBtn, resetBtn, el('span', { class: 'toolbar-spacer' }), runInfo, clearBtn]));
 
             var stdin = el('textarea', { class: 'mono code-stdin', rows: '3', placeholder: t('code_stdin_ph'), 'aria-label': t('code_stdin') });
             var stdinBox = el('details', { class: 'code-stdin-box' }, [el('summary', { text: t('code_stdin') }), stdin]);
             stdinBox.hidden = window.crossOriginIsolated === true; // live console instead (see 'mode')
-            code.appendChild(stdinBox);
+            consoleBox.appendChild(stdinBox);
 
             var output = el('pre', { class: 'code-output', 'aria-label': t('code_output'), tabindex: '0' });
             // Live console: while the program waits for input() / prompt(), this field appears right
             // after the text the program printed (usually its prompt), like a terminal.
             var liveInput = el('input', { type: 'text', class: 'code-console-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': t('code_console_input'), hidden: 'hidden' });
             output.addEventListener('click', function () { if (!liveInput.hidden) { liveInput.focus(); } });
-            var outHead = el('div', { class: 'code-output-head' }, [el('strong', { text: t('code_console') })]);
-            var clearBtn = el('button', { type: 'button', class: 'button-secondary small', text: t('code_clear') });
-            outHead.appendChild(clearBtn);
-            code.appendChild(outHead);
-            code.appendChild(output);
+            consoleBox.appendChild(output);
 
             // Reserved for the guarded chatbot (not implemented).
             var chatSlot = el('aside', { class: 'code-chat', 'data-chat-slot': q.id, hidden: 'hidden' });
-            code.appendChild(chatSlot);
+            consoleBox.appendChild(chatSlot);
 
-            paneRoot.appendChild(task);
-            paneRoot.appendChild(code);
+            // --- Draggable border between code and console
+            var divider = el('div', { class: 'code-divider', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': t('code_resize'), 'aria-valuemin': String(SPLIT_MIN), 'aria-valuemax': String(SPLIT_MAX), 'aria-valuenow': String(Math.round(split)), tabindex: '0', title: t('code_resize') });
+            var splitBox = el('div', { class: 'code-split' });
+            var top = el('div', { class: 'code-top' }, [tabs, task, code]);
+            splitBox.appendChild(top);
+            splitBox.appendChild(divider);
+            splitBox.appendChild(consoleBox);
+            paneRoot.appendChild(splitBox);
+
+            divider.addEventListener('pointerdown', function (e) {
+                if (e.button !== undefined && e.button !== 0) { return; }
+                e.preventDefault();
+                divider.setPointerCapture(e.pointerId);
+                root.classList.add('is-resizing');
+                var rect = splitBox.getBoundingClientRect();
+                var move = function (ev) { setSplit((ev.clientY - rect.top) / rect.height * 100, false); };
+                var up = function () {
+                    divider.removeEventListener('pointermove', move);
+                    divider.removeEventListener('pointerup', up);
+                    divider.removeEventListener('pointercancel', up);
+                    root.classList.remove('is-resizing');
+                    setSplit(split, true);
+                    if (editor) { editor.view.requestMeasure(); }
+                };
+                divider.addEventListener('pointermove', move);
+                divider.addEventListener('pointerup', up);
+                divider.addEventListener('pointercancel', up);
+            });
+            divider.addEventListener('keydown', function (e) {
+                var step = e.shiftKey ? 10 : 3;
+                if (e.key === 'ArrowUp') { setSplit(split - step, true); }
+                else if (e.key === 'ArrowDown') { setSplit(split + step, true); }
+                else if (e.key === 'Home') { setSplit(SPLIT_MIN, true); }
+                else if (e.key === 'End') { setSplit(SPLIT_MAX, true); }
+                else { return; }
+                e.preventDefault();
+                if (editor) { editor.view.requestMeasure(); }
+            });
+            divider.addEventListener('dblclick', function () { setSplit(SPLIT_DEFAULT, true); if (editor) { editor.view.requestMeasure(); } });
 
             // --- tabs behaviour
             function showTab(which) {
@@ -420,7 +477,7 @@
             }
 
             showTab(q.blank ? 'code' : 'task');
-            return { root: paneRoot, onShow: function () { if (editor) { editor.view.requestMeasure(); } } };
+            return { root: paneRoot, divider: divider, onShow: function () { if (editor) { editor.view.requestMeasure(); } } };
         }
 
         function onCode(q, value) {

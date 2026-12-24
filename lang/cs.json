@@ -331,6 +331,7 @@
     "exam.code_stdin_ph": "Řádky, které program čte, např. přes input()",
     "exam.code_output": "Výstup",
     "exam.code_clear": "Vymazat",
+    "exam.code_resize": "Změnit velikost kódu a konzole (táhněte nebo použijte šipky)",
     "exam.code_editor_label": "Editor kódu",
     "exam.code_loading": "Načítám Python (jen při prvním spuštění)…",
     "exam.code_packages": "Načítám knihovny…",
