@@ -1268,13 +1268,7 @@ final class Assignments
         if ($query === '') {
             return [];
         }
-        $fold = function (string $x): string {
-            $x = mb_strtolower($x);
-            if (class_exists('Normalizer')) {
-                $x = preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($x, Normalizer::FORM_D)) ?? $x;
-            }
-            return $x;
-        };
+        $fold = fn(string $x): string => I18n::fold($x);
         $isId = self::validSid(mb_strtolower($query));
         $words = array_values(array_filter(preg_split('/\s+/u', $fold($query)) ?: []));
         $out = [];
