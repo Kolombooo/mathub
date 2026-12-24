@@ -89,19 +89,22 @@ pre.code-answer .tok-def, pre.code-answer .tok-decorator { color: #b08800; }
 .nav-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .nav-row .keycaps { margin-inline-start: 0; }
-/* Dialog buttons: Enter on the main button, Esc on the cancel button */
-.ant-modal-footer .ant-btn-primary:last-child::after,
-.ant-modal-confirm-btns .ant-btn-primary:last-child::after { content: '↵'; }
-.ant-modal-footer .ant-btn-default:first-child::after,
-.ant-modal-confirm-btns .ant-btn-default:first-child::after { content: 'Esc'; }
-.ant-modal-footer .ant-btn-primary:last-child::after,
-.ant-modal-confirm-btns .ant-btn-primary:last-child::after,
-.ant-modal-footer .ant-btn-default:first-child::after,
-.ant-modal-confirm-btns .ant-btn-default:first-child::after {
+/* Dialog buttons: Enter on the main button, Esc on the cancel button.
+   Only shown on plain [cancel, ok] footers (or a lone Close), never on a destructive button. */
+.ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous):last-child::after,
+.ant-modal-confirm-btns .ant-btn-primary:not(.ant-btn-dangerous):last-child::after { content: '↵'; }
+.ant-modal-footer .ant-btn-default:not(.ant-btn-dangerous):not(.no-key-cap):first-child:nth-last-child(2)::after,
+.ant-modal-footer .ant-btn-default:not(.ant-btn-dangerous):not(.no-key-cap):only-child::after,
+.ant-modal-confirm-btns .ant-btn-default:not(.ant-btn-dangerous):first-child::after { content: 'Esc'; }
+.ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous):last-child::after,
+.ant-modal-confirm-btns .ant-btn-primary:not(.ant-btn-dangerous):last-child::after,
+.ant-modal-footer .ant-btn-default:not(.ant-btn-dangerous):not(.no-key-cap):first-child:nth-last-child(2)::after,
+.ant-modal-footer .ant-btn-default:not(.ant-btn-dangerous):not(.no-key-cap):only-child::after,
+.ant-modal-confirm-btns .ant-btn-default:not(.ant-btn-dangerous):first-child::after {
   display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; margin-inline-start: 8px; vertical-align: middle;
   font: 500 10.5px/1 -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ant-color-text-quaternary, rgba(128,128,128,.6)); border: 1px solid currentColor; border-radius: 5px;
 }
-.ant-modal-footer .ant-btn-primary:last-child::after, .ant-modal-confirm-btns .ant-btn-primary:last-child::after { color: rgba(255, 255, 255, .7); }
-.hide-key-hints .ant-modal-footer .ant-btn::after, .hide-key-hints .ant-modal-confirm-btns .ant-btn::after { display: none; }
-.hide-hint-confirm .ant-modal-footer .ant-btn-primary::after, .hide-hint-confirm .ant-modal-confirm-btns .ant-btn-primary::after { display: none; }
-.hide-hint-cancel .ant-modal-footer .ant-btn-default::after, .hide-hint-cancel .ant-modal-confirm-btns .ant-btn-default::after { display: none; }
+.ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous):last-child::after, .ant-modal-confirm-btns .ant-btn-primary:not(.ant-btn-dangerous):last-child::after { color: rgba(255, 255, 255, .7); }
+.hide-key-hints .ant-modal-footer .ant-btn::after, .hide-key-hints .ant-modal-confirm-btns .ant-btn::after { display: none !important; }
+.hide-hint-confirm .ant-modal-footer .ant-btn-primary::after, .hide-hint-confirm .ant-modal-confirm-btns .ant-btn-primary::after { display: none !important; }
+.hide-hint-cancel .ant-modal-footer .ant-btn-default::after, .hide-hint-cancel .ant-modal-confirm-btns .ant-btn-default::after { display: none !important; }
