@@ -250,6 +250,7 @@ export function Settings() {
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <Menu
             mode="inline"
+            className="settings-menu"
             selectedKeys={[tab]}
             onClick={(e) => go(e.key)}
             style={{ width: 220, flex: '0 0 auto' }}

@@ -19,6 +19,7 @@ export interface AccountsData {
   enabled: boolean;
   classes: { slug: string; title: string; requireLogin: boolean }[];
   accounts: AccountRow[];
+  defaultPassword: string;
   sprUnlocked: boolean;
 }
 

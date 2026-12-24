@@ -663,5 +663,9 @@
     "Change your own password under Security.": "Vlastní heslo změníte v Zabezpečení.",
     "This account cannot be removed.": "Tento účet nelze odebrat.",
     "Username: 2-32 letters, digits, dots, dashes or underscores.": "Uživatelské jméno: 2–32 písmen, číslic, teček, pomlček nebo podtržítek.",
-    "This username is already taken.": "Toto uživatelské jméno je již obsazeno."
+    "This username is already taken.": "Toto uživatelské jméno je již obsazeno.",
+    "Repeat new password": "Nové heslo znovu",
+    "The current password is wrong.": "Současné heslo není správné.",
+    "Choose a password different from the default one.": "Zvolte heslo, které se liší od výchozího.",
+    "You are using the default password. Choose your own password to continue.": "Používáte výchozí heslo. Pro pokračování si zvolte vlastní heslo."
 }

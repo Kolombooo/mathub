@@ -852,10 +852,18 @@ try {
                     'link' => $link,
                 ];
             }
-            na_out(['enabled' => Accounts::isEnabled(), 'classes' => $classes, 'accounts' => $rows, 'sprUnlocked' => Spr::isUnlocked()]);
+            na_out(['enabled' => Accounts::isEnabled(), 'classes' => $classes, 'accounts' => $rows, 'defaultPassword' => Accounts::defaultPassword(), 'sprUnlocked' => Spr::isUnlocked()]);
         }
         if ($n === 2 && $api[1] === 'settings' && $method === 'PUT') {
             Accounts::setEnabled(!empty($in['enabled']));
+            na_out(['ok' => true]);
+        }
+        if ($n === 2 && $api[1] === 'default-password' && $method === 'PUT') {
+            try {
+                Accounts::setDefaultPassword(na_str($in, 'password'));
+            } catch (StorageException $e) {
+                na_err($e->getMessage(), 422, ['field' => 'password']);
+            }
             na_out(['ok' => true]);
         }
         // The one class student whose name clearly matches, or null (no match / a name clash). Needs unlocked records.

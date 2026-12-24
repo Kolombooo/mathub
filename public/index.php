@@ -80,6 +80,11 @@ require dirname(__DIR__) . '/src/routes/newadmin.php';
 // Student accounts (sign up / log in / log out), only active when the teacher enabled them.
 require dirname(__DIR__) . '/src/routes/accounts_public.php';
 
+// A student still on the default password must change it before using anything else.
+if (Accounts::mustChangePassword()) {
+    redirect('/account/password');
+}
+
 // ---------------------------------------------------------------------
 // Public routes
 // ---------------------------------------------------------------------
