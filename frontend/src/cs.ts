@@ -1,5 +1,10 @@
 /** Czech translations. The English text is the key (see i18n.tsx); anything missing falls back to English. */
 export const cs: Record<string, string> = {
+  'Default tab': 'Výchozí karta',
+  'Which tab opens first on each page. Links that name a tab still open that tab.': 'Která karta se na stránce otevře jako první. Odkazy, které kartu určují, ji otevřou i nadále.',
+  'Class page': 'Stránka třídy',
+  'Assignment page': 'Stránka zadání',
+  'Settings page': 'Stránka nastavení',
   'Shortcuts': 'Zkratky',
   'Show key hints': 'Zobrazovat nápovědu kláves',
   'Key symbols next to buttons, tabs and menu items. The shortcuts keep working when hidden.': 'Symboly kláves u tlačítek, karet a položek nabídky. Zkratky fungují i po skrytí.',

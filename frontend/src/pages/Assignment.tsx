@@ -14,6 +14,7 @@ import { StatusDot, RosterPicker, useTypeLabel } from './Assignments';
 import { KIND_COLOR, variantLabel } from './Papers';
 import { App as AntApp } from 'antd';
 import { Hint, Keys } from '../hotkeys';
+import { useTab } from '../defaultTabs';
 
 interface AssignmentData {
   assignment: AssignmentSummary & {
@@ -34,7 +35,7 @@ type RosterState = { mode: 'free' | 'class'; class: string; students: string[] }
 export function AssignmentPage() {
   const { assignmentId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab = (['setup', 'paper', 'results'].includes(params.get('tab') ?? '') ? params.get('tab') : 'setup') as 'setup' | 'paper' | 'results';
+  const tab = useTab('assignment', params.get('tab')) as 'setup' | 'paper' | 'results';
   const { t } = useI18n();
   const navigate = useNavigate();
   const run = useAction();
@@ -184,7 +185,7 @@ export function AssignmentPage() {
           { key: 'results', label: <>{t('Results')}{assignment.toMark > 0 && <Badge count={assignment.toMark} style={{ marginInlineStart: 8 }} />}</> },
         ]}
         activeTab={tab}
-        onTab={(k) => setParams(k === 'setup' ? {} : { tab: k })}
+        onTab={(k) => setParams({ tab: k })}
       />
       <Page>
         {tab === 'setup' && (

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Switch, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, Typography, Space, Modal, Popconfirm, Radio, Select, Switch, Table, Tabs, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -11,6 +11,7 @@ import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
 import { AccountsSettings } from './AccountsSettings';
 import { ACTIONS, comboFromEvent, comboOf, Hint, Keycaps, Keys, setPrefs, usePrefs } from '../hotkeys';
+import { TAB_CHOICES, setDefaultTab, useTab, type TabPage } from '../defaultTabs';
 
 function Centered({ children, width = 360 }: { children: ReactNode; width?: number }) {
   return (
@@ -215,16 +216,15 @@ export function Settings() {
   const { t } = useI18n();
   const { session } = useApp();
   const [params, setParams] = useSearchParams();
-  const asked = params.get('tab') ?? '';
-  const tab = (SETTINGS_TABS as readonly string[]).includes(asked) ? asked : 'account';
+  const tab = useTab('settings', params.get('tab'));
   return (
     <>
       <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
-      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => setParams(k === 'account' ? {} : { tab: k }, { replace: true })]))} />
+      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [`tab.${i + 1}`, () => setParams({ tab: k }, { replace: true })]))} />
       <Page narrow>
         <Tabs
           activeKey={tab}
-          onChange={(k) => setParams(k === 'account' ? {} : { tab: k }, { replace: true })}
+          onChange={(k) => setParams({ tab: k }, { replace: true })}
           items={[
             { key: 'account', label: t('Account'), children: <AccountTab /> },
             { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
@@ -338,7 +338,27 @@ function PersonalizationTab() {
         <Radio.Button value="en">English</Radio.Button>
       </Radio.Group>
       <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>{t('Saved in this browser.')}</Typography.Paragraph>
+      <Typography.Paragraph strong style={{ marginTop: 24, marginBottom: 4 }}>{t('Default tab')}</Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>{t('Which tab opens first on each page. Links that name a tab still open that tab.')}</Typography.Paragraph>
+      <DefaultTabRow page="class" label={t('Class page')} />
+      <DefaultTabRow page="assignment" label={t('Assignment page')} />
+      <DefaultTabRow page="settings" label={t('Settings page')} />
     </Card>
+  );
+}
+
+function DefaultTabRow({ page, label }: { page: TabPage; label: string }) {
+  const { t } = useI18n();
+  const names: Record<string, string> = {
+    topics: t('Topics'), students: t('Students'), setup: t('Setup'), paper: t('Paper'), results: t('Results'),
+    account: t('Account'), claude: t('Claude'), accounts: t('Accounts'), personalization: t('Personalization'), shortcuts: t('Shortcuts'),
+  };
+  const current = useTab(page, null);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+      <span>{label}</span>
+      <Select style={{ width: 180 }} value={current} onChange={(v) => setDefaultTab(page, v)} options={TAB_CHOICES[page].map((k) => ({ value: k, label: names[k] }))} />
+    </div>
   );
 }
 
