@@ -1,4 +1,5 @@
-import { Alert, Button, Input, Modal, message, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Modal, message, Popconfirm, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { DeleteOutlined, KeyOutlined, UserSwitchOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { api, enc } from '../api';
 import { DataTable, type Col } from '../components/DataTable';
@@ -69,9 +70,13 @@ export function AccountsPage() {
       align: 'right',
       fixed: 'right',
       render: (r) => (
-        <Space size={12}>
-          <a onClick={() => setLinking(r)}>{r.link ? t('Change student') : t('Assign student')}</a>
-          <a onClick={() => setResetting(r)}>{t('Set password')}</a>
+        <Space size={4}>
+          <Tooltip title={r.link ? t('Change student') : t('Assign student')}>
+            <Button type="text" size="small" icon={<UserSwitchOutlined />} aria-label={r.link ? t('Change student') : t('Assign student')} onClick={() => setLinking(r)} />
+          </Tooltip>
+          <Tooltip title={t('Set password')}>
+            <Button type="text" size="small" icon={<KeyOutlined />} aria-label={t('Set password')} onClick={() => setResetting(r)} />
+          </Tooltip>
           <Popconfirm
             title={t('Delete this account?')}
             description={t('The student can sign up again. Their submissions are kept.')}
@@ -82,7 +87,9 @@ export function AccountsPage() {
               if ((await run(() => api.del(`accounts/${enc(r.id)}`))).ok) reload();
             }}
           >
-            <a style={{ color: 'var(--ant-color-error)' }}>{t('Delete')}</a>
+            <Tooltip title={t('Delete')}>
+              <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label={t('Delete')} />
+            </Tooltip>
           </Popconfirm>
         </Space>
       ),
