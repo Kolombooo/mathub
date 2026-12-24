@@ -470,6 +470,8 @@ export const cs: Record<string, string> = {
   'Results go to this student’s record.': 'Výsledky se zapíšou do záznamu tohoto žáka.',
   Results: 'Výsledky',
   Review: 'Kontrola',
+  'Published assignments': 'Zveřejněná zadání',
+  '{n} submitted': '{n} odevzdáno',
   'Running now': 'Právě probíhá',
   'Save all': 'Uložit vše',
   'Save and continue': 'Uložit a pokračovat',

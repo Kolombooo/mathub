@@ -638,6 +638,7 @@ try {
         $queue = [];
         $toFinish = [];
         $toMarkTotal = 0;
+        $publishedList = [];
         foreach (Assignments::allAssignments() as $e) {
             $subs = Assignments::listSubmissions($e['id']);
             $summary = na_assignment_summary($e);
@@ -667,12 +668,26 @@ try {
                 $toMarkTotal += $summary['toMark'];
                 $queue[] = ['id' => $e['id'], 'title' => $e['title'], 'waiting' => $summary['toMark'], 'oldestAt' => $oldest];
             }
+            if (!empty($e['published'])) {
+                $publishedList[] = [
+                    'id' => $e['id'],
+                    'title' => $e['title'],
+                    'type' => $summary['type'],
+                    'dueAt' => $summary['dueAt'],
+                    'createdAt' => $summary['createdAt'],
+                    'submitted' => $summary['total'] - $summary['working'],
+                    'total' => $summary['total'],
+                    'toMark' => $summary['toMark'],
+                ];
+            }
             if (empty($e['published'])) {
                 $toFinish[] = ['id' => $e['id'], 'title' => $e['title'], 'state' => !empty($e['contentId']) && $e['contentTitle'] !== null ? 'ready' : 'needs_paper'];
             }
         }
         usort($queue, fn($a, $b) => ($a['oldestAt'] ?? PHP_INT_MAX) <=> ($b['oldestAt'] ?? PHP_INT_MAX));
-        na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish, 'backup' => Backup::reminder()]);
+        usort($publishedList, fn($a, $b) => ((int)($b['createdAt'] ?? 0)) <=> ((int)($a['createdAt'] ?? 0)));
+        $publishedList = array_slice($publishedList, 0, 25);
+        na_out(['now' => time(), 'running' => $running, 'toMark' => $queue, 'toMarkTotal' => $toMarkTotal, 'toFinish' => $toFinish, 'published' => $publishedList, 'backup' => Backup::reminder()]);
     }
 
     // ---- Student accounts ----------------------------------------------------------------------
