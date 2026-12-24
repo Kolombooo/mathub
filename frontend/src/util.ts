@@ -1,3 +1,6 @@
+/** Search key: lowercase, diacritics removed ("Říha" matches "riha"). */
+export const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export function fmtDuration(sec: number | null | undefined): string {
   if (sec == null) return '—';
   const s = Math.max(0, Math.round(sec));

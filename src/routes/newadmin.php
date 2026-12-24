@@ -587,10 +587,7 @@ try {
     // Global search (Ctrl+F in the SPA): titles of classes, topics, materials, papers, assignments and, while the
     // records are unlocked, students. Accent and case insensitive; every word must match. Returns SPA paths.
     if ($n === 1 && $api[0] === 'search' && $method === 'GET') {
-        $fold = function (string $x): string {
-            $x = mb_strtolower($x);
-            return class_exists('Normalizer') ? (preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($x, Normalizer::FORM_D)) ?? $x) : $x;
-        };
+        $fold = fn(string $x): string => I18n::fold($x);
         $words = array_values(array_filter(preg_split('/\s+/u', $fold(trim((string)($_GET['q'] ?? '')))) ?: []));
         if (!$words) {
             na_out(['results' => []]);

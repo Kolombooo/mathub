@@ -4,6 +4,7 @@ import { FilterOutlined, TableOutlined, HolderOutlined, DeleteOutlined, PlusOutl
 import dayjs from 'dayjs';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { fold } from '../util';
 import { useIsMobile } from '../hooks';
 import { Hint, Keys } from '../hotkeys';
 
@@ -104,9 +105,9 @@ export function DataTable<T extends object>({
     let out = rows;
     const view = views?.find((v) => v.value === viewKey);
     if (view?.apply) out = view.apply(out);
-    const q = search.trim().toLowerCase();
+    const q = fold(search.trim());
     if (q) {
-      out = out.filter((r) => (searchValue ? searchValue(r) : columns.map((c) => String(valueOf(c, r) ?? '')).join(' ')).toLowerCase().includes(q));
+      out = out.filter((r) => fold(searchValue ? searchValue(r) : columns.map((c) => String(valueOf(c, r) ?? '')).join(' ')).includes(q));
     }
     for (const cond of conditions) {
       if (!isActive(cond)) continue;
@@ -120,7 +121,7 @@ export function DataTable<T extends object>({
         const f = cond.value;
         switch (c.kind) {
           case 'text':
-            return String(v).toLowerCase().includes(String(f).toLowerCase());
+            return fold(String(v)).includes(fold(String(f)));
           case 'select':
             return String(v) === String(f);
           case 'number': {

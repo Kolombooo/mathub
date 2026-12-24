@@ -2,6 +2,20 @@
 
 final class I18n
 {
+    /** Search key: lowercase with diacritics removed (Czech "Říha" == "riha"). Works without ext-intl. */
+    public static function fold(string $x): string
+    {
+        $x = mb_strtolower($x);
+        if (class_exists('Normalizer')) {
+            $x = preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($x, Normalizer::FORM_D)) ?? $x;
+        }
+        return strtr($x, [
+            'á' => 'a', 'ä' => 'a', 'č' => 'c', 'ď' => 'd', 'é' => 'e', 'ě' => 'e', 'ë' => 'e', 'í' => 'i', 'ľ' => 'l', 'ĺ' => 'l',
+            'ł' => 'l', 'ň' => 'n', 'ń' => 'n', 'ó' => 'o', 'ö' => 'o', 'ô' => 'o', 'ř' => 'r', 'ŕ' => 'r', 'š' => 's', 'ś' => 's',
+            'ť' => 't', 'ú' => 'u', 'ů' => 'u', 'ü' => 'u', 'ý' => 'y', 'ž' => 'z', 'ź' => 'z', 'ż' => 'z', 'ą' => 'a', 'ę' => 'e',
+        ]);
+    }
+
     private const DEFAULT_LANG = 'en';
 
     /** @var array<string, array<string, string>> */
