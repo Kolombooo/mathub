@@ -303,8 +303,9 @@ function ShortcutsTab() {
         <Button style={{ marginTop: 12 }} onClick={() => setPrefs({ show: true, keys: {}, hidden: {} })}>{t('Reset all to defaults')}</Button>
       </Card>
       {error && <Alert type="warning" showIcon message={error} style={{ maxWidth: 640 }} />}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 560px), 1fr))', gap: 16, alignItems: 'start' }}>
       {groups.map((g) => (
-        <Card key={g} title={t(g)} style={{ maxWidth: 640 }} styles={{ body: { padding: 0 } }}>
+        <Card key={g} title={t(g)} styles={{ body: { padding: 0 } }}>
           <Table
             size="small"
             pagination={false}
@@ -335,6 +336,7 @@ function ShortcutsTab() {
           />
         </Card>
       ))}
+      </div>
     </Space>
   );
 }
