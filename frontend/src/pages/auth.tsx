@@ -12,6 +12,7 @@ import { copyText } from '../util';
 import { AccountsSettings } from './AccountsSettings';
 import { LanguageSettings } from './LanguageSettings';
 import { TeachersSettings } from './TeachersSettings';
+import { AuditSettings } from './AuditSettings';
 import { ACTIONS, comboFromEvent, comboOf, Hint, Keycaps, Keys, setPrefs, usePrefs } from '../hotkeys';
 import { TAB_CHOICES, setDefaultTab, useTab, type TabPage } from '../defaultTabs';
 
@@ -213,22 +214,12 @@ export function Recover({ onSession }: { onSession: (s: Session) => void }) {
 
 const SETTINGS_TABS = TAB_CHOICES.settings;
 
-/** Placeholder for settings areas that are not built yet. */
-function ComingSoon({ title }: { title: string }) {
-  const { t } = useI18n();
-  return (
-    <Card title={title} style={{ maxWidth: 720 }}>
-      <Typography.Text type="secondary">{t('Nothing here yet.')}</Typography.Text>
-    </Card>
-  );
-}
-
 export function Settings() {
   const { t } = useI18n();
   const { session } = useApp();
   const [params, setParams] = useSearchParams();
   const asked = useTab('settings', params.get('tab'));
-  const tab = asked === 'teachers' && !session.superuser ? 'security' : asked;
+  const tab = (asked === 'teachers' || asked === 'audit') && !session.superuser ? 'security' : asked;
   const go = (k: string) => setParams({ tab: k }, { replace: true });
   const pages: Record<string, { label: string; body: ReactNode }> = {
     security: { label: t('Security'), body: <AccountTab /> },
@@ -238,9 +229,9 @@ export function Settings() {
     accounts: { label: t('Accounts'), body: <AccountsSettings /> },
     language: { label: t('Language'), body: <LanguageSettings /> },
     teachers: { label: t('Teachers'), body: <TeachersSettings /> },
-    audit: { label: t('Audit log'), body: <ComingSoon title={t('Audit log')} /> },
+    audit: { label: t('Audit log'), body: <AuditSettings /> },
   };
-  const visible = (k: string) => k !== 'teachers' || !!session.superuser;
+  const visible = (k: string) => (k !== 'teachers' && k !== 'audit') || !!session.superuser;
   const item = (k: string) => ({ key: k, label: <Hint action={`tab.${SETTINGS_TABS.indexOf(k as never) + 1}`}><span>{pages[k].label}</span></Hint> });
   return (
     <>
