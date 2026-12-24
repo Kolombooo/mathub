@@ -20,7 +20,7 @@ const VERB_COLOR: Record<string, string> = { create: 'green', update: 'blue', de
 
 /** Settings → Audit log (superuser only): who changed what, newest first. Uses the shared DataTable filters. */
 export function AuditSettings() {
-  const { t } = useI18n();
+  const { t, fmtDateTime } = useI18n();
   const { data, loading, error } = useLoad<{ entries: Entry[]; total: number; users: string[] }>('audit?limit=5000', { pollMs: 10000 });
   const kindLabel: Record<string, string> = {
     setting: t('Setting'), class: t('Class'), student: t('Student'), assignment: t('Assignment'), paper: t('Paper'), account: t('Account'),
@@ -28,7 +28,7 @@ export function AuditSettings() {
   const verbLabel: Record<string, string> = { create: t('Created'), update: t('Changed'), delete: t('Deleted') };
 
   const cols: Col<Entry>[] = [
-    { key: 'ts', title: t('When'), kind: 'date', width: 170, value: (r) => r.ts, render: (r) => dayjs.unix(r.ts).format('L LT') },
+    { key: 'ts', title: t('When'), kind: 'date', width: 170, value: (r) => r.ts, render: (r) => fmtDateTime(r.ts) },
     { key: 'user', title: t('Who'), kind: 'select', options: (data?.users ?? []).map((u) => ({ value: u, label: u })), width: 120 },
     { key: 'kind', title: t('Area'), kind: 'select', options: KINDS.map((k) => ({ value: k, label: kindLabel[k] })), value: (r) => r.kind, render: (r) => kindLabel[r.kind] ?? r.kind, width: 130 },
     {
