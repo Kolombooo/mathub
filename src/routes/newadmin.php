@@ -593,7 +593,9 @@ try {
             na_out(['results' => []]);
         }
         $results = [];
-        $add = function (string $type, string $title, string $sub, string $path) use (&$results, $words, $fold): void {
+        // Result order: published assignments, students, assignment drafts, then everything else.
+        $ranks = [];
+        $add = function (string $type, string $title, string $sub, string $path, int $rank = 3) use (&$results, &$ranks, $words, $fold): void {
             $hay = $fold($title);
             foreach ($words as $w) {
                 if (!str_contains($hay, $w)) {
@@ -601,6 +603,7 @@ try {
                 }
             }
             $results[] = ['type' => $type, 'title' => $title, 'sub' => $sub, 'path' => $path];
+            $ranks[] = $rank;
         };
         $e = 'rawurlencode';
         foreach (Storage::listClasses() as $c) {
@@ -615,7 +618,7 @@ try {
             if (Spr::isUnlocked()) {
                 try {
                     foreach (Spr::listStudents($c['slug']) as $st) {
-                        $add('student', (string)$st['name'], $c['title'], '/newadmin/classes/' . $e($c['slug']) . '/students/' . $e((string)$st['id']));
+                        $add('student', (string)$st['name'], $c['title'], '/newadmin/classes/' . $e($c['slug']) . '/students/' . $e((string)$st['id']), 1);
                     }
                 } catch (StorageException $ex) {
                 }
@@ -625,9 +628,11 @@ try {
             $add('paper', (string)$p['title'], '', '/newadmin/papers/' . $e((string)$p['id']));
         }
         foreach (Assignments::allAssignments() as $a) {
-            $add('assignment', (string)$a['title'], '', '/newadmin/assignments/' . $e((string)$a['id']));
+            $add('assignment', (string)$a['title'], '', '/newadmin/assignments/' . $e((string)$a['id']), !empty($a['published']) ? 0 : 2);
         }
-        na_out(['results' => array_slice($results, 0, 40)]);
+        $order = array_keys($results);
+        usort($order, fn($x, $y) => [$ranks[$x], $x] <=> [$ranks[$y], $y]);
+        na_out(['results' => array_slice(array_map(fn($i) => $results[$i], $order), 0, 40)]);
     }
 
     if ($n === 1 && $api[0] === 'today' && $method === 'GET') {
