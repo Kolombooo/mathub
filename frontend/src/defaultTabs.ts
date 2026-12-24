@@ -4,7 +4,7 @@ import { getPrefs, updatePrefs, usePrefsStore } from './prefs';
 export const TAB_CHOICES = {
   class: ['topics', 'students'],
   assignment: ['setup', 'paper', 'results'],
-  settings: ['security', 'mcp', 'personalization', 'shortcuts', 'accounts', 'teachers', 'audit'],
+  settings: ['security', 'mcp', 'personalization', 'shortcuts', 'accounts', 'language', 'teachers', 'audit'],
 } as const;
 export type TabPage = keyof typeof TAB_CHOICES;
 

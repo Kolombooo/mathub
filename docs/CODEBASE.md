@@ -157,6 +157,7 @@ Endpoints (prefix `/newadmin/api/`):
 | Area | Endpoints |
 |---|---|
 | Session/auth | `GET session`; `POST login`, `recover`, `logout`; `POST account/password`; `GET recovery-code/current`; `POST recovery-code/acknowledge`, `recovery-code/regenerate` |
+| Language files | `GET languages`; `GET/PUT/DELETE languages/{code}` (raw `lang/<code>.json` text; edits are saved as `data/lang/<code>.json`, which overrides the shipped file; DELETE restores it) |
 | Preferences | `GET/PUT preferences` (merge of whitelisted keys, see `Preferences`) |
 | Claude/MCP | `GET mcp` (url + connections); `POST mcp/tokens`; `DELETE mcp/connections/{id}` |
 | Overview | `GET nav` (class list + toMark badge); `GET today` (also `backup` reminder state); `GET storage` (`Storage::usage`: sizes of content/ and data/ by category + 10 largest uploads, plus `backup`); `POST storage/backup` (`Backup::stream`: ZIP of content/ + data/, minus MCP tokens/OAuth state, locks, temp files; stamps `data/backup.json`); `PUT storage/backup-reminder` (`{days}`, 0 = off, default 30; `Backup::reminder()` is `due` when the last backup, or the first visit if there never was one, is older); `GET search?q=` (titles of classes, topics, materials, papers, assignments and, while unlocked, students; accent/case-insensitive; returns SPA paths) |
@@ -255,7 +256,7 @@ Routes (`App.tsx`; unauthenticated users see `Login`/`Recover`; default password
 | `/newadmin/assignments`, `/assignments/:assignmentId` | `Assignments.tsx`, `Assignment.tsx` (settings, codes, results, submissions table, export, assign) |
 | `/newadmin/assignments/:assignmentId/marking/:sid` | `Marking.tsx` (outside `Shell`; marking queue, Claude draft banner) |
 | `/newadmin/storage` | `Storage.tsx` (disk usage, distribution bars, largest uploads) |
-| `/newadmin/settings` | `auth.tsx` → `Settings`: left menu, group **Account** (Security, MCP server, Personalization, Shortcuts) and group **System** (Accounts, Teachers and Audit log are placeholders); `?tab=security|mcp|personalization|shortcuts|accounts|teachers|audit`; `/account` redirects here |
+| `/newadmin/settings` | `auth.tsx` → `Settings`: left menu, group **Account** (Security, MCP server, Personalization, Shortcuts) and group **System** (Accounts, Language, Teachers and Audit log; the last two are placeholders); `?tab=security|mcp|personalization|shortcuts|accounts|language|teachers|audit`; `/account` redirects here |
 
 **Global search**: `components/GlobalSearch.tsx` (mounted once in `App`, so it works on the marking screen) results are ordered published assignments, students, assignment drafts, then the rest; opens on Ctrl/⌘+F, which deliberately replaces the browser's find bar (action id `search`). **Marking** has a "By question" switch (server preference `markingByQuestion`, question in `?q=`): one question for every queued student, finishing a student (status marked) once every question has a score.
 

@@ -651,5 +651,9 @@
     "Late": "Pozdě",
     "Comment": "Komentář",
     "Yes": "Ano",
-    "Working": "Pracuje"
+    "Working": "Pracuje",
+    "The text is not valid JSON (an object is expected).": "Text není platný JSON (očekává se objekt).",
+    "Every value must be a string: {key}": "Každá hodnota musí být text: {key}",
+    "\"_name\" is required.": "Položka \"_name\" je povinná.",
+    "Could not save.": "Uložení se nezdařilo."
 }

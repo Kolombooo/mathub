@@ -544,6 +544,28 @@ try {
         }
     }
 
+    if ($api[0] === 'languages') {
+        if ($n === 1 && $method === 'GET') {
+            na_out(['languages' => I18n::available()]);
+        }
+        if ($n === 2 && $api[1] !== '' && I18n::isAvailable($api[1])) {
+            if ($method === 'GET') {
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => I18n::isCustomized($api[1])]);
+            }
+            if ($method === 'PUT') {
+                $err = I18n::saveRaw($api[1], (string)($in['json'] ?? ''));
+                if ($err !== null) {
+                    na_err($err, 422, ['field' => 'json']);
+                }
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => true]);
+            }
+            if ($method === 'DELETE') {
+                I18n::resetCustom($api[1]);
+                na_out(['code' => $api[1], 'json' => I18n::raw($api[1]), 'customized' => false]);
+            }
+        }
+    }
+
     if ($api[0] === 'mcp') {
         if ($n === 1 && $method === 'GET') {
             $rows = [];
