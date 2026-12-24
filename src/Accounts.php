@@ -233,12 +233,33 @@ final class Accounts
     }
 
     /** Ties the account to a student of a class (ids only), or with nulls removes the tie. */
-    public static function link(string $id, ?string $class, ?string $studentId): void
+    public static function link(string $id, ?string $class, ?string $studentId, ?string $name = null): void
     {
         self::mutate(function (array &$d) use ($id, $class, $studentId) {
             foreach ($d['accounts'] as &$a) {
                 if (($a['id'] ?? null) === $id) {
-                    $a['link'] = ($class !== null && $studentId !== null) ? ['class' => $class, 'studentId' => $studentId] : null;
+                    $a['link'] = ($class !== null && $studentId !== null) ? ['class' => $class, 'studentId' => $studentId, 'name' => $name] : null;
+                    return;
+                }
+            }
+            throw new StorageException(I18n::ui('Account not found.'));
+        });
+    }
+
+    /** Teacher-set password (replaces the old one). */
+    public static function setPassword(string $id, string $password): void
+    {
+        if (mb_strlen($password) < 8) {
+            throw new StorageException(I18n::ui('Password must be at least 8 characters.'));
+        }
+        if (strlen($password) > 200) {
+            throw new StorageException(I18n::ui('Password is too long.'));
+        }
+        $hash = self::hash($password);
+        self::mutate(function (array &$d) use ($id, $hash) {
+            foreach ($d['accounts'] as &$a) {
+                if (($a['id'] ?? null) === $id) {
+                    $a['passwordHash'] = $hash;
                     return;
                 }
             }

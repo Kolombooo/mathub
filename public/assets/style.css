@@ -1312,5 +1312,6 @@ body.page-exam-essay .site-main { max-width: 900px; }
 .site-header nav .inline-form { margin-left: 0.5rem; }
 .my-assignments, .my-results { margin: 1.5rem 0; }
 .my-assignments .card-list .card { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.my-assignments .card-list .card .empty { padding-right: 1.5rem; white-space: nowrap; }
 .results-table { width: 100%; border-collapse: collapse; }
 .results-table th, .results-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border, rgba(128,128,128,.25)); }
