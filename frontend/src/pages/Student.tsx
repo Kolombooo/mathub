@@ -1,5 +1,5 @@
 import { Alert, Button, Card, Empty, Form, Input, List, Modal, Space, Tag, Typography } from 'antd';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { useApp } from '../app-context';
@@ -8,6 +8,7 @@ import { useAction, useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
 import { Markdown, renderMarkdown } from '../components/Markdown';
 import { FilePdfOutlined, FileDoneOutlined, EditOutlined } from '@ant-design/icons';
+import { Hint, Keys } from '../hotkeys';
 
 interface StudentData {
   student: { id: string; name: string };
@@ -42,6 +43,7 @@ export function StudentPage() {
   const [rename, setRename] = useState(false);
   const [del, setDel] = useState(false);
   const [form] = Form.useForm();
+  const area = useRef<any>(null);
 
   if (!session.sprUnlocked || error?.locked)
     return (
@@ -70,8 +72,17 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
     w.focus();
     setTimeout(() => w.print(), 300);
   };
+  const addRecord = async () => {
+    if (!adding.trim()) return;
+    const r = await run(() => api.post(`${base}/records`, { text: adding }), t('Record added.'));
+    if (r.ok) {
+      setAdding('');
+      reload();
+    }
+  };
   return (
     <>
+      <Keys map={{ n: () => area.current?.focus(), 'ctrl+s': addRecord }} />
       <PageHeader
         crumbs={[
           { title: t('Classes'), to: '/newadmin/classes' },
@@ -90,21 +101,14 @@ table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 6px}img{m
         <div style={{ maxWidth: 860 }}>
           <Card title={t('Records')} extra={<Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!data?.records.length}>{t('Export PDF')}</Button>} loading={loading && !data}>
               <>
-                <Input.TextArea rows={3} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={t('Write a record (Markdown is fine)…')} />
-                <Button
-                  type="primary"
-                  style={{ marginTop: 8 }}
-                  disabled={!adding.trim()}
-                  onClick={async () => {
-                    const r = await run(() => api.post(`${base}/records`, { text: adding }), t('Record added.'));
-                    if (r.ok) {
-                      setAdding('');
-                      reload();
-                    }
-                  }}
-                >
-                  {t('Add record')}
-                </Button>
+                <Hint keys="n" placement="topLeft">
+                  <Input.TextArea ref={area} rows={3} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={t('Write a record (Markdown is fine)…')} />
+                </Hint>
+                <Hint keys="ctrl+s" placement="right">
+                  <Button type="primary" style={{ marginTop: 8 }} disabled={!adding.trim()} onClick={addRecord}>
+                    {t('Add record')}
+                  </Button>
+                </Hint>
                 <List
                   itemLayout="vertical"
                   style={{ marginTop: 16 }}

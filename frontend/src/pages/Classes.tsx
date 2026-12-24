@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { useAction, useLoad } from '../hooks';
 import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
+import { Hint, Keys } from '../hotkeys';
 
 interface ClassRow {
   slug: string;
@@ -64,7 +65,8 @@ export function ClassesPage() {
 
   return (
     <>
-      <PageHeader title={t('Classes')} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New class')}</Button>} />
+      <PageHeader title={t('Classes')} extra={<Hint keys="n"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New class')}</Button></Hint>} />
+      <Keys map={{ n: () => setCreating(true) }} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
         <DataTable<ClassRow>

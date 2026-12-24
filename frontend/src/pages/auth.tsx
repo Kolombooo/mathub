@@ -10,6 +10,7 @@ import { useAction, useLoad } from '../hooks';
 import { PageHeader, Page } from '../components/PageHeader';
 import { copyText } from '../util';
 import { AccountsSettings } from './AccountsSettings';
+import { Hint, Keys, TAB_KEYS } from '../hotkeys';
 
 function Centered({ children, width = 360 }: { children: ReactNode; width?: number }) {
   return (
@@ -219,6 +220,7 @@ export function Settings() {
   return (
     <>
       <PageHeader title={t('Settings')} subtitle={session.username ?? undefined} />
+      <Keys map={Object.fromEntries(SETTINGS_TABS.map((k, i) => [TAB_KEYS[i], () => setParams(k === 'account' ? {} : { tab: k }, { replace: true })]))} />
       <Page narrow>
         <Tabs
           activeKey={tab}
@@ -228,7 +230,7 @@ export function Settings() {
             { key: 'claude', label: t('Claude'), children: <ClaudeConnections /> },
             { key: 'accounts', label: t('Accounts'), children: <AccountsSettings /> },
             { key: 'personalization', label: t('Personalization'), children: <PersonalizationTab /> },
-          ]}
+          ].map((it, i) => ({ ...it, label: <Hint keys={TAB_KEYS[i]}><span>{it.label}</span></Hint> }))}
         />
       </Page>
     </>

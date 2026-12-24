@@ -9,6 +9,7 @@ import { useAction, useLoad } from '../hooks';
 import { DataTable, type Col } from '../components/DataTable';
 import { Page, PageHeader } from '../components/PageHeader';
 import { variantLabel } from './Papers';
+import { Hint, Keys } from '../hotkeys';
 
 export function useTypeLabel() {
   const { t } = useI18n();
@@ -136,8 +137,9 @@ export function AssignmentsPage() {
       <PageHeader
         title={t('Assignments')}
         subtitle={t('An assignment is one sitting: a paper, its codes, who takes it and the results.')}
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New assignment')}</Button>}
+        extra={<Hint keys="n"><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New assignment')}</Button></Hint>}
       />
+      <Keys map={{ n: () => setCreating(true) }} />
       <Page>
         {error && <Alert type="error" showIcon message={error.message} style={{ marginBottom: 16 }} />}
         <DataTable<AssignmentSummary>

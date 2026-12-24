@@ -10,6 +10,7 @@ import { Page, PageHeader } from '../components/PageHeader';
 import { copyText, fileKind, fmtBytes } from '../util';
 import { TopicSettingsModal } from './Class';
 import { App as AntApp } from 'antd';
+import { Hint, Keys } from '../hotkeys';
 
 interface TopicData {
   class: { slug: string; title: string };
@@ -102,6 +103,7 @@ export function TopicPage() {
 
   return (
     <>
+      <Keys map={{ n: () => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`) }} />
       <PageHeader
         crumbs={[{ title: t('Classes'), to: '/newadmin/classes' }, { title: data?.class.title ?? '…', to: `/newadmin/classes/${enc(classSlug)}` }, { title: data?.topic.title ?? '…' }]}
         title={data?.topic.title ?? '…'}
@@ -110,9 +112,11 @@ export function TopicPage() {
             <Button icon={<SettingOutlined />} onClick={() => setSettings(true)}>
               {t('Topic settings')}
             </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`)}>
-              {t('New material')}
-            </Button>
+            <Hint keys="n">
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/newadmin/classes/${enc(classSlug)}/topics/${enc(topicSlug)}/materials/new`)}>
+                {t('New material')}
+              </Button>
+            </Hint>
           </>
         }
       />

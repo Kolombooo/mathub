@@ -8,6 +8,7 @@ import { useAction, useBeforeUnload } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
 import { KIND_COLOR } from './Papers';
 import { App as AntApp } from 'antd';
+import { Hint, Keys } from '../hotkeys';
 
 interface PaperData {
   id: string;
@@ -139,7 +140,15 @@ export function PaperBuilder() {
 
   return (
     <>
+      <Keys
+        map={{
+          'ctrl+s': saving ? undefined : () => void save(),
+          n: canAddMore && addTypes[0] ? () => add(addTypes[0]) : undefined,
+          v: () => { setCopyFrom(''); setAddVariant(true); },
+        }}
+      />
       <PageHeader
+        backDisabled={dirty}
         crumbs={[{ title: t('Papers'), to: '/newadmin/papers' }, { title: title || paper.title }]}
         title={
           <Input
@@ -174,9 +183,11 @@ export function PaperBuilder() {
                 {t('More')} <DownOutlined />
               </Button>
             </Dropdown>
-            <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
-              {t('Save all')}
-            </Button>
+            <Hint keys="ctrl+s">
+              <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
+                {t('Save all')}
+              </Button>
+            </Hint>
           </Space>
         }
         tabs={paper.variantKeys.map((k) => ({ key: k, label: `${t('Variant')} ${k}` }))}
@@ -200,9 +211,11 @@ export function PaperBuilder() {
               t('Not used by any assignment yet.')
             )}
           </div>
-          <Button icon={<PlusOutlined />} onClick={() => { setCopyFrom(''); setAddVariant(true); }}>
-            {t('Add variant')}
-          </Button>
+          <Hint keys="v">
+            <Button icon={<PlusOutlined />} onClick={() => { setCopyFrom(''); setAddVariant(true); }}>
+              {t('Add variant')}
+            </Button>
+          </Hint>
         </div>
         {paper.submissionCount > 0 && (
           <Alert
@@ -269,10 +282,12 @@ export function PaperBuilder() {
               <div style={{ padding: 16, borderTop: qs.length ? '1px solid var(--ant-color-split)' : undefined }}>
                 <div style={{ fontWeight: 500, marginBottom: 8 }}>{t('Add a question')}</div>
                 <Space wrap size={[8, 8]}>
-                  {addTypes.map((ty) => (
-                    <Button key={ty} size="small" onClick={() => add(ty)}>
-                      {typeShort(ty)}
-                    </Button>
+                  {addTypes.map((ty, i) => (
+                    <Hint key={ty} keys={i === 0 ? 'n' : null}>
+                      <Button size="small" onClick={() => add(ty)}>
+                        {typeShort(ty)}
+                      </Button>
+                    </Hint>
                   ))}
                 </Space>
               </div>

@@ -253,6 +253,8 @@ Routes (`App.tsx`; unauthenticated users see `Login`/`Recover`; default password
 | `/newadmin/storage` | `Storage.tsx` (disk usage, distribution bars, largest uploads) |
 | `/newadmin/settings` | `auth.tsx` → `Settings` (Account, Claude, Personalization tabs); `/account` redirects here |
 
+**Keyboard shortcuts** live in `frontend/src/hotkeys.tsx`: `<Keys map={{ n: fn, 'ctrl+s': fn }} />` registers keys while mounted (plain keys are ignored while typing or with a dialog open; falsy handler = off), `<Hint keys="n">` wraps a button/tab to show the key in a tooltip. Shell: `1`–`9`,`0` open the sidebar links; `PageHeader`: `Q`–`P` open tabs, `Backspace` goes to the parent crumb (`onBack`/`backDisabled` override); pages add `N` (new), `Ctrl+S` (save). Digits match by physical key (Czech layout).
+
 Adding an API field: change `src/routes/newadmin.php`, then the page/`api.ts` type; rebuild the frontend to see it (`public/assets/newadmin/` is not committed).
 
 ## 13. i18n

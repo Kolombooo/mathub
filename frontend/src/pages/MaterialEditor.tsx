@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { useAction, useBeforeUnload, useLoad } from '../hooks';
 import { Page, PageHeader } from '../components/PageHeader';
 import { App as AntApp } from 'antd';
+import { Hint, Keys } from '../hotkeys';
 
 // The WYSIWYG Markdown editor (Toast UI, the same one the classic admin uses) is loaded from its
 // CDN. If it cannot be loaded the page falls back to a plain Markdown text area (Figma 2.6), so
@@ -176,7 +177,9 @@ export function MaterialEditor() {
 
   return (
     <>
+      <Keys map={{ 'ctrl+s': saving ? undefined : save }} />
       <PageHeader
+        onBack={cancel}
         crumbs={[
           { title: t('Classes'), to: '/newadmin/classes' },
           { title: classTitle, to: `/newadmin/classes/${enc(classSlug)}` },
@@ -187,10 +190,12 @@ export function MaterialEditor() {
         extra={
           <Space>
             {dirty && <span style={{ color: '#faad14' }}>{t('Unsaved changes')}</span>}
-            <Button onClick={cancel}>{t('Cancel')}</Button>
-            <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
-              {t('Save')}
-            </Button>
+            <Hint keys="backspace"><Button onClick={cancel}>{t('Cancel')}</Button></Hint>
+            <Hint keys="ctrl+s">
+              <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>
+                {t('Save')}
+              </Button>
+            </Hint>
           </Space>
         }
       />
