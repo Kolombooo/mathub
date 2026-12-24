@@ -102,6 +102,7 @@
     "exam.code_stdin_ph": "Lines the program reads, e.g. with input()",
     "exam.code_output": "Output",
     "exam.code_clear": "Clear",
+    "exam.code_resize": "Resize code and console (drag, or use the arrow keys)",
     "exam.code_editor_label": "Code editor",
     "exam.code_loading": "Loading Python (first run only)…",
     "exam.code_packages": "Loading libraries…",

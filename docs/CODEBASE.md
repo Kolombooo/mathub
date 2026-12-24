@@ -189,7 +189,7 @@ Assignment routes (`src/routes/assignments_public.php`):
 
 The random `sid` is the only credential for an attempt.
 
-Client scripts: `exam.js` (state, localStorage draft, rendering of question types, single submit, `MathubExamGuard` registry), `exam_guard.js` (visibility, fullscreen, page close), `exam_code.js` (assignments sidebar, CodeMirror editor, runner iframe/worker, live console), `exam_essay.js` (rich editor, paste restriction, word/letter count). Code runs only in the browser (sandboxed iframe + Web Worker; Python via Pyodide from CDN, JS native). The server never executes student code.
+Client scripts: `exam.js` (state, localStorage draft, rendering of question types, single submit, `MathubExamGuard` registry), `exam_guard.js` (visibility, fullscreen, page close), `exam_code.js` (full-page IDE for code assignments: task sidebar with submit at the bottom, CodeMirror editor over a console with the run buttons, draggable border remembered in localStorage; runner iframe/worker, live console), `exam_essay.js` (rich editor, paste restriction, word/letter count). Code runs only in the browser (sandboxed iframe + Web Worker; Python via Pyodide from CDN, JS native). The server never executes student code.
 
 ## 9. Assignments domain model
 
