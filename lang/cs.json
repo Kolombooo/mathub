@@ -623,6 +623,8 @@
     "Registration is closed.": "Registrace je uzavřena.",
     "Could not save. Try again.": "Uložení se nepodařilo. Zkuste to znovu.",
     "Account not found.": "Účet nebyl nalezen.",
+    "Too many lines (at most 500 at once).": "Příliš mnoho řádků (najednou nejvýše 500).",
+    "Account created, but the student was not found.": "Účet vytvořen, ale student nebyl nalezen.",
     "The passwords do not match.": "Hesla se neshodují.",
     "Wrong email or password, or too many attempts. Try again later.": "Špatný e-mail nebo heslo, případně příliš mnoho pokusů. Zkuste to později.",
     "My assignments": "Moje zadání",

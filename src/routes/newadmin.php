@@ -533,6 +533,84 @@ try {
             Accounts::setEnabled(!empty($in['enabled']));
             na_out(['ok' => true]);
         }
+        // The one class student whose name clearly matches, or null (no match / a name clash). Needs unlocked records.
+        $matchStudent = function (string $name): ?array {
+            $best = Spr::suggestStudents($name, 2, 0.85);
+            if (!$best || (isset($best[1]) && $best[1]['score'] >= $best[0]['score'])) {
+                return null;
+            }
+            return $best[0];
+        };
+        // Manual creation from CSV lines "email,password[,student]". The optional student name is matched to a class student.
+        if ($n === 2 && $api[1] === 'import' && $method === 'POST') {
+            $lines = preg_split('/\r\n|\r|\n/', (string)($in['csv'] ?? '')) ?: [];
+            $lines = array_values(array_filter(array_map('trim', $lines), fn($l) => $l !== ''));
+            if (count($lines) > 500) {
+                na_err(I18n::ui('Too many lines (at most 500 at once).'), 422);
+            }
+            $hasStudent = false;
+            foreach ($lines as $l) {
+                if (substr_count($l, ',') >= 2) {
+                    $hasStudent = true;
+                }
+            }
+            if ($hasStudent) {
+                na_locked();
+            }
+            $created = 0;
+            $linked = 0;
+            $errors = [];
+            foreach ($lines as $i => $line) {
+                $parts = array_map('trim', str_getcsv($line, ',', '"', ''));
+                if ($i === 0 && strtolower($parts[0] ?? '') === 'email') {
+                    continue; // header row
+                }
+                $email = $parts[0] ?? '';
+                try {
+                    $id = Accounts::register($email, (string)($parts[1] ?? ''));
+                } catch (StorageException $e) {
+                    $errors[] = ['line' => $i + 1, 'email' => $email, 'error' => $e->getMessage()];
+                    continue;
+                }
+                $created++;
+                $name = trim(implode(' ', array_slice($parts, 2)));
+                if ($name !== '') {
+                    $m = $matchStudent($name);
+                    if ($m === null) {
+                        $errors[] = ['line' => $i + 1, 'email' => $email, 'error' => I18n::ui('Account created, but the student was not found.')];
+                    } else {
+                        Accounts::link($id, $m['class'], $m['id'], $m['name']);
+                        $linked++;
+                    }
+                }
+            }
+            na_out(['ok' => true, 'created' => $created, 'linked' => $linked, 'errors' => $errors]);
+        }
+        // Auto-assign: match selected accounts to class students by the name in the email address (jan.novak@…).
+        // With "confirm" it links them; without it, it only previews the counts.
+        if ($n === 2 && $api[1] === 'auto-assign' && $method === 'POST') {
+            na_locked();
+            $ids = array_values(array_filter((array)($in['ids'] ?? []), 'is_string'));
+            $matches = [];
+            $notFound = 0;
+            foreach ($ids as $id) {
+                $a = Accounts::get($id);
+                $local = $a === null ? '' : (string)strstr((string)$a['email'], '@', true);
+                $m = $local === '' ? null : $matchStudent(implode(' ', Spr::nameTokens($local)));
+                if ($m === null) {
+                    $notFound++;
+                } else {
+                    $matches[] = [$id, $m];
+                }
+            }
+            if (empty($in['confirm'])) {
+                na_out(['located' => count($matches), 'notFound' => $notFound]);
+            }
+            foreach ($matches as [$id, $m]) {
+                Accounts::link($id, $m['class'], $m['id'], $m['name']);
+            }
+            na_out(['ok' => true, 'assigned' => count($matches), 'notFound' => $notFound]);
+        }
         if ($n === 3 && $api[1] === 'classes' && $method === 'PUT') {
             [$classSlug] = na_class($api[2]);
             Accounts::setClassGated($classSlug, !empty($in['requireLogin']));
