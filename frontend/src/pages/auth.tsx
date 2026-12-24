@@ -303,8 +303,9 @@ function ShortcutsTab() {
         <Button style={{ marginTop: 12 }} onClick={() => setPrefs({ show: true, keys: {}, hidden: {} })}>{t('Reset all to defaults')}</Button>
       </Card>
       {error && <Alert type="warning" showIcon message={error} style={{ maxWidth: 640 }} />}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 560px), 1fr))', gap: 16, alignItems: 'start' }}>
       {groups.map((g) => (
-        <Card key={g} title={t(g)} style={{ maxWidth: 640 }} styles={{ body: { padding: 0 } }}>
+        <Card key={g} title={t(g)} styles={{ body: { padding: 0 } }}>
           <Table
             size="small"
             pagination={false}
@@ -335,6 +336,7 @@ function ShortcutsTab() {
           />
         </Card>
       ))}
+      </div>
     </Space>
   );
 }
@@ -390,7 +392,8 @@ function AccountTab() {
   const { session } = useApp();
   return (
     <>
-        <Card title={t('Profile')} style={{ maxWidth: 480, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: 16, alignItems: 'start' }}>
+        <Card title={t('Profile')} >
           <Form
             layout="vertical"
             initialValues={{ username: session.username, name: session.name }}
@@ -408,7 +411,7 @@ function AccountTab() {
             <Button type="primary" htmlType="submit">{t('Save')}</Button>
           </Form>
         </Card>
-        <Card title={t('Change password')} style={{ maxWidth: 480, marginBottom: 16 }}>
+        <Card title={t('Change password')} >
           <Form
             form={form}
             layout="vertical"
@@ -431,12 +434,13 @@ function AccountTab() {
             </Button>
           </Form>
         </Card>
-        {session.superuser && <Card title={t('Recovery code')} style={{ maxWidth: 480, marginBottom: 16 }}>
+        {session.superuser && <Card title={t('Recovery code')} >
           <Typography.Paragraph type="secondary">{t('A new code replaces the old one, which stops working.')}</Typography.Paragraph>
           <Button onClick={() => setConfirmRegen(true)} disabled={!session.sprUnlocked}>
             {t('Create a new recovery code')}
           </Button>
         </Card>}
+      </div>
       <Modal
         open={confirmRegen}
         title={t('Create a new recovery code?')}
