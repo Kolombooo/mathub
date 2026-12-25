@@ -71,6 +71,9 @@ final class Audit
             return $made('setting', 'update', 'preferences', 'Preferences', $fields($in));
         }
         if ($a0 === 'accounts' && $n === 2 && $a1 === 'settings' && $method === 'PUT') {
+            if (array_key_exists('registrationOpen', $in) && !array_key_exists('enabled', $in)) {
+                return $made('setting', 'update', 'accounts.registration', 'Student registration', !empty($in['registrationOpen']) ? 'open' : 'closed');
+            }
             return $made('setting', 'update', 'accounts.enabled', 'Student accounts', !empty($in['enabled']) ? 'on' : 'off');
         }
         if ($a0 === 'accounts' && $n === 2 && $a1 === 'default-password' && $method === 'PUT') {

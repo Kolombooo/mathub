@@ -84,6 +84,8 @@ export const cs: Record<string, string> = {
   'Default password saved.': 'Výchozí heslo uloženo.',
   'When enabled, students can create an account with an email and password (no email verification; sign-in with other services will come later). You assign each account to a student, and the student then sees their assignments above the code box, and their marked work.': 'Po zapnutí si studenti mohou vytvořit účet s e-mailem a heslem (bez ověření e-mailu; přihlášení přes jiné služby přibude později). Každý účet přiřadíte studentovi a ten pak nad polem pro kód vidí svá zadání a ohodnocené práce.',
   'Allow student accounts': 'Povolit studentské účty',
+  'Students can create their own account': 'Studenti si mohou sami vytvořit účet',
+  'Turn this off once your students have accounts: then only accounts you created or imported can log in, and nobody can sign up.': 'Vypněte, jakmile mají studenti účty: přihlásit se pak mohou jen účty, které jste vytvořili nebo naimportovali, a nikdo se nemůže zaregistrovat.',
   'Classes that need a login': 'Třídy vyžadující přihlášení',
   'Assignments of a selected class can only be opened and handed in while logged in as a student of that class.': 'Zadání vybrané třídy lze otevřít a odevzdat jen po přihlášení jako student této třídy.',
   'No classes yet.': 'Zatím žádné třídy.',

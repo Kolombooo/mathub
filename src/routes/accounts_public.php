@@ -12,7 +12,7 @@ if (!Accounts::isEnabled()) {
 
 $accountPage = function (string $template, array $vars = []) {
     $lang = I18n::defaultLang();
-    View::render($template, $vars + ['lang' => $lang, 'title' => I18n::ui('Student account'), 'bodyClass' => 'page-account']);
+    View::render($template, $vars + ['registrationOpen' => Accounts::registrationOpen(), 'lang' => $lang, 'title' => I18n::ui('Student account'), 'bodyClass' => 'page-account']);
     exit;
 };
 
@@ -20,6 +20,9 @@ if (count($decoded) === 2 && in_array($decoded[1], ['login', 'register'], true))
     $kind = $decoded[1];
     if (Accounts::current() !== null) {
         redirect('/');
+    }
+    if ($kind === 'register' && !Accounts::registrationOpen()) {
+        redirect('/account/login'); // the teacher turned self-registration off: log in only
     }
     if ($method === 'GET') {
         $accountPage('account_' . $kind, ['error' => null, 'email' => '', 'notice' => $_SESSION['account_notice'] ?? null]);
@@ -30,6 +33,10 @@ if (count($decoded) === 2 && in_array($decoded[1], ['login', 'register'], true))
         $password = (string)($_POST['password'] ?? '');
         try {
             if ($kind === 'register') {
+                // A class registers together from one address, so this is a ceiling for abuse, not for a classroom.
+                if (!Throttle::allow('register-ip', ClientIp::get(), 100, 3600)) {
+                    throw new StorageException(I18n::ui('Too many accounts were created from this network. Try again later.'));
+                }
                 if ($password !== (string)($_POST['password2'] ?? '')) {
                     throw new StorageException(I18n::ui('The passwords do not match.'));
                 }

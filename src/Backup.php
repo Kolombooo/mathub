@@ -11,7 +11,9 @@ use ZipStream\ZipStream;
 final class Backup
 {
     /** Paths (relative to data/) that are never put in a backup. */
-    private const SKIP_DATA = ['mcp/tokens.json', 'mcp/oauth.json'];
+    private const SKIP_DATA = ['mcp/tokens.json', 'mcp/oauth.json', 'mcp/oauth_secret', 'mcp/throttle.json'];
+    /** Folders (relative to data/) that are never put in a backup: live sessions hold the unlocked student-records key. */
+    private const SKIP_DIRS = ['sessions/', 'throttle/'];
 
     public const DEFAULT_REMINDER_DAYS = 30;
 
@@ -89,11 +91,24 @@ final class Backup
             }
             $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
             $name = basename($rel);
-            if ($name === '.htaccess' || str_ends_with($name, '.lock') || str_ends_with($name, '.tmp') || in_array($rel, $skip, true)) {
+            if ($name === '.htaccess' || str_ends_with($name, '.lock') || str_ends_with($name, '.tmp') || in_array($rel, $skip, true) || self::skippedDir($root, $rel)) {
                 continue;
             }
             yield $root . '/' . $rel => $f->getPathname();
         }
+    }
+
+    private static function skippedDir(string $root, string $rel): bool
+    {
+        if ($root !== 'data') {
+            return false;
+        }
+        foreach (self::SKIP_DIRS as $d) {
+            if (str_starts_with($rel, $d)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function stream(): void

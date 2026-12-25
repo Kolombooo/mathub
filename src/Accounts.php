@@ -25,7 +25,7 @@ final class Accounts
 
     private static function blank(): array
     {
-        return ['enabled' => false, 'defaultPassword' => '', 'gatedClasses' => [], 'accounts' => [], 'throttle' => []];
+        return ['enabled' => false, 'registrationOpen' => true, 'defaultPassword' => '', 'gatedClasses' => [], 'accounts' => [], 'throttle' => []];
     }
 
     private static function read(): array
@@ -73,6 +73,19 @@ final class Accounts
     }
 
     /** The default password the teacher hands out ('' = none). Students still using it must change it. */
+    /** Whether students may create accounts themselves. When closed they can only log in to accounts the teacher made. */
+    public static function registrationOpen(): bool
+    {
+        return !empty(self::read()['registrationOpen']);
+    }
+
+    public static function setRegistrationOpen(bool $open): void
+    {
+        self::mutate(function (array &$d) use ($open) {
+            $d['registrationOpen'] = $open;
+        });
+    }
+
     public static function defaultPassword(): string
     {
         return (string)(self::read()['defaultPassword'] ?? '');
@@ -203,10 +216,16 @@ final class Accounts
     public static function verify(string $email, string $password): ?string
     {
         $email = self::normalizeEmail($email);
-        $key = hash('sha256', $email);
+        // Two counters: this email from this address (a student's own typos, and a guesser at their address), and this
+        // email from anywhere at a 5x higher limit (a guess spread over many addresses). Failures of a stranger at
+        // another address therefore cannot lock a student out of their own account at school.
+        $key = hash('sha256', $email . '|' . ClientIp::get());
+        $keys = [$key => self::MAX_FAILURES, hash('sha256', $email) => self::MAX_FAILURES * 5];
         $data = self::read();
-        if ((int)($data['throttle'][$key]['until'] ?? 0) > time()) {
-            return null;
+        foreach ($keys as $k => $max) {
+            if ((int)($data['throttle'][$k]['until'] ?? 0) > time()) {
+                return null;
+            }
         }
         $account = null;
         foreach ($data['accounts'] as $a) {
@@ -220,14 +239,16 @@ final class Accounts
         $hash = (string)($account['passwordHash'] ?? '');
         $ok = password_verify($password, $hash !== '' ? $hash : $dummy) && $account !== null && $hash !== '';
         $id = $ok ? (string)$account['id'] : null;
-        self::mutate(function (array &$d) use ($key, $id, $password) {
+        self::mutate(function (array &$d) use ($key, $keys, $id, $password) {
             if ($id === null) {
-                $t = $d['throttle'][$key] ?? ['n' => 0, 'until' => 0];
-                $t['n'] = (int)$t['n'] + 1;
-                if ($t['n'] >= self::MAX_FAILURES) {
-                    $t = ['n' => 0, 'until' => time() + self::BLOCK_SECONDS];
+                foreach ($keys as $k => $max) {
+                    $t = $d['throttle'][$k] ?? ['n' => 0, 'until' => 0];
+                    $t['n'] = (int)$t['n'] + 1;
+                    if ($t['n'] >= $max) {
+                        $t = ['n' => 0, 'until' => time() + self::BLOCK_SECONDS];
+                    }
+                    $d['throttle'][$k] = $t;
                 }
-                $d['throttle'][$key] = $t;
                 foreach ($d['throttle'] as $k => $v) { // keep the map small
                     if ((int)($v['until'] ?? 0) < time() - 86400 && (int)($v['n'] ?? 0) === 0) {
                         unset($d['throttle'][$k]);
@@ -235,7 +256,7 @@ final class Accounts
                 }
                 return;
             }
-            unset($d['throttle'][$key]);
+            unset($d['throttle'][$key]); // the address-wide counter is left alone so a guesser cannot reset it by logging in elsewhere
             foreach ($d['accounts'] as &$a) {
                 if ($a['id'] === $id) {
                     $a['lastLoginAt'] = time();

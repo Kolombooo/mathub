@@ -11,6 +11,8 @@ final class Auth
 {
     public const ROLE_SUPER = 'superuser';
     public const ROLE_TEACHER = 'teacher';
+    /** The documented first-run password. The student-records key is not created while it is in use. */
+    public const DEFAULT_PASSWORD = 'changeme';
 
     public static function ensureUserExists(): void
     {
@@ -22,7 +24,7 @@ final class Auth
             self::save([[
                 'username' => 'teacher',
                 'name' => 'Teacher',
-                'password_hash' => password_hash('changeme', PASSWORD_DEFAULT),
+                'password_hash' => password_hash(self::DEFAULT_PASSWORD, PASSWORD_DEFAULT),
                 'role' => self::ROLE_SUPER,
             ]]);
         }
@@ -79,7 +81,9 @@ final class Auth
     {
         $user = self::find($username);
         // Verify against a dummy hash for unknown users so the timing doesn't reveal which names exist.
-        $hash = $user['password_hash'] ?? '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234';
+        static $dummy = null;
+        $dummy ??= password_hash('x', PASSWORD_DEFAULT);
+        $hash = $user['password_hash'] ?? $dummy;
         if (!password_verify($password, $hash) || $user === null) {
             return false;
         }
@@ -236,7 +240,7 @@ final class Auth
     public static function usesDefaultPassword(): bool
     {
         $u = self::currentUser();
-        return $u !== null && password_verify('changeme', (string)$u['password_hash']);
+        return $u !== null && password_verify(self::DEFAULT_PASSWORD, (string)$u['password_hash']);
     }
 
     public static function changePassword(string $currentPassword, string $newPassword): bool

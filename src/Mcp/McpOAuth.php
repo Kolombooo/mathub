@@ -96,8 +96,21 @@ final class McpOAuth
         $name = mb_substr(trim(strip_tags($name)), 0, 80) ?: 'MCP client';
         self::update(function (array &$s) use ($id, $name, $redirectUris) {
             if (count($s['clients']) >= self::MAX_CLIENTS) {
+                // Make room by dropping the oldest client that nobody ever approved; one in use is never evicted,
+                // so a flood of registrations cannot cut off the real connection.
+                $used = array_column($s['families'], 'client');
                 uasort($s['clients'], fn($a, $b) => $a['createdAt'] <=> $b['createdAt']);
-                $s['clients'] = array_slice($s['clients'], -(self::MAX_CLIENTS - 1), null, true);
+                $dropped = false;
+                foreach (array_keys($s['clients']) as $cid) {
+                    if (!in_array($cid, $used, true)) {
+                        unset($s['clients'][$cid]);
+                        $dropped = true;
+                        break;
+                    }
+                }
+                if (!$dropped) {
+                    throw new RuntimeException('Too many registered clients.');
+                }
             }
             $s['clients'][$id] = ['name' => $name, 'redirectUris' => array_values($redirectUris), 'createdAt' => time()];
         });
@@ -150,7 +163,7 @@ final class McpOAuth
         return self::update(function (array &$s) use ($clientId, $refreshToken) {
             $key = self::h($refreshToken);
             $r = $s['refresh'][$key] ?? null;
-            if ($r === null || $r['client'] !== $clientId) {
+            if ($r === null || $r['client'] !== $clientId || (int)$r['exp'] < time()) {
                 return null;
             }
             if (!empty($r['used'])) {
