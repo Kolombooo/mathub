@@ -49,11 +49,12 @@ php -S localhost:8000 -t public public/router.php  # dev server (router.php serv
 cd frontend && npm ci && npm run build             # build SPA -> public/assets/newadmin/ (also runs tsc)
 cd frontend && npm run typecheck                   # tsc only
 cd frontend && npx vite build --watch              # rebuild on save (vite dev proxies /newadmin/api and /media to :8000)
-php tests/mcp_isolation.php                        # the only test script (MCP isolation), see §16
+php tests/mcp_isolation.php                        # MCP isolation, see §16
+php tests/security.php                             # rate limiter, client IP, backup exclusions
 php tools/mcp-token.php create|list|revoke <...>   # manage MCP access tokens from CLI
 ```
 
-Default login on first run: `teacher` / `changeme` (SPA forces a password change). Env vars: `MATHUB_CONTENT_DIR`, `MATHUB_DATA_DIR` (override storage roots), `MATHUB_LANG` (default UI language, default Czech), `MATHUB_PUBLIC_URL` (public https base URL for OAuth/MCP behind a proxy), `MATHUB_LIVE_INPUT=0` (disable live `input()` in code exams), `MATHUB_PYODIDE_URL` (self-host Pyodide, must end in `/`).
+Default login on first run: `teacher` / `changeme` (SPA forces a password change). Env vars: `MATHUB_CONTENT_DIR`, `MATHUB_DATA_DIR` (override storage roots), `MATHUB_LANG` (default UI language, default Czech), `MATHUB_PUBLIC_URL` (public https base URL for OAuth/MCP behind a proxy), `MATHUB_LIVE_INPUT=0` (disable live `input()` in code exams), `MATHUB_PYODIDE_URL` (self-host Pyodide, must end in `/`), `MATHUB_TRUSTED_PROXIES` (comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed; `none` = nobody; default: private/loopback addresses).
 
 ## 3. Repository map
 
@@ -285,7 +286,12 @@ Default UI language comes from `MATHUB_LANG` (default Czech); classes/topics/exa
 - **Essay HTML** only via `cleanEssayHtml`; **student code** never runs on the server.
 - **Concurrency**: submissions mutated via `Assignments::mutateSubmission` (lock + atomic write); code autosave is per-student file, no shared lock.
 - Code exam pages need cross-origin isolation (COOP/COEP) for live `input()`, so images in assignment text must be uploaded to the site, not hot-linked.
-- Brute-force brakes: 0.5 s delay on wrong exam code; OAuth consent throttled (8 failures → 15 min block).
+- **Rate limits** (`Throttle`, files in `data/throttle/`; address from `ClientIp`, never raw `REMOTE_ADDR`, because behind the proxy that is one address for everybody). Students share one address in a classroom, so limits on student actions are ceilings for abuse, not for a class: wrong exam codes 150 per 10 min per address (only failures count) plus 0.5 s delay; starting attempts 300 per 10 min per address, 10 per browser session per assignment, 3000 per assignment; registrations 100/h per address; student login failures per email+address (8) and per email overall (40); teacher login failures 20 per address and 100 per username per 15 min; recovery code 10 per 15 min; OAuth consent 8 failures per 15 min per address; OAuth registration 20/h per address; MCP name search 60/h per token.
+- **Teacher password**: the first-run password `changeme` still works, but the student-records key and recovery code are only created at the first password change (`Spr::unlockOnLogin` refuses to mint them for the default password), so a stranger who logs in first cannot hold a recovery code.
+- **Uploads** (`Storage::saveUpload`): content must match the extension (image decode, `%PDF-`, `<svg` without script). `/media` serves by extension with `nosniff`, `Content-Security-Policy: sandbox` (not for PDFs, Chrome's viewer breaks in a sandbox) and downloads unknown types.
+- **Sessions and headers**: cookie is `HttpOnly`, `SameSite=Lax`, `Secure` on https; every response has `nosniff`, `Referrer-Policy`, `frame-ancestors 'self'` (+ HSTS on https). Backups leave out `data/sessions/` (they hold the unlocked records key), `data/throttle/` and MCP secrets.
+- **Handed-in work** of classwork/homework is only reopened by the browser session that started it (or a logged-in member); finding it again by name works only while it is unfinished.
+- **Student accounts**: `registrationOpen` (Settings → Accounts) switches off self-registration; login keeps working for accounts the teacher created.
 
 ## 15. Common tasks (recipes)
 
@@ -303,6 +309,7 @@ Default UI language comes from `MATHUB_LANG` (default Czech); classes/topics/exa
 There is no PHPUnit/JS test suite or CI config. Available checks:
 
 - `php tests/mcp_isolation.php` — static scan that MCP code avoids banned references, plus runtime checks on a throwaway data dir (needs `composer install`). Exits non-zero on failure.
+- `php tests/security.php` — rate limiter, proxy-aware client address, upload type map, backup exclusions.
 - `cd frontend && npm run typecheck` (also part of `npm run build`).
 - Manual: `php -S localhost:8000 -t public public/router.php` plus the built SPA.
 

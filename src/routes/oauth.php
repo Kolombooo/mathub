@@ -65,7 +65,15 @@ if ($path === '/oauth/register') {
     if ($uris === [] || count($uris) > 5 || array_filter($uris, fn($u) => !McpOAuth::validRedirectUri($u))) {
         oa_err('invalid_redirect_uri', 'Provide 1-5 https (or loopback http) redirect URIs.');
     }
-    $client = McpOAuth::register((string)($in['client_name'] ?? ''), $uris);
+    // Registration is open by design (clients register themselves), so it is rate limited per address.
+    if (!Throttle::allow('oauth-register', ClientIp::get(), 20, 3600)) {
+        oa_err('temporarily_unavailable', 'Too many registrations. Try again later.', 429);
+    }
+    try {
+        $client = McpOAuth::register((string)($in['client_name'] ?? ''), $uris);
+    } catch (RuntimeException $e) {
+        oa_err('temporarily_unavailable', 'Too many registered clients.', 503);
+    }
     oa_json([
         'client_id' => $client['client_id'],
         'client_name' => (string)($in['client_name'] ?? ''),
@@ -132,7 +140,7 @@ if ($path === '/oauth/authorize') {
 
     $error = '';
     if ($method === 'POST') {
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $ip = ClientIp::get();
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
         $sig = is_string($_POST['sig'] ?? null) ? $_POST['sig'] : '';
         if (($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) || !McpOAuth::checkSignature($p, $sig)) {
@@ -158,7 +166,7 @@ if ($path === '/oauth/authorize') {
     $host = (string)parse_url($p['redirect_uri'], PHP_URL_HOST);
     $page(
         '<h1>Connect ' . oa_e($client['name']) . ' to MatHub?</h1>'
-        . '<p class="muted">It will return you to <b>' . oa_e($host) . '</b>. Only continue if you started this from your own Claude.</p>'
+        . '<p class="muted">It will return you to <b>' . oa_e($host) . '</b> (<code>' . oa_e($p['redirect_uri']) . '</code>). The app name is chosen by the app itself and is not verified: only continue if you started this from your own Claude and that address is the one you expect.</p>'
         . '<p>This app will be able to:</p><ul><li>read your assignments and the <b>anonymous</b> submissions (no names)</li><li>save <b>draft</b> marks that you review and record yourself</li></ul>'
         . '<p>It cannot record marks, and it cannot see student records or names.</p>'
         . ($error !== '' ? '<p class="err">' . oa_e($error) . '</p>' : '')

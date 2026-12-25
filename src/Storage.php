@@ -400,6 +400,32 @@ final class Storage
 
     private const ALLOWED_UPLOAD_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf'];
 
+    private const MEDIA_TYPES = [
+        'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif',
+        'webp' => 'image/webp', 'svg' => 'image/svg+xml', 'pdf' => 'application/pdf',
+    ];
+
+    /** Content type to serve an upload with, decided by its extension only (null = unknown, download). */
+    public static function mediaType(string $path): ?string
+    {
+        return self::MEDIA_TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
+    }
+
+    /** True when the file's real content is what its extension claims (an HTML page named .png is refused). */
+    private static function uploadMatches(string $tmpPath, string $ext): bool
+    {
+        if ($ext === 'pdf') {
+            return str_contains((string)file_get_contents($tmpPath, false, null, 0, 1024), '%PDF-');
+        }
+        if ($ext === 'svg') {
+            $svg = (string)file_get_contents($tmpPath, false, null, 0, 5 * 1024 * 1024);
+            return preg_match('/<svg[\s>]/i', $svg) === 1 && !preg_match('/<script|<foreignObject|\son[a-z]+\s*=|javascript:/i', $svg);
+        }
+        $info = @getimagesize($tmpPath);
+        $want = ['png' => IMAGETYPE_PNG, 'jpg' => IMAGETYPE_JPEG, 'jpeg' => IMAGETYPE_JPEG, 'gif' => IMAGETYPE_GIF, 'webp' => IMAGETYPE_WEBP][$ext] ?? null;
+        return $info !== false && $info[2] === $want;
+    }
+
     public static function saveUpload(string $classSlug, string $topicSlug, string $tmpPath, string $originalName): array
     {
         $dir = Config::contentDir() . '/' . $classSlug . '/' . $topicSlug . '/files';
@@ -410,6 +436,10 @@ final class Storage
         $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         if (!in_array($ext, self::ALLOWED_UPLOAD_EXT, true)) {
             throw new StorageException(I18n::ui('File type not allowed: .{ext}', ['ext' => $ext]));
+        }
+
+        if (!self::uploadMatches($tmpPath, $ext)) {
+            throw new StorageException(I18n::ui('The file content does not match its type (.{ext}).', ['ext' => $ext]));
         }
 
         $base = self::slugify(pathinfo($originalName, PATHINFO_FILENAME));
