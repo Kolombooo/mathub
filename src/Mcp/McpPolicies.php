@@ -16,10 +16,11 @@
 final class McpPolicies
 {
     /**
-     * id => [type, default, group, label, description]. Types: bool.
+     * id => [type, default, group, label, description (+ min/max for int)]. Types: bool, int.
      * Keep label/description in English; the SPA translates them (cs.ts).
+     * Groups show in this order in Settings.
      *
-     * @var array<string,array{type:string,default:mixed,group:string,label:string,description:string}>
+     * @var array<string,array<string,mixed>>
      */
     private const DEFINITIONS = [
         'stageOnMarked' => [
@@ -28,6 +29,73 @@ final class McpPolicies
             'group' => 'Marking',
             'label' => 'Allow changes to marked submissions',
             'description' => 'Claude may suggest new marks for submissions you have already marked, but only after it has asked you in the chat and you agreed. The suggestion is a draft like any other: nothing changes until you load and save it in the marking screen.',
+        ],
+        'requireRationale' => [
+            'type' => 'bool',
+            'default' => false,
+            'group' => 'Marking',
+            'label' => 'Require a reason for every mark',
+            'description' => 'Claude must give a one-line reason for each question it scores, so you can see why it chose each mark. Drafts without reasons are refused.',
+        ],
+        'allowBonusPoints' => [
+            'type' => 'bool',
+            'default' => false,
+            'group' => 'Marking',
+            'label' => 'Allow bonus points',
+            'description' => 'Claude may suggest more points than a question is worth. Off: a draft above the question\'s maximum is refused.',
+        ],
+        'maxDraftsPerDay' => [
+            'type' => 'int',
+            'default' => 0,
+            'min' => 0,
+            'max' => 10000,
+            'group' => 'Limits',
+            'label' => 'Maximum drafts per day',
+            'description' => 'How many drafts one connection may stage in 24 hours. 0 means no limit.',
+        ],
+        'maxDraftCharacters' => [
+            'type' => 'int',
+            'default' => 0,
+            'min' => 0,
+            'max' => 100000,
+            'group' => 'Limits',
+            'label' => 'Maximum draft text per call',
+            'description' => 'Most characters of comments and reasons in one draft. A longer draft is refused, not cut. 0 means no limit.',
+        ],
+        'hideWorking' => [
+            'type' => 'bool',
+            'default' => false,
+            'group' => 'What Claude can see',
+            'label' => 'Hide unfinished submissions',
+            'description' => 'Claude cannot list or open submissions the student is still working on.',
+        ],
+        'allowNameSearch' => [
+            'type' => 'bool',
+            'default' => true,
+            'group' => 'What Claude can see',
+            'label' => 'Allow finding a submission by student name',
+            'description' => 'Claude can look a submission up by a student\'s name. The name is only used for the search and is never returned. Off: only the submission id works.',
+        ],
+        'allowDrawings' => [
+            'type' => 'bool',
+            'default' => true,
+            'group' => 'What Claude can see',
+            'label' => 'Allow reading drawings',
+            'description' => 'Claude can view the drawings students submitted.',
+        ],
+        'showCorrectAnswers' => [
+            'type' => 'bool',
+            'default' => true,
+            'group' => 'What Claude can see',
+            'label' => 'Show correct answers to Claude',
+            'description' => 'Claude sees the marking scheme: correct options, accepted answers and automatic scores. Off: it sees the questions and the answers only.',
+        ],
+        'logActivity' => [
+            'type' => 'bool',
+            'default' => false,
+            'group' => 'Accountability',
+            'label' => 'Log MCP activity',
+            'description' => 'Keep a list of what Claude does (which tool, which assignment and submission, and whether it worked). It never contains student names or answers.',
         ],
     ];
 
@@ -61,6 +129,11 @@ final class McpPolicies
     public static function enabled(string $id): bool
     {
         return self::get($id) === true;
+    }
+
+    public static function int(string $id): int
+    {
+        return (int)self::get($id);
     }
 
     /** @return array<string,mixed> every policy with its current value */
@@ -125,6 +198,9 @@ final class McpPolicies
         switch (self::DEFINITIONS[$id]['type']) {
             case 'bool':
                 return is_bool($v) ? $v : null;
+            case 'int':
+                $def = self::DEFINITIONS[$id];
+                return is_int($v) && $v >= $def['min'] && $v <= $def['max'] ? $v : null;
         }
         return null;
     }

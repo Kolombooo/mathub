@@ -113,6 +113,89 @@ try { McpPolicies::update(['nope' => true]); check(false, 'unknown policy reject
 try { McpPolicies::update(['stageOnMarked' => 'yes']); check(false, 'non-boolean value rejected'); } catch (StorageException $e) { check(true, 'non-boolean value rejected'); }
 McpDrafts::delete($eid, $sid);
 
+// ---- 4c. Per-task comments and the remaining policies ----
+echo "policies (more)\n";
+$stage = fn(array $extra) => $call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 2]] + $extra);
+check(str_contains($stage(['taskComments' => [$qids[1] => 'Nice working']]), 'Nice working'), 'stage_marks accepts taskComments');
+check((McpDrafts::get($eid, $sid)['qComments'][$qids[1]] ?? '') === 'Nice working', 'draft stores per-task comments');
+check(str_contains($stage(['taskComments' => ['nope' => 'x']]), 'Unknown question id in taskComments'), 'taskComments with an unknown question is rejected');
+Assignments::mutateSubmission($eid, $sid, function (array $x) use ($qids): array { $x['qComments'] = [$qids[0] => 'Teacher says hi']; $x['comment'] = 'Overall note'; return $x; });
+$g = $call('get_submission', ['examId' => $eid, 'submissionId' => $sid]);
+check(str_contains($g, 'Teacher says hi') && str_contains($g, 'Overall note') && str_contains($g, 'Nice working'), 'get_submission returns recorded task comments, overall comment and staged task comments');
+check(Assignments::markFromDraft($eid, $sid, [$qids[0] => 2, $qids[1] => 2], '', [], [$qids[1] => 'Nice working']) && (Assignments::getSubmission($eid, $sid)['qComments'][$qids[1]] ?? '') === 'Nice working' && (Assignments::getSubmission($eid, $sid)['qComments'][$qids[0]] ?? '') === 'Teacher says hi', 'accepting a draft merges its task comments');
+Assignments::mutateSubmission($eid, $sid, function (array $x): array { $x['status'] = 'submitted'; return $x; });
+McpDrafts::delete($eid, $sid);
+
+McpPolicies::update(['requireRationale' => true]);
+check(str_contains($stage([]), 'requires a reason'), 'requireRationale: draft without reasons refused');
+check(str_contains($stage(['rationale' => [$qids[1] => 'because']]), 'staged'), 'requireRationale: draft with reasons accepted');
+McpPolicies::update(['requireRationale' => false]);
+
+check(str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 5]]), 'between 0 and'), 'bonus points refused by default');
+McpPolicies::update(['allowBonusPoints' => true]);
+check(str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 5]]), 'staged') && str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 99999]]), 'between 0 and'), 'allowBonusPoints: above the maximum accepted, absurd values still refused');
+McpPolicies::update(['allowBonusPoints' => false]);
+
+McpPolicies::update(['maxDraftCharacters' => 10]);
+check(str_contains($stage(['comment' => str_repeat('x', 11)]), 'at most 10'), 'maxDraftCharacters: a longer draft is refused');
+check(str_contains($stage(['comment' => 'short']), 'staged'), 'maxDraftCharacters: a short draft passes');
+McpPolicies::update(['maxDraftCharacters' => 0, 'maxDraftsPerDay' => 2]);
+$day = new McpServer('daytoken');
+$dayCall = fn() => json_encode($day->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'stage_marks', 'arguments' => ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 1]]]]));
+check(str_contains($dayCall(), 'staged') && str_contains($dayCall(), 'staged') && str_contains($dayCall(), 'daily limit'), 'maxDraftsPerDay: the third draft of a connection is refused');
+check(str_contains($stage([]), 'staged'), 'maxDraftsPerDay: another connection has its own count');
+McpPolicies::update(['maxDraftsPerDay' => 0]);
+
+$answerText = 'Because.';
+McpPolicies::update(['showCorrectAnswers' => false]);
+$a = $call('get_assignment', ['examId' => $eid]);
+check(!str_contains($a, 'accepted') && !str_contains($a, '"correct') && !str_contains($a, 'autoScores'), 'showCorrectAnswers off: no accepted answers or correct flags in the scheme');
+$body = fn(string $tool, array $args) => json_decode(json_decode($call($tool, $args), true)['result']['content'][0]['text'], true);
+$off = $body('get_submission', ['examId' => $eid, 'submissionId' => $sid]);
+check($off['answers'] !== [] && (array)$off['autoScores'] === [], 'showCorrectAnswers off: answers still readable, autoScores empty');
+McpPolicies::update(['showCorrectAnswers' => true]);
+$on = $body('get_submission', ['examId' => $eid, 'submissionId' => $sid]);
+check(!empty($on['autoScores']), 'showCorrectAnswers on: autoScores present (sanity check for the test above)');
+McpPolicies::update(['showCorrectAnswers' => true]);
+check(str_contains($call('get_assignment', ['examId' => $eid]), 'accepted'), 'showCorrectAnswers on: accepted answers shown');
+
+McpPolicies::update(['allowNameSearch' => false]);
+check(str_contains($call('find_submission', ['query' => 'zdenka']), 'turned off searching by name') && str_contains($call('find_submission', ['query' => $sid]), $sid), 'allowNameSearch off: names refused, ids still work');
+McpPolicies::update(['allowNameSearch' => true]);
+
+Assignments::mutateSubmission($eid, $sid, function (array $x): array { $x['status'] = 'working'; return $x; });
+check(str_contains($call('get_submission', ['examId' => $eid, 'submissionId' => $sid]), $sid), 'working submissions visible by default');
+McpPolicies::update(['hideWorking' => true]);
+check(str_contains($call('get_submission', ['examId' => $eid, 'submissionId' => $sid]), 'Unknown submission') && !str_contains($call('list_submissions', ['examId' => $eid, 'status' => 'any']), $sid) && !str_contains($call('find_submission', ['query' => $sid]), '"submissionId"') && str_contains($call('list_submissions', ['examId' => $eid, 'status' => 'working']), 'hidden') && str_contains($call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 1]]), 'Unknown submission'), 'hideWorking: unfinished attempts are invisible everywhere');
+McpPolicies::update(['hideWorking' => false]);
+Assignments::mutateSubmission($eid, $sid, function (array $x): array { $x['status'] = 'submitted'; return $x; });
+McpDrafts::delete($eid, $sid);
+
+// drawings: a fake PNG answer
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+@mkdir($tmp . '/data/exams/' . $eid . '/files', 0775, true);
+check(McpPolicies::enabled('allowDrawings') && McpPolicies::enabled('allowNameSearch') && McpPolicies::enabled('showCorrectAnswers'), 'view policies default to today\'s behaviour (on)');
+McpPolicies::update(['allowDrawings' => false]);
+check(str_contains($call('get_submission_image', ['examId' => $eid, 'submissionId' => $sid, 'file' => 'x.png']), 'No such image'), 'allowDrawings off: images refused');
+McpPolicies::update(['allowDrawings' => true]);
+
+// activity log
+check(!is_file($tmp . '/data/mcp/activity.jsonl'), 'nothing is logged while logActivity is off');
+McpPolicies::update(['logActivity' => true]);
+$call('find_submission', ['query' => 'Zdenka Canarynova']);
+$call('get_submission', ['examId' => $eid, 'submissionId' => $sid]);
+$call('stage_marks', ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 99], 'comment' => 'SECRET-COMMENT']);
+$log = (string)file_get_contents($tmp . '/data/mcp/activity.jsonl');
+check(substr_count($log, "\n") === 3 && str_contains($log, 'get_submission') && str_contains($log, $sid) && str_contains($log, '"ok":false'), 'activity log has one line per call, with the result');
+foreach ([NAME, SURNAME, 'Canarynova', 'SECRET-COMMENT', 'Because', STUDENT_ID, RECORD] as $needle) {
+    check(stripos($log, $needle) === false, "activity log has no '$needle'");
+}
+check(count(McpActivity::recent()) === 3 && McpActivity::recent()[0]['tool'] === 'stage_marks', 'recent() returns newest first');
+McpPolicies::update(['logActivity' => false]);
+McpDrafts::delete($eid, $sid);
+@unlink($tmp . '/data/mcp/activity.jsonl');
+exec('rm -rf ' . escapeshellarg($tmp . '/data/throttle'));
+
 // ---- 5. HTTP: auth, no session cookie, no student data ----
 echo "http\n";
 $tok = McpToken::create('test');

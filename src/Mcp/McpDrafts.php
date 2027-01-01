@@ -26,8 +26,8 @@ final class McpDrafts
         return is_array($d) ? $d : null;
     }
 
-    /** @param array<string,float|int> $scores @param array<string,string> $rationale */
-    public static function put(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $onMarked = false): array
+    /** @param array<string,float|int> $scores @param array<string,string> $rationale @param array<string,string> $qComments per-task feedback comments */
+    public static function put(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $onMarked = false, array $qComments = []): array
     {
         $path = self::path($assignmentId, $sid);
         if ($path === null) {
@@ -37,7 +37,7 @@ final class McpDrafts
         if (!is_dir($dir)) {
             mkdir($dir, 0770, true);
         }
-        $draft = ['scores' => $scores, 'comment' => $comment, 'rationale' => $rationale, 'createdAt' => time(), 'tokenId' => $tokenId, 'onMarked' => $onMarked];
+        $draft = ['scores' => $scores, 'comment' => $comment, 'rationale' => $rationale, 'createdAt' => time(), 'tokenId' => $tokenId, 'onMarked' => $onMarked, 'qComments' => (object)$qComments];
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (file_put_contents($tmp, json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX) === false || !rename($tmp, $path)) {
             @unlink($tmp);
@@ -49,7 +49,7 @@ final class McpDrafts
     public static function delete(string $assignmentId, string $sid): void
     {
         $path = self::path($assignmentId, $sid);
-        if ($path !== null) {
+        if ($path !== null && is_file($path)) {
             @unlink($path);
         }
     }

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Form, Input, Menu, Typography, Space, Modal, Popconfirm, Radio, Select, Switch, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Menu, Typography, Space, Modal, Popconfirm, Radio, Select, Switch, Table, Tabs, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -463,11 +463,22 @@ function AccountTab() {
 
 interface McpPolicy {
   id: string;
-  type: 'bool';
-  value: boolean;
+  type: 'bool' | 'int';
+  value: boolean | number;
+  min?: number;
+  max?: number;
   group: string;
   label: string;
   description: string;
+}
+
+interface McpActivityRow {
+  ts: number;
+  name: string | null;
+  tool: string;
+  submissionId: string | null;
+  ok: boolean;
+  note?: string;
 }
 
 interface McpData {
@@ -480,6 +491,8 @@ function ClaudeConnections() {
   const { t, fmtTime } = useI18n();
   const run = useAction();
   const { data, reload } = useLoad<McpData>('mcp');
+  const logOn = !!data?.policies.find((p) => p.id === 'logActivity')?.value;
+  const { data: activity } = useLoad<{ enabled: boolean; rows: McpActivityRow[] }>(logOn ? 'mcp/activity' : null, { pollMs: 10000 });
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState('');
   const [created, setCreated] = useState<string | null>(null);
@@ -498,7 +511,7 @@ function ClaudeConnections() {
     }
   };
 
-  const setPolicy = async (id: string, value: boolean) => {
+  const setPolicy = async (id: string, value: boolean | number) => {
     const r = await run(() => api.put('mcp/policies', { policies: { [id]: value } }), t('Saved.'));
     if (r.ok) reload();
   };
@@ -518,12 +531,47 @@ function ClaudeConnections() {
                   <div>{t(p.label)}</div>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t(p.description)}</Typography.Text>
                 </div>
-                {p.type === 'bool' && <Switch checked={p.value} onChange={(v) => setPolicy(p.id, v)} aria-label={t(p.label)} />}
+                {p.type === 'bool' && <Switch checked={p.value as boolean} onChange={(v) => setPolicy(p.id, v)} aria-label={t(p.label)} />}
+                {p.type === 'int' && (
+                  <InputNumber
+                    key={`${p.id}-${p.value}`}
+                    defaultValue={p.value as number}
+                    min={p.min}
+                    max={p.max}
+                    precision={0}
+                    style={{ width: 96 }}
+                    aria-label={t(p.label)}
+                    onBlur={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isInteger(v) && v !== p.value && v >= (p.min ?? 0) && v <= (p.max ?? Infinity)) setPolicy(p.id, v);
+                    }}
+                    onPressEnter={(e) => (e.target as HTMLInputElement).blur()}
+                  />
+                )}
               </div>
             ))}
           </div>
         ))}
       </Card>
+      {activity?.enabled && (
+        <Card title={t('MCP activity')} style={{ maxWidth: 720, marginBottom: 16 }}>
+          <Table
+            size="small"
+            rowKey={(r) => `${r.ts}-${r.tool}-${r.submissionId ?? ''}`}
+            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+            dataSource={activity.rows}
+            locale={{ emptyText: t('Nothing yet.') }}
+            scroll={{ x: true }}
+            columns={[
+              { title: t('When'), dataIndex: 'ts', render: (v: number) => fmtTime(v) },
+              { title: t('Connection'), dataIndex: 'name', render: (v: string | null) => v ?? '—' },
+              { title: t('Action'), dataIndex: 'tool', render: (v: string) => <code>{v}</code> },
+              { title: t('Submission'), dataIndex: 'submissionId', render: (v: string | null) => (v ? <code>{v.slice(0, 8)}</code> : '—') },
+              { title: t('Result'), dataIndex: 'ok', render: (v: boolean, r: McpActivityRow) => (v ? <Tag color="green">{t('ok')}</Tag> : <Tag color="red" title={r.note}>{t('refused')}</Tag>) },
+            ]}
+          />
+        </Card>
+      )}
       <Card title={t('Claude connections')} style={{ maxWidth: 720 }}>
         <Typography.Paragraph type="secondary">
           {t('Claude can read assignments and anonymous submissions and save draft marks. It cannot record marks or see student records. To connect, add this address as a custom connector in Claude and approve it with your password.')}
