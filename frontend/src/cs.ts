@@ -707,6 +707,7 @@ export const cs: Record<string, string> = {
   'Let them work on it again…': 'Odemknout k úpravám…',
   'Let {name} work on it again?': 'Odemknout práci žáka {name}?',
   'Unlock': 'Odemknout',
+  'Let {n} students work on it again?': 'Nechat {n} žáků znovu pracovat?',
   'Unlocked: it shows as being worked on again.': 'Odemčeno, práce se znovu zobrazuje jako rozpracovaná.',
   'Their answers are kept and it shows as working again. Marks are recalculated when they hand it in again.': 'Odpovědi zůstanou zachovány a práce se znovu zobrazí jako rozpracovaná. Body se přepočítají, až ji žák odevzdá znovu.',
   'Time they get from now': 'Čas od tohoto okamžiku',
