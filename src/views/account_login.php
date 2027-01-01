@@ -10,5 +10,5 @@
         <input type="password" name="password" required autocomplete="current-password">
     </label>
     <button type="submit"><?= View::tr('Log in') ?></button>
-    <p class="empty"><a href="/account/register"><?= View::tr('Create an account') ?></a></p>
+    <?php if (!empty($registrationOpen)): ?><p class="empty"><a href="/account/register"><?= View::tr('Create an account') ?></a></p><?php endif; ?>
 </form>

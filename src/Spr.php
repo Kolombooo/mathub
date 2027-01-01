@@ -78,6 +78,11 @@ final class Spr
             return false;
         }
         if ($keys === null) {
+            // While the well-known first-run password is in use anybody could be logging in: do not mint the key
+            // (and its recovery code) for them. It is created at the first real password (see newadmin.php).
+            if ($password === Auth::DEFAULT_PASSWORD) {
+                return false;
+            }
             $master = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
             $recovery = self::newRecoveryCode();
             self::saveKeys($master, $password, $recovery);

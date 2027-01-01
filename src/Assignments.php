@@ -762,6 +762,13 @@ final class Assignments
         return count(self::listSubmissions($assignmentId));
     }
 
+    /** Number of attempt files, without reading them (cheap enough for the hot start path). */
+    public static function attemptCount(string $assignmentId): int
+    {
+        $dir = self::assignmentDir($assignmentId);
+        return $dir === null ? 0 : count(glob($dir . '/submissions/*.json') ?: []);
+    }
+
     /** @return array{total:int, working:int, toMark:int, marked:int, flagged:int} */
     public static function submissionStats(string $assignmentId): array
     {

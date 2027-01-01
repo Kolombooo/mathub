@@ -35,6 +35,20 @@ export function AccountsSettings() {
         />
         <span>{t('Allow student accounts')}</span>
       </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+        <Switch
+          checked={!!data?.registrationOpen}
+          loading={!data}
+          disabled={!data?.enabled}
+          onChange={async (registrationOpen) => {
+            if ((await run(() => api.put('accounts/settings', { registrationOpen }))).ok) reload();
+          }}
+        />
+        <span>{t('Students can create their own account')}</span>
+      </div>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 24 }}>
+        {t('Turn this off once your students have accounts: then only accounts you created or imported can log in, and nobody can sign up.')}
+      </Typography.Paragraph>
       <Typography.Title level={5}>{t('Default password')}</Typography.Title>
       <Typography.Paragraph type="secondary">
         {t('Students who sign in with this password must change it before they can continue. Leave empty for no default password.')}

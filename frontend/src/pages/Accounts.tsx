@@ -18,6 +18,7 @@ export interface AccountRow {
 }
 export interface AccountsData {
   enabled: boolean;
+  registrationOpen: boolean;
   classes: { slug: string; title: string; requireLogin: boolean }[];
   accounts: AccountRow[];
   defaultPassword: string;

@@ -497,9 +497,20 @@ try {
 
     if ($n === 1 && $api[0] === 'login' && $method === 'POST') {
         $password = na_str($in, 'password');
+        // Only failures count: per address (generous, a school shares one) and per account name (a distributed guess).
+        $ip = ClientIp::get();
+        $user = strtolower(trim(na_str($in, 'username')));
+        if (Throttle::exceeded('login-ip', $ip, 20, 900) || Throttle::exceeded('login-user', $user, 100, 900)) {
+            usleep(500000);
+            na_err(I18n::ui('Too many failed attempts. Try again in a few minutes.'), 429);
+        }
         if (!Auth::attempt(na_str($in, 'username'), $password)) {
+            Throttle::record('login-ip', $ip, 900);
+            Throttle::record('login-user', $user, 900);
+            usleep(300000);
             na_err(I18n::ui('Invalid username or password.'), 401);
         }
+        Throttle::clear('login-ip', $ip, 900);
         // Unlocks (or on first use creates) the key for the encrypted student records.
         Spr::unlockOnLogin($password, Auth::username(), Auth::isSuperuser());
         na_out(na_session_info());
@@ -510,7 +521,13 @@ try {
         if (strlen($new) < 8) {
             na_err(I18n::ui('New password must be at least 8 characters.'), 422, ['field' => 'newPassword']);
         }
+        $ip = ClientIp::get();
+        if (Throttle::exceeded('recover-ip', $ip, 10, 900)) {
+            na_err(I18n::ui('Too many failed attempts. Try again in a few minutes.'), 429);
+        }
         if (!Spr::recover(na_str($in, 'code'), $new)) {
+            Throttle::record('recover-ip', $ip, 900);
+            usleep(500000);
             na_err(I18n::ui('Invalid recovery code.'), 422, ['field' => 'code']);
         }
         Auth::resetPassword($new);
@@ -550,6 +567,10 @@ try {
             na_err(I18n::ui('Current password is incorrect.'), 422, ['field' => 'currentPassword']);
         }
         Spr::changePassword($current, $new, Auth::username(), Auth::isSuperuser());
+        if (Auth::isSuperuser() && !Spr::hasKeys()) {
+            // First real password: only now the student-records key and its recovery code are created.
+            Spr::unlockOnLogin($new, Auth::username(), true);
+        }
         na_out(na_session_info());
     }
 
@@ -869,10 +890,15 @@ try {
                     'link' => $link,
                 ];
             }
-            na_out(['enabled' => Accounts::isEnabled(), 'classes' => $classes, 'accounts' => $rows, 'defaultPassword' => Accounts::defaultPassword(), 'sprUnlocked' => Spr::isUnlocked()]);
+            na_out(['enabled' => Accounts::isEnabled(), 'registrationOpen' => Accounts::registrationOpen(), 'classes' => $classes, 'accounts' => $rows, 'defaultPassword' => Accounts::defaultPassword(), 'sprUnlocked' => Spr::isUnlocked()]);
         }
         if ($n === 2 && $api[1] === 'settings' && $method === 'PUT') {
-            Accounts::setEnabled(!empty($in['enabled']));
+            if (array_key_exists('enabled', $in)) {
+                Accounts::setEnabled(!empty($in['enabled']));
+            }
+            if (array_key_exists('registrationOpen', $in)) {
+                Accounts::setRegistrationOpen(!empty($in['registrationOpen']));
+            }
             na_out(['ok' => true]);
         }
         if ($n === 2 && $api[1] === 'default-password' && $method === 'PUT') {

@@ -667,5 +667,11 @@
     "Repeat new password": "Nové heslo znovu",
     "The current password is wrong.": "Současné heslo není správné.",
     "Choose a password different from the default one.": "Zvolte heslo, které se liší od výchozího.",
-    "You are using the default password. Choose your own password to continue.": "Používáte výchozí heslo. Pro pokračování si zvolte vlastní heslo."
+    "You are using the default password. Choose your own password to continue.": "Používáte výchozí heslo. Pro pokračování si zvolte vlastní heslo.",
+    "Too many failed attempts. Try again in a few minutes.": "Příliš mnoho neúspěšných pokusů. Zkuste to znovu za několik minut.",
+    "Too many wrong codes from this network. Wait a few minutes and try again.": "Z této sítě bylo zadáno příliš mnoho špatných kódů. Počkejte několik minut a zkuste to znovu.",
+    "This work was already handed in. Ask your teacher if you need to see or change it.": "Tato práce už byla odevzdána. Pokud ji potřebujete vidět nebo změnit, zeptejte se učitele.",
+    "Too many attempts were started. Wait a moment and try again, or tell your teacher.": "Bylo zahájeno příliš mnoho pokusů. Chvíli počkejte a zkuste to znovu, nebo to řekněte učiteli.",
+    "Too many accounts were created from this network. Try again later.": "Z této sítě bylo vytvořeno příliš mnoho účtů. Zkuste to později.",
+    "The file content does not match its type (.{ext}).": "Obsah souboru neodpovídá jeho typu (.{ext})."
 }

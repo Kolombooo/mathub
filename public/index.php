@@ -1,6 +1,16 @@
 <?php
 declare(strict_types=1);
 
+// Baseline response headers for every page. No full CSP: the exam pages use inline scripts and the code runner
+// needs an embedded sandboxed frame, but nobody else may frame the site, and browsers must not guess types.
+$mathubHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header("Content-Security-Policy: frame-ancestors 'self'");
+if ($mathubHttps) {
+    header('Strict-Transport-Security: max-age=15552000');
+}
+
 // /mcp (Model Context Protocol) runs WITHOUT a session: it must never see the teacher's login state.
 if (rtrim((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/mcp') {
     require dirname(__DIR__) . '/vendor/autoload.php';
@@ -28,6 +38,9 @@ if (is_dir($sessionDir) && is_writable($sessionDir)) {
     ini_set('session.gc_maxlifetime', '86400'); // custom path: PHP's own GC is the only cleaner
 }
 
+// The session cookie is never readable by scripts, only sent on same-site requests, and (on https) only over https.
+session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $mathubHttps, 'httponly' => true, 'samesite' => 'Lax']);
+ini_set('session.use_strict_mode', '1');
 session_start();
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -178,8 +191,18 @@ if ($method === 'GET' && count($decoded) === 4 && $decoded[0] === 'media') {
     if ($path === null) {
         notFound();
     }
-    $mime = mime_content_type($path) ?: 'application/octet-stream';
-    header('Content-Type: ' . $mime);
+    // The type comes from the extension, never from the file's content, and the browser may not sniff it:
+    // an upload cannot turn into a page of this site. Anything but a PDF is also sandboxed (no scripts, no
+    // same-origin access) in case someone opens it directly. Chrome's PDF viewer does not work inside a sandbox.
+    $mime = Storage::mediaType($path);
+    header('Content-Type: ' . ($mime ?? 'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff');
+    if ($mime === null) {
+        header('Content-Disposition: attachment');
+    }
+    if ($mime !== 'application/pdf') {
+        header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:");
+    }
     header('Content-Length: ' . filesize($path));
     header('Cache-Control: public, max-age=86400');
     readfile($path);

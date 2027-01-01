@@ -45,6 +45,40 @@ function accountAccess(array $assignment, ?string &$problem): ?array
     return $member;
 }
 
+/**
+ * Brake on code guessing. Only WRONG codes count, and per address with a high ceiling: a whole classroom shares
+ * one public address and a few typos each must never lock the room out.
+ */
+function codeGuessingBlocked(): bool
+{
+    if (!Throttle::exceeded('code-ip', ClientIp::get(), 150, 600)) {
+        return false;
+    }
+    $_SESSION['assignments_code_notice'] = I18n::ui('Too many wrong codes from this network. Wait a few minutes and try again.');
+    redirect('/');
+}
+
+function codeGuessFailed(): never
+{
+    Throttle::record('code-ip', ClientIp::get(), 600);
+    usleep(500000);
+    $_SESSION['assignments_code_error'] = true;
+    redirect('/');
+}
+
+/** Attempts this browser session started or resumed: only these may be opened again once handed in. */
+function ownsAttempt(string $assignmentId, string $sid): bool
+{
+    return !empty($_SESSION['assignments_own'][$assignmentId][$sid]);
+}
+
+function rememberAttempt(string $assignmentId, string $sid): void
+{
+    $own = $_SESSION['assignments_own'][$assignmentId] ?? [];
+    $own[$sid] = true;
+    $_SESSION['assignments_own'][$assignmentId] = array_slice($own, -20, null, true);
+}
+
 function unlockedVariant(string $assignmentId): ?string
 {
     $v = $_SESSION['assignments_unlocked'][$assignmentId] ?? null;
@@ -56,6 +90,7 @@ function unlockedVariant(string $assignmentId): ?string
 // on the server (the student's code stays in their browser).
 if ($method === 'POST' && $decoded === ['assignments', 'enter'] && str_starts_with(ltrim((string)($_POST['code'] ?? '')), '#')) {
     requireCsrf();
+    codeGuessingBlocked();
     $freeCode = Assignments::normalizeCode(substr(ltrim((string)$_POST['code']), 1));
     if ($freeCode === '') {
         redirect('/assignments/free');
@@ -65,9 +100,7 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter'] && str_starts_wi
         $_SESSION['assignments_free'][$freeAssignment['id']] = $freeAssignment['variant'];
         redirect('/assignments/free/' . rawurlencode($freeAssignment['id']));
     }
-    usleep(500000);
-    $_SESSION['assignments_code_error'] = true;
-    redirect('/');
+    codeGuessFailed();
 }
 
 // The free editor page (see above). /assignments/free = no tasks, /assignments/free/{id} = tasks of an assignment.
@@ -99,6 +132,7 @@ if ($method === 'GET' && ($decoded[0] ?? '') === 'assignments' && ($decoded[1] ?
 // Enter an exam code (from the home page).
 if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
     requireCsrf();
+    codeGuessingBlocked();
     $assignment = Assignments::findByCode((string)($_POST['code'] ?? ''));
     if ($assignment !== null && !empty($assignment['published']) && !Assignments::isOpen($assignment)) {
         // Right code, but outside its schedule: say so instead of "wrong code".
@@ -115,17 +149,13 @@ if ($method === 'POST' && $decoded === ['assignments', 'enter']) {
             redirect('/');
         }
         if ($problem !== null) {
-            usleep(500000);
-            $_SESSION['assignments_code_error'] = true;
-            redirect('/');
+            codeGuessFailed();
         }
         // The unlocked value is the variant letter the code belongs to.
         $_SESSION['assignments_unlocked'][$assignment['id']] = $assignment['variant'];
         redirect('/assignments/' . rawurlencode($assignment['id']));
     }
-    usleep(500000); // cheap brake on code guessing
-    $_SESSION['assignments_code_error'] = true;
-    redirect('/');
+    codeGuessFailed();
 }
 
 // Fresh CSRF token for an already-open exam page. After a server rebuild/restart that lost the PHP
@@ -226,6 +256,7 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
     if ($sub !== null && ($sub['status'] === 'working' || !$isExam)) {
         // Resuming: the attempt's random id is the credential.
         $sid = $sub['id'];
+        rememberAttempt($assignmentId, $sid);
         $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
     } else {
         $sub = null;
@@ -257,12 +288,25 @@ if ($method === 'POST' && count($decoded) === 3 && $decoded[0] === 'assignments'
             }
             // Someone coming back (new browser, cleared storage): find their attempt by name.
             $sub = Assignments::findSubmissionFor($assignment, $first, $last, $student);
+            if ($sub !== null && ($sub['status'] ?? 'working') !== 'working' && $member === null && !ownsAttempt($assignmentId, $sub['id'])) {
+                // Anyone who knows the code and a classmate's name could otherwise read that classmate's handed-in
+                // work. A finished attempt only comes back to the browser that started it (or a logged-in member).
+                throw new StorageException(I18n::ui('This work was already handed in. Ask your teacher if you need to see or change it.'));
+            }
             if ($sub !== null) {
                 $sid = $sub['id'];
             } else {
+                // Every attempt is a file: bound how many one browser, one network and one assignment can create.
+                // The network ceiling is far above a class (everybody starts within minutes of the same address).
+                $made = $_SESSION['assignments_made'][$assignmentId] ?? 0;
+                if ($made >= 10 || !Throttle::allow('start-ip', ClientIp::get(), 300, 600) || Assignments::attemptCount($assignmentId) >= 3000) {
+                    throw new StorageException(I18n::ui('Too many attempts were started. Wait a moment and try again, or tell your teacher.'));
+                }
+                $_SESSION['assignments_made'][$assignmentId] = $made + 1;
                 $sid = Assignments::createSubmission($assignmentId, $first, $last, unlockedVariant($assignmentId), $student);
                 $sub = Assignments::getSubmission($assignmentId, $sid);
             }
+            rememberAttempt($assignmentId, $sid);
         } catch (StorageException $e) {
             jsonResponse(['ok' => false, 'error' => $e->getMessage()], 400);
         }
