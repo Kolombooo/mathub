@@ -45,7 +45,7 @@ interface MarkData {
   };
   liveDraft: Record<string, { code: string; at: number }>;
   queue: { id: string; name: string; variant: string | null; submittedAt: number | null; flagged: boolean; hasDraft?: boolean }[];
-  claudeDraft: { scores: Record<string, number>; comment: string; rationale: Record<string, string>; createdAt: number; onMarked?: boolean } | null;
+  claudeDraft: { scores: Record<string, number>; comment: string; rationale: Record<string, string>; qComments?: Record<string, string>; createdAt: number; onMarked?: boolean } | null;
   queuePosition: number | null;
   rosterOptions: RosterOption[] | null;
   filesBase: string;
@@ -164,6 +164,11 @@ export function MarkingPage() {
       return next;
     });
     if (d.comment) setComment(d.comment);
+    const qc = Object.entries(d.qComments ?? {}).filter(([, v]) => v);
+    if (qc.length) {
+      setQComments((c) => ({ ...c, ...Object.fromEntries(qc) }));
+      setOpenC((o) => ({ ...o, ...Object.fromEntries(qc.map(([k]) => [k, true])) }));
+    }
     setDirty(true);
   };
 

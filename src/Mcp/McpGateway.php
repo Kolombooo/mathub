@@ -52,11 +52,19 @@ final class McpGateway
                 'type' => Assignments::typeOf($assignment),
             'variant' => (string)$assignment['variant'],
             'maxScore' => round(Assignments::maxScore($assignment), 2),
-            'questions' => array_map([self::class, 'question'], $assignment['questions']),
+            'questions' => self::questions($assignment['questions']),
         ];
     }
 
-    private static function question(array $q): array
+    /** @return list<array<string,mixed>> */
+    private static function questions(array $questions): array
+    {
+        $scheme = McpPolicies::enabled('showCorrectAnswers');
+        return array_map(fn(array $q) => self::question($q, $scheme), $questions);
+    }
+
+    /** $scheme false (policy showCorrectAnswers off): no correct options, accepted answers, tolerance or pairing. */
+    private static function question(array $q, bool $scheme = true): array
     {
         $o = ['id' => (string)$q['id'], 'type' => (string)$q['type'], 'text' => (string)$q['text'], 'points' => (float)$q['points']];
         foreach (['description', 'language', 'starter'] as $k) {
@@ -65,16 +73,22 @@ final class McpGateway
             }
         }
         if (isset($q['options']) && is_array($q['options'])) {
-            $o['options'] = array_map(fn($x) => ['id' => (string)$x['id'], 'text' => (string)$x['text'], 'correct' => !empty($x['correct'])], $q['options']);
+            $o['options'] = array_map(fn($x) => ['id' => (string)$x['id'], 'text' => (string)$x['text']] + ($scheme ? ['correct' => !empty($x['correct'])] : []), $q['options']);
         }
-        if (isset($q['accepted']) && is_array($q['accepted'])) {
+        if ($scheme && isset($q['accepted']) && is_array($q['accepted'])) {
             $o['accepted'] = array_map('strval', $q['accepted']);
         }
-        if (isset($q['tolerance'])) {
+        if ($scheme && isset($q['tolerance'])) {
             $o['tolerance'] = (float)$q['tolerance'];
         }
         if (isset($q['pairs']) && is_array($q['pairs'])) {
-            $o['pairs'] = array_map(fn($x) => ['id' => (string)$x['id'], 'left' => (string)$x['left'], 'right' => (string)$x['right']], $q['pairs']);
+            if ($scheme) {
+                $o['pairs'] = array_map(fn($x) => ['id' => (string)$x['id'], 'left' => (string)$x['left'], 'right' => (string)$x['right']], $q['pairs']);
+            } else {
+                $rights = array_map(fn($x) => (string)$x['right'], $q['pairs']);
+                sort($rights);
+                $o['pairs'] = ['left' => array_map(fn($x) => ['id' => (string)$x['id'], 'left' => (string)$x['left']], $q['pairs']), 'rightChoices' => $rights];
+            }
         }
         return $o;
     }
@@ -85,6 +99,9 @@ final class McpGateway
         $out = [];
         foreach (Assignments::listSubmissions($assignmentId) as $sub) {
             if ($status !== 'any' && ($sub['status'] ?? '') !== $status) {
+                continue;
+            }
+            if (self::hidden($sub)) {
                 continue;
             }
             $out[] = [
@@ -101,6 +118,12 @@ final class McpGateway
         return $out;
     }
 
+    /** Policy hideWorking: attempts the student has not handed in are not shown. */
+    private static function hidden(array $sub): bool
+    {
+        return ($sub['status'] ?? '') === 'working' && McpPolicies::enabled('hideWorking');
+    }
+
     /**
      * Looks up attempts across all assignments by submission id or by a student's name. The name is only
      * a search key: Assignments resolves it and hands back ids, so no name ever passes through this class
@@ -114,7 +137,7 @@ final class McpGateway
         foreach (Assignments::findSubmissionRefs($query) as [$assignmentId, $sid]) {
             $sub = Assignments::getSubmission($assignmentId, $sid);
             $assignment = Assignments::getAssignment($assignmentId);
-            if ($sub === null || $assignment === null) {
+            if ($sub === null || $assignment === null || self::hidden($sub)) {
                 continue;
             }
             $out[] = [
@@ -135,16 +158,22 @@ final class McpGateway
     public static function submission(string $assignmentId, string $sid): ?array
     {
         $sub = Assignments::getSubmission($assignmentId, $sid);
-        if ($sub === null) {
+        if ($sub === null || self::hidden($sub)) {
             return null;
         }
         $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
+        $scheme = McpPolicies::enabled('showCorrectAnswers');
+        $drawings = McpPolicies::enabled('allowDrawings');
         $answers = [];
         $files = [];
         foreach ((array)($sub['answers'] ?? []) as $qid => $a) {
             if (is_array($a) && isset($a['file'])) {
-                $files[(string)$qid] = (string)$a['file'];
-                $a = ['file' => (string)$a['file']];
+                if ($drawings) {
+                    $files[(string)$qid] = (string)$a['file'];
+                    $a = ['file' => (string)$a['file']];
+                } else {
+                    $a = ['drawing' => 'not available: the teacher has not allowed reading drawings'];
+                }
             }
             $answers[(string)$qid] = $a;
         }
@@ -157,18 +186,29 @@ final class McpGateway
             'submittedAt' => $sub['submittedAt'] ?? null,
             'late' => !empty($sub['late']),
             'maxScore' => $assignment === null ? null : round(Assignments::maxScore($assignment), 2),
-            'questions' => $assignment === null ? [] : array_map([self::class, 'question'], $assignment['questions']),
+            'questions' => $assignment === null ? [] : self::questions($assignment['questions']),
             'answers' => (object)$answers,
             'files' => (object)$files,
-            'autoScores' => (object)(array)($sub['autoScores'] ?? []),
+            // Automatic scores say which answers were right, so they follow the marking scheme policy.
+            'autoScores' => (object)($scheme ? (array)($sub['autoScores'] ?? []) : []),
             'teacherScores' => (object)(array)($sub['scores'] ?? []),
-            'stagedMarks' => $draft === null ? null : ['scores' => (object)$draft['scores'], 'comment' => (string)$draft['comment']],
+            'teacherComment' => (string)($sub['comment'] ?? ''),
+            'teacherTaskComments' => (object)(array)($sub['qComments'] ?? []),
+            'stagedMarks' => $draft === null ? null : [
+                'scores' => (object)$draft['scores'],
+                'comment' => (string)$draft['comment'],
+                'taskComments' => (object)(array)($draft['qComments'] ?? []),
+            ],
         ];
     }
 
     /** A drawing the student submitted, as raw PNG/JPEG bytes (inline-safe image types only). */
     public static function image(string $assignmentId, string $sid, string $file): ?array
     {
+        $sub = Assignments::getSubmission($assignmentId, $sid);
+        if ($sub === null || self::hidden($sub) || !McpPolicies::enabled('allowDrawings')) {
+            return null;
+        }
         $f = Assignments::submissionFile($assignmentId, $sid, $file);
         if ($f === null || !$f['inline'] || filesize($f['path']) > 5 * 1024 * 1024) {
             return null;
@@ -183,10 +223,10 @@ final class McpGateway
      * @param array<string,mixed> $scores qid => points
      * @param array<string,mixed> $rationale qid => short reason
      */
-    public static function stage(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $teacherConfirmed = false): array
+    public static function stage(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $teacherConfirmed = false, array $taskComments = []): array
     {
         $sub = Assignments::getSubmission($assignmentId, $sid);
-        if ($sub === null) {
+        if ($sub === null || self::hidden($sub)) {
             throw new InvalidArgumentException('Unknown submission.');
         }
         $status = (string)($sub['status'] ?? '');
@@ -217,8 +257,9 @@ final class McpGateway
                 throw new InvalidArgumentException("Score for $qid must be a number.");
             }
             $v = round((float)$v, 2);
-            if ($v < 0 || $v > $points[$qid]) {
-                throw new InvalidArgumentException("Score for $qid must be between 0 and {$points[$qid]}.");
+            $max = McpPolicies::enabled('allowBonusPoints') ? 10000.0 : $points[$qid];
+            if ($v < 0 || $v > $max) {
+                throw new InvalidArgumentException("Score for $qid must be between 0 and {$points[$qid]}" . ($max > $points[$qid] ? ' (bonus points are allowed, but not that many).' : '.'));
             }
             $clean[$qid] = $v;
         }
@@ -231,6 +272,36 @@ final class McpGateway
                 $why[(string)$qid] = mb_substr($text, 0, 1000);
             }
         }
-        return McpDrafts::put($assignmentId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId, $onMarked);
+        $notes = [];
+        foreach ($taskComments as $qid => $text) {
+            if (!isset($points[(string)$qid])) {
+                throw new InvalidArgumentException("Unknown question id in taskComments: $qid");
+            }
+            if (is_string($text) && trim($text) !== '') {
+                $notes[(string)$qid] = mb_substr(trim($text), 0, 5000);
+            }
+        }
+        if (McpPolicies::enabled('requireRationale')) {
+            $missing = array_values(array_filter(array_keys($clean), fn($qid) => trim($why[$qid] ?? '') === ''));
+            if ($missing) {
+                throw new InvalidArgumentException('The teacher requires a reason for every mark. Add a one-line rationale for: ' . implode(', ', $missing));
+            }
+        }
+        $limit = McpPolicies::int('maxDraftCharacters');
+        if ($limit > 0) {
+            $size = mb_strlen($comment) + array_sum(array_map('mb_strlen', $why)) + array_sum(array_map('mb_strlen', $notes));
+            if ($size > $limit) {
+                throw new InvalidArgumentException("This draft has $size characters of comments and reasons; the teacher allows at most $limit per call. Shorten it.");
+            }
+        }
+        $perDay = McpPolicies::int('maxDraftsPerDay');
+        if ($perDay > 0 && Throttle::exceeded('mcp-stage-day', $tokenId, $perDay, 86400)) {
+            throw new InvalidArgumentException("The daily limit of $perDay drafts for this connection is used up. Try again tomorrow or ask the teacher to raise it.");
+        }
+        $draft = McpDrafts::put($assignmentId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId, $onMarked, $notes);
+        if ($perDay > 0) {
+            Throttle::record('mcp-stage-day', $tokenId, 86400);
+        }
+        return $draft;
     }
 }

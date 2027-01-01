@@ -704,6 +704,17 @@ try {
             usort($rows, fn($a, $b) => $b['createdAt'] <=> $a['createdAt']);
             na_out(['url' => McpOAuth::baseUrl() . '/mcp', 'connections' => $rows, 'policies' => McpPolicies::describe()]);
         }
+        if ($n === 2 && $api[1] === 'activity' && $method === 'GET') {
+            $names = [];
+            foreach (McpToken::all() as $t) {
+                $names[$t['id']] = $t['label'];
+            }
+            foreach (McpOAuth::grants() as $g) {
+                $names[$g['id']] = $g['client'];
+            }
+            $rows = array_map(fn($r) => $r + ['name' => $names[$r['token'] ?? ''] ?? null], McpActivity::recent(200));
+            na_out(['enabled' => McpPolicies::enabled('logActivity'), 'rows' => $rows]);
+        }
         if ($n === 2 && $api[1] === 'policies' && $method === 'PUT') {
             na_out(['policies' => (function () use ($in) {
                 McpPolicies::update(is_array($in['policies'] ?? null) ? $in['policies'] : []);
@@ -1649,7 +1660,7 @@ try {
                 if ($draft === null) {
                     continue;
                 }
-                if (Assignments::markFromDraft($assignmentId, $s['id'], (array)($draft['scores'] ?? []), (string)($draft['comment'] ?? ''), ['markedBy' => Auth::username(), 'markedByName' => Auth::name()])) {
+                if (Assignments::markFromDraft($assignmentId, $s['id'], (array)($draft['scores'] ?? []), (string)($draft['comment'] ?? ''), ['markedBy' => Auth::username(), 'markedByName' => Auth::name()], (array)($draft['qComments'] ?? []))) {
                     McpDrafts::delete($assignmentId, $s['id']);
                     $accepted++;
                 } else {

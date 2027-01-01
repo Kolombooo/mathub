@@ -1403,14 +1403,14 @@ final class Assignments
      *
      * @param array<string,mixed> $draftScores
      */
-    public static function markFromDraft(string $assignmentId, string $sid, array $draftScores, string $draftComment, array $signature = []): bool
+    public static function markFromDraft(string $assignmentId, string $sid, array $draftScores, string $draftComment, array $signature = [], array $draftQComments = []): bool
     {
         $assignment = self::getAssignmentForSubmission($assignmentId, $sid);
         if ($assignment === null) {
             return false;
         }
         $done = false;
-        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $draftScores, $draftComment, $signature, &$done): ?array {
+        self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $draftScores, $draftComment, $draftQComments, $signature, &$done): ?array {
             if (($sub['status'] ?? '') !== 'submitted') {
                 return null;
             }
@@ -1429,6 +1429,12 @@ final class Assignments
             $sub['scores'] = $scores;
             if (trim($draftComment) !== '') {
                 $sub['comment'] = mb_substr($draftComment, 0, 5000);
+            }
+            foreach ($assignment['questions'] as $q) {
+                $c = $draftQComments[$q['id']] ?? null;
+                if (is_string($c) && trim($c) !== '') {
+                    $sub['qComments'][$q['id']] = mb_substr(trim($c), 0, 5000);
+                }
             }
             $sub['status'] = 'marked';
             $sub['markedAt'] = time();
