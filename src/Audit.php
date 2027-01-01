@@ -91,6 +91,9 @@ final class Audit
         if ($a0 === 'mcp' && $a1 === 'tokens' && $method === 'POST') {
             return $made('setting', 'update', 'mcp', 'Claude connection', 'token created');
         }
+        if ($a0 === 'mcp' && $a1 === 'policies' && $method === 'PUT') {
+            return $made('setting', 'update', 'mcp.policies', 'MCP Policies', implode(', ', array_map('strval', array_keys(is_array($in['policies'] ?? null) ? $in['policies'] : []))));
+        }
         if ($a0 === 'mcp' && $a1 === 'connections' && $method === 'DELETE') {
             return $made('setting', 'update', 'mcp', 'Claude connection', 'revoked');
         }
