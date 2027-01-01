@@ -1,5 +1,5 @@
 import { Alert, Button, Card, Input, InputNumber, Segmented, Select, Space, Spin, Switch, Tag, Typography } from 'antd';
-import { ArrowLeftOutlined, CheckOutlined, CopyOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, FlagOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CheckOutlined, CopyOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, FlagOutlined, CommentOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, enc, type Grading, type Question, type RosterOption } from '../api';
@@ -32,6 +32,7 @@ interface MarkData {
     scores: Record<string, number | null>;
     autoScores: Record<string, number | null>;
     comment: string;
+    qComments: Record<string, string>;
     events: { at: number; label: string; flagged: boolean }[];
     flags: { count: number; awaySec: number };
     assigned: { id: string; name: string; class: string | null } | null;
@@ -61,6 +62,8 @@ export function MarkingPage() {
   const { data, error, reload } = useLoad<MarkData>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [comment, setComment] = useState('');
+  const [qComments, setQComments] = useState<Record<string, string>>({});
+  const [openC, setOpenC] = useState<Record<string, boolean>>({}); // task comment fields the teacher opened
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [assign, setAssign] = useState(false);
@@ -81,6 +84,8 @@ export function MarkingPage() {
     }
     setScores(s);
     setComment(data.submission.comment);
+    setQComments({ ...(data.submission.qComments ?? {}) });
+    setOpenC({});
     setDirty(false);
   }, [data]);
 
@@ -121,7 +126,7 @@ export function MarkingPage() {
 
   const save = async (action: 'save' | 'mark' | 'unmark', quiet = false): Promise<boolean> => {
     setSaving(true);
-    const r = await run(() => api.put<{ next: string | null }>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`, { scores, comment, action }), quiet ? undefined : action === 'mark' ? t('Saved and marked.') : t('Saved.'));
+    const r = await run(() => api.put<{ next: string | null }>(`assignments/${enc(assignmentId)}/submissions/${enc(sid)}`, { scores, comment, qComments, action }), quiet ? undefined : action === 'mark' ? t('Saved and marked.') : t('Saved.'));
     setSaving(false);
     if (!r.ok) return false;
     setDirty(false);
@@ -338,9 +343,30 @@ export function MarkingPage() {
                         </Space>
                       </div>
                       {hasAuto && <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12, marginTop: 4 }}>{auto == null ? t('manual') : t('auto: {n}', { n: fmtScore(auto) })}</div>}
+                      <Button
+                        size="small"
+                        type={qComments[id] ? 'primary' : 'default'}
+                        ghost={!!qComments[id]}
+                        icon={<CommentOutlined />}
+                        style={{ marginTop: 8 }}
+                        aria-label={t('Task comment')}
+                        title={t('Task comment')}
+                        onClick={() => setOpenC((o) => ({ ...o, [id]: !o[id] }))}
+                      />
                     </div>
                   )}
                 </div>
+                {!working && openC[id] && (
+                  <Input.TextArea
+                    autoSize={{ minRows: 2, maxRows: 10 }}
+                    style={{ marginTop: 12 }}
+                    value={qComments[id] ?? ''}
+                    onChange={(e) => { setQComments((c) => ({ ...c, [id]: e.target.value })); setDirty(true); }}
+                    placeholder={t('Comment on this task')}
+                    maxLength={5000}
+                    autoFocus
+                  />
+                )}
               </Card>
             );
           })}

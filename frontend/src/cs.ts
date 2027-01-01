@@ -203,6 +203,8 @@ export const cs: Record<string, string> = {
   Actions: 'Akce',
   Activity: 'Aktivita',
   'Add a comment': 'Přidat komentář',
+  'Task comment': 'Komentář k úloze',
+  'Comment on this task': 'Komentář k této úloze',
   'Add a question': 'Přidat otázku',
   'Add option': 'Přidat možnost',
   'Add pair': 'Přidat dvojici',
