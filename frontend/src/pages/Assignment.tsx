@@ -582,6 +582,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
   const [assigning, setAssigning] = useState<ResultRow | null>(null);
   const [removing, setRemoving] = useState<ResultRow | null>(null);
   const [unlocking, setUnlocking] = useState<ResultRow | null>(null);
+  const [bulkUnlocking, setBulkUnlocking] = useState(false);
   const [unlockMin, setUnlockMin] = useState(10);
   const [auto, setAuto] = useState<{ classes: { slug: string; title: string; count: number }[]; located: number; notFound: number } | null>(null);
   const [tick, setTick] = useState(0);
@@ -598,6 +599,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
   const avg = markedRows.length ? markedRows.reduce((s, r) => s + (r.score as number), 0) / markedRows.length : null;
   const avgMax = markedRows.length ? markedRows.reduce((s, r) => s + (r.max as number), 0) / markedRows.length : null;
   const draftCount = rows.filter((r) => r.hasDraft).length;
+  const selectedDone = rows.filter((r) => selected.includes(r.id) && r.status !== 'working');
   const selectedWorking = rows.filter((r) => selected.includes(r.id) && r.status === 'working');
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);
   const order = { submitted: 0, working: 1, marked: 2 } as const;
@@ -804,12 +806,22 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
         }}
       />
       <Modal
-        open={!!unlocking}
-        title={t('Let {name} work on it again?', { name: unlocking?.name ?? '' })}
+        open={!!unlocking || bulkUnlocking}
+        title={bulkUnlocking ? t('Let {n} students work on it again?', { n: selectedDone.length }) : t('Let {name} work on it again?', { name: unlocking?.name ?? '' })}
         okText={t('Unlock')}
         cancelText={t('Cancel')}
-        onCancel={() => setUnlocking(null)}
+        onCancel={() => { setUnlocking(null); setBulkUnlocking(false); }}
         onOk={async () => {
+          if (bulkUnlocking) {
+            const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/bulk-unlock`, { sids: selectedDone.map((x) => x.id), minutes: unlockMin }), t('Unlocked: it shows as being worked on again.'));
+            setBulkUnlocking(false);
+            if (r.ok) {
+              setSelected([]);
+              reload();
+              refreshNav();
+            }
+            return;
+          }
           if (!unlocking) return;
           const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/${enc(unlocking.id)}/unlock`, { minutes: unlockMin }), t('Unlocked: it shows as being worked on again.'));
           setUnlocking(null);
@@ -885,6 +897,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
         >
           <span style={{ marginRight: 'auto' }}>{t('{n} selected', { n: selected.length })}</span>
           <Button onClick={() => setSelected([])}>{t('Clear selection')}</Button>
+          <Button disabled={selectedDone.length === 0} onClick={() => { setUnlockMin(10); setBulkUnlocking(true); }}>{t('Let them work on it again…')}</Button>
           <Button
             danger
             disabled={selectedWorking.length === 0}

@@ -1642,6 +1642,25 @@ try {
             na_out(['ok' => true, 'assigned' => $assigned, 'notFound' => $notFound]);
         }
 
+        // Let several handed-in students work on their submissions again (working ones are skipped).
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'bulk-unlock' && $method === 'POST') {
+            $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
+            $done = 0;
+            foreach ($ids as $sid) {
+                $s = Assignments::getSubmission($assignmentId, $sid);
+                if ($s === null || ($s['status'] ?? '') === 'working') {
+                    continue;
+                }
+                try {
+                    Assignments::unlockSubmission($assignmentId, $sid, (int)($in['minutes'] ?? 10));
+                    $done++;
+                } catch (StorageException $e) {
+                    // reopened meanwhile: skip
+                }
+            }
+            na_out(['ok' => true, 'unlocked' => $done]);
+        }
+
         // Remove several attempts at once.
         if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'bulk-delete' && $method === 'POST') {
             $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
