@@ -13,6 +13,7 @@ import { AccountsSettings } from './AccountsSettings';
 import { LanguageSettings } from './LanguageSettings';
 import { TeachersSettings } from './TeachersSettings';
 import { AuditSettings } from './AuditSettings';
+import { MigrationSettings } from './MigrationSettings';
 import { ACTIONS, comboFromEvent, comboOf, Hint, Keycaps, Keys, setPrefs, usePrefs } from '../hotkeys';
 import { TAB_CHOICES, setDefaultTab, useTab, type TabPage } from '../defaultTabs';
 
@@ -219,7 +220,7 @@ export function Settings() {
   const { session } = useApp();
   const [params, setParams] = useSearchParams();
   const asked = useTab('settings', params.get('tab'));
-  const tab = (asked === 'teachers' || asked === 'audit') && !session.superuser ? 'security' : asked;
+  const tab = (asked === 'teachers' || asked === 'audit' || asked === 'migration') && !session.superuser ? 'security' : asked;
   const go = (k: string) => setParams({ tab: k }, { replace: true });
   const pages: Record<string, { label: string; body: ReactNode }> = {
     security: { label: t('Security'), body: <AccountTab /> },
@@ -230,8 +231,9 @@ export function Settings() {
     language: { label: t('Language'), body: <LanguageSettings /> },
     teachers: { label: t('Teachers'), body: <TeachersSettings /> },
     audit: { label: t('Audit log'), body: <AuditSettings /> },
+    migration: { label: t('Migration'), body: <MigrationSettings /> },
   };
-  const visible = (k: string) => (k !== 'teachers' && k !== 'audit') || !!session.superuser;
+  const visible = (k: string) => (k !== 'teachers' && k !== 'audit' && k !== 'migration') || !!session.superuser;
   const item = (k: string) => ({ key: k, label: <Hint action={`tab.${SETTINGS_TABS.indexOf(k as never) + 1}`}><span>{pages[k].label}</span></Hint> });
   return (
     <>
@@ -247,7 +249,7 @@ export function Settings() {
             style={{ width: 220, flex: '0 0 auto' }}
             items={[
               { type: 'group', label: t('Account'), children: ['security', 'mcp', 'personalization', 'shortcuts'].map(item) },
-              { type: 'group', label: t('System'), children: ['accounts', 'language', 'teachers', 'audit'].filter(visible).map(item) },
+              { type: 'group', label: t('System'), children: ['accounts', 'language', 'teachers', 'audit', 'migration'].filter(visible).map(item) },
             ]}
           />
           <div style={{ flex: '1 1 480px', minWidth: 0 }}>{pages[tab].body}</div>
@@ -372,7 +374,7 @@ function DefaultTabRow({ page, label }: { page: TabPage; label: string }) {
   const { t } = useI18n();
   const names: Record<string, string> = {
     topics: t('Topics'), students: t('Students'), setup: t('Setup'), paper: t('Paper'), results: t('Results'),
-    security: t('Security'), mcp: t('MCP server'), accounts: t('Accounts'), language: t('Language'), personalization: t('Personalization'), shortcuts: t('Shortcuts'), teachers: t('Teachers'), audit: t('Audit log'),
+    security: t('Security'), mcp: t('MCP server'), accounts: t('Accounts'), language: t('Language'), personalization: t('Personalization'), shortcuts: t('Shortcuts'), teachers: t('Teachers'), audit: t('Audit log'), migration: t('Migration'),
   };
   const current = useTab(page, null);
   return (

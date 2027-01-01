@@ -38,6 +38,9 @@ interface MarkData {
     markedBy: { username: string; name: string } | null;
     markedAt: number | null;
     total: number;
+    outdated: boolean;
+    previousScores: Record<string, number | null> | null;
+    previousTotal: number | null;
   };
   liveDraft: Record<string, { code: string; at: number }>;
   queue: { id: string; name: string; variant: string | null; submittedAt: number | null; flagged: boolean; hasDraft?: boolean }[];
@@ -134,6 +137,17 @@ export function MarkingPage() {
       reload();
     }
     return true;
+  };
+
+  const loadPrevious = () => {
+    const prev = data.submission.previousScores;
+    if (!prev) return;
+    setScores((s) => {
+      const next = { ...s };
+      for (const [qid, v] of Object.entries(prev)) if (v != null) next[qid] = String(v);
+      return next;
+    });
+    setDirty(true);
   };
 
   const loadDraft = () => {
@@ -237,6 +251,16 @@ export function MarkingPage() {
 
           {working && <Alert type="info" showIcon message={t('The student has not submitted yet; answers appear here once they do.')} />}
 
+          {sub.outdated && (
+            <Alert
+              type="warning"
+              showIcon
+              message={working ? t('The recorded marks are outdated: the student is doing additional work.') : t('The recorded marks are outdated: the student did additional work after they were given.')}
+              description={t('The earlier marks ({n} points) are kept for reference. Mark the submission again to make them current.', { n: fmtScore(sub.previousTotal) })}
+              action={!working && <Button size="small" onClick={loadPrevious}>{t('Load earlier marks')}</Button>}
+            />
+          )}
+
           {!working && data.claudeDraft && (
             <Alert
               type="warning"
@@ -280,6 +304,11 @@ export function MarkingPage() {
                   <div style={{ flex: 1, minWidth: 220 }}>
                     <div style={{ fontWeight: 500, marginBottom: 8 }}>{i + 1}. {q.text}</div>
                     <Answer q={q} answer={working ? undefined : sub.answers[id]} draft={working ? data.liveDraft[id] : undefined} filesBase={data.filesBase} />
+                    {sub.outdated && sub.previousScores?.[id] != null && (
+                      <div style={{ marginTop: 8, fontSize: 13, color: 'var(--ant-color-text-secondary)' }}>
+                        <Tag color="orange">{t('Earlier mark')}: {fmtScore(sub.previousScores[id])} / {fmtScore(q.points)}</Tag>
+                      </div>
+                    )}
                     {!working && data.claudeDraft && data.claudeDraft.scores[id] != null && (
                       <div style={{ marginTop: 8, fontSize: 13, color: 'var(--ant-color-text-secondary)' }}>
                         <Tag color="purple">Claude: {fmtScore(data.claudeDraft.scores[id])} / {fmtScore(q.points)}</Tag>

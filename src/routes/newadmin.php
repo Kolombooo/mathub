@@ -422,6 +422,9 @@ function na_submission_view(array $assignment, array $sub): array
         'total' => round(Assignments::totalScore($sub), 2),
         'markedBy' => na_marker($sub),
         'markedAt' => $sub['markedAt'] ?? null,
+        'outdated' => !empty($sub['outdated']),
+        'previousScores' => !empty($sub['outdated']) ? (object)(array)($sub['previousScores'] ?? []) : null,
+        'previousTotal' => !empty($sub['outdated']) ? round(Assignments::totalScore(['scores' => (array)($sub['previousScores'] ?? [])]), 2) : null,
     ];
 }
 
@@ -736,6 +739,79 @@ try {
         Backup::markDone();
         Backup::stream();
         exit;
+    }
+
+    // ---- Migration (superuser only): export everything encrypted / import another instance's export ----
+    if ($api[0] === 'migration') {
+        if (!Auth::isSuperuser()) {
+            na_err(I18n::ui('Only the superuser can do this.'), 403);
+        }
+        // Export and apply carry the whole site, tokens and keys included: the password is asked again.
+        $na_confirm = function () use ($in): void {
+            $ip = ClientIp::get();
+            if (Throttle::exceeded('migration', $ip, 10, 900)) {
+                na_err(I18n::ui('Too many attempts. Try again later.'), 429);
+            }
+            if (!Auth::verifyCredentials(Auth::username(), na_str($in, 'password'))) {
+                Throttle::record('migration', $ip, 900);
+                na_err(I18n::ui('Wrong password.'), 403, ['field' => 'password']);
+            }
+        };
+        if ($n === 2 && $api[1] === 'export' && $method === 'POST') {
+            $na_confirm();
+            $key = na_str($in, 'key');
+            if (mb_strlen($key) < Migration::MIN_PASSPHRASE) {
+                na_err(I18n::ui('The migration key must be at least {n} characters.', ['n' => Migration::MIN_PASSPHRASE]), 400, ['field' => 'key']);
+            }
+            if (is_array($na_audit ?? null)) {
+                Audit::after($method, $api, [], [], $na_audit);
+            }
+            session_write_close();
+            Migration::export($key);
+            exit;
+        }
+        if ($n === 2 && $api[1] === 'analyze' && $method === 'POST') {
+            $f = $_FILES['file'] ?? null;
+            if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) {
+                na_err(I18n::ui('Choose the migration file. It may be larger than the server allows uploading.'), 400, ['field' => 'file']);
+            }
+            $ip = ClientIp::get();
+            if (Throttle::exceeded('migration-key', $ip, 10, 900)) {
+                na_err(I18n::ui('Too many attempts. Try again later.'), 429);
+            }
+            try {
+                $report = Migration::analyze((string)$f['tmp_name'], na_str($in, 'key'));
+            } catch (StorageException $e) {
+                Throttle::record('migration-key', $ip, 900);
+                throw $e;
+            }
+            na_out($report);
+        }
+        if ($n === 3 && $api[1] === 'import' && $method === 'GET') {
+            $r = Migration::report($api[2]);
+            $r === null ? na_err(I18n::ui('This import has expired. Upload the migration file again.'), 404) : na_out($r);
+        }
+        if ($n === 3 && $api[1] === 'import' && $method === 'DELETE') {
+            Migration::discard($api[2]);
+            na_out(['ok' => true]);
+        }
+        if ($n === 3 && $api[1] === 'import' && $api[2] !== '' && $method === 'POST') {
+            $na_confirm();
+            $choices = [];
+            foreach ((array)($in['choices'] ?? []) as $k => $v) {
+                if (is_string($k) && ($v === 'current' || $v === 'migrated')) {
+                    $choices[$k] = $v;
+                }
+            }
+            $res = Migration::apply($api[2], $choices);
+            if ($res['accountsReplaced']) {
+                // The accounts and keys changed under this session: sign in again with the migrated password.
+                Audit::after($method, $api, $in, $res, $na_audit ?? ['title' => '']);
+                $na_audit = null;
+                Auth::logout();
+            }
+            na_out($res);
+        }
     }
 
     // Global search (Ctrl+F in the SPA): titles of classes, topics, materials, papers, assignments and, while the
@@ -1480,7 +1556,7 @@ try {
         }
         // Let a student work on a handed-in submission again.
         if ($n === 5 && $api[2] === 'submissions' && $api[4] === 'unlock' && $method === 'POST') {
-            Assignments::unlockSubmission($assignmentId, $api[3], (int)($in['minutes'] ?? 10));
+            Assignments::unlockSubmission($assignmentId, $api[3], (int)($in['minutes'] ?? 10), !empty($in['outdate']));
             na_out(['ok' => true]);
         }
         if ($n === 3 && $api[2] === 'publish' && $method === 'POST') {
@@ -1525,6 +1601,8 @@ try {
                     'overtimeSec' => $sub['overtimeSec'] ?? null,
                     'extraMinutes' => (int)($sub['extraMinutes'] ?? 0),
                     'unlocked' => !empty($sub['unlockedAt']),
+                    'outdated' => !empty($sub['outdated']),
+                    'previousScore' => !empty($sub['outdated']) ? round(Assignments::totalScore(['scores' => (array)($sub['previousScores'] ?? [])]), 2) : null,
                     'deadlineAt' => ($sub['status'] ?? '') === 'working' ? Assignments::deadlineAt($assignment, $sub) : null,
                     'lastSeenAt' => ($sub['status'] ?? '') === 'working' ? (int)(($sub['beat']['last'] ?? null) ?: ($sub['startedAt'] ?? 0)) : null,
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
@@ -1652,13 +1730,25 @@ try {
                     continue;
                 }
                 try {
-                    Assignments::unlockSubmission($assignmentId, $sid, (int)($in['minutes'] ?? 10));
+                    Assignments::unlockSubmission($assignmentId, $sid, (int)($in['minutes'] ?? 10), !empty($in['outdate']));
                     $done++;
                 } catch (StorageException $e) {
                     // reopened meanwhile: skip
                 }
             }
             na_out(['ok' => true, 'unlocked' => $done]);
+        }
+
+        // Take the marked status off several submissions (marks are kept; they go back to the marking queue).
+        if ($n === 4 && $api[2] === 'submissions' && $api[3] === 'bulk-unmark' && $method === 'POST') {
+            $ids = array_values(array_filter((array)($in['sids'] ?? []), 'is_string'));
+            $done = 0;
+            foreach ($ids as $sid) {
+                if (Assignments::unmarkSubmission($assignmentId, $sid)) {
+                    $done++;
+                }
+            }
+            na_out(['ok' => true, 'unmarked' => $done]);
         }
 
         // Remove several attempts at once.
@@ -1753,6 +1843,7 @@ try {
                     $s['comment'] = $comment;
                     if ($s['status'] !== 'working') {
                         if ($action === 'mark') {
+                            unset($s['outdated'], $s['outdatedAt'], $s['previousScores'], $s['previousComment']); // marks are current again
                             $s['status'] = 'marked';
                             $s['markedAt'] = time();
                             $s['markedBy'] = $signature['markedBy'];

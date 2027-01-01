@@ -13,7 +13,7 @@ final class Backup
     /** Paths (relative to data/) that are never put in a backup. */
     private const SKIP_DATA = ['mcp/tokens.json', 'mcp/oauth.json', 'mcp/oauth_secret', 'mcp/throttle.json'];
     /** Folders (relative to data/) that are never put in a backup: live sessions hold the unlocked student-records key. */
-    private const SKIP_DIRS = ['sessions/', 'throttle/'];
+    private const SKIP_DIRS = ['sessions/', 'throttle/', 'migrations/'];
 
     public const DEFAULT_REMINDER_DAYS = 30;
 
