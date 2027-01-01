@@ -416,6 +416,7 @@ function na_submission_view(array $assignment, array $sub): array
         'scores' => (object)(array)($sub['scores'] ?? []),
         'autoScores' => (object)(array)($sub['autoScores'] ?? []),
         'comment' => (string)($sub['comment'] ?? ''),
+        'qComments' => (object)(array)($sub['qComments'] ?? []),
         'events' => $events,
         'flags' => Assignments::flagSummary($sub),
         'assigned' => na_assigned_name($assignment, $sub),
@@ -1842,11 +1843,22 @@ try {
                 }
                 $action = na_str($in, 'action', 'save');
                 $comment = mb_substr(na_str($in, 'comment'), 0, 5000);
+                // Optional per-task comments; empty ones are not stored.
+                $qComments = [];
+                $givenC = is_array($in['qComments'] ?? null) ? $in['qComments'] : [];
+                foreach ($subAssignment['questions'] as $q) {
+                    $c = $givenC[$q['id']] ?? '';
+                    $c = is_string($c) ? mb_substr(trim($c), 0, 5000) : '';
+                    if ($c !== '') {
+                        $qComments[$q['id']] = $c;
+                    }
+                }
                 // Locked read-modify-write, a late beacon cannot overwrite the marks.
                 $signature = ['markedBy' => Auth::username(), 'markedByName' => Auth::name()];
-                Assignments::mutateSubmission($assignmentId, $sid, function (array $s) use ($scores, $comment, $action, $signature): array {
+                Assignments::mutateSubmission($assignmentId, $sid, function (array $s) use ($scores, $comment, $qComments, $action, $signature): array {
                     $s['scores'] = $scores;
                     $s['comment'] = $comment;
+                    $s['qComments'] = $qComments;
                     if ($s['status'] !== 'working') {
                         if ($action === 'mark') {
                             unset($s['outdated'], $s['outdatedAt'], $s['previousScores'], $s['previousComment']); // marks are current again
