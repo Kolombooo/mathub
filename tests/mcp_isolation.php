@@ -89,6 +89,30 @@ $names = array_column(json_decode(json_encode((new ReflectionMethod('McpServer',
 check($names === ['list_assignments', 'get_assignment', 'list_submissions', 'find_submission', 'get_submission', 'get_submission_image', 'stage_marks'], 'tool list is exactly the expected seven');
 check(!isset($server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'get_student_records', 'arguments' => []]])['error']) && str_contains($call('get_student_records', []), 'Unknown tool'), 'a records tool does not exist');
 
+// ---- 4b. MCP Policies: marked submissions can be changed only when the teacher allows it and confirms in chat ----
+echo "policies\n";
+Assignments::mutateSubmission($eid, $sid, function (array $x) use ($qids): array { $x["status"] = "marked"; $x["scores"] = [$qids[1] => 1]; return $x; });
+McpDrafts::delete($eid, $sid);
+$markedArgs = ['examId' => $eid, 'submissionId' => $sid, 'scores' => [$qids[1] => 3]];
+check(McpPolicies::enabled('stageOnMarked') === false, 'stageOnMarked is off by default');
+check(str_contains($call('stage_marks', $markedArgs + ['teacherConfirmed' => true]), 'not allowed changes'), 'marked submission is refused while the policy is off, even with teacherConfirmed');
+McpPolicies::update(['stageOnMarked' => true]);
+check(str_contains($call('stage_marks', $markedArgs), 'teacherConfirmed'), 'policy on but no teacherConfirmed: refused');
+check(str_contains($call('stage_marks', $markedArgs + ['teacherConfirmed' => 'yes']), 'teacherConfirmed'), 'teacherConfirmed must be the boolean true');
+check(McpDrafts::get($eid, $sid) === null, 'refusals stage nothing');
+$markedSnapshot = hash_file('sha256', $tmp . '/data/exams/' . $eid . '/submissions/' . $sid . '.json');
+check(str_contains($call('stage_marks', $markedArgs + ['teacherConfirmed' => true]), 'staged\\": true'), 'policy on and confirmed: draft staged on a marked submission');
+check((McpDrafts::get($eid, $sid)['onMarked'] ?? false) === true && McpDrafts::get($eid, $sid)['scores'][$qids[1]] == 3, 'draft is flagged onMarked');
+check(hash_file('sha256', $tmp . '/data/exams/' . $eid . '/submissions/' . $sid . '.json') === $markedSnapshot, 'the marked submission itself is still untouched');
+Assignments::mutateSubmission($eid, $sid, function (array $x): array { $x['status'] = 'working'; return $x; });
+check(str_contains($call('stage_marks', $markedArgs + ['teacherConfirmed' => true]), 'waiting to be marked'), 'working submissions are still refused');
+Assignments::mutateSubmission($eid, $sid, function (array $x): array { $x['status'] = 'submitted'; return $x; });
+McpPolicies::update(['stageOnMarked' => false]);
+check(!is_file($tmp . '/data/mcp/policies.json') || json_decode((string)file_get_contents($tmp . '/data/mcp/policies.json'), true) === [], 'only non-default values are stored');
+try { McpPolicies::update(['nope' => true]); check(false, 'unknown policy rejected'); } catch (StorageException $e) { check(true, 'unknown policy rejected'); }
+try { McpPolicies::update(['stageOnMarked' => 'yes']); check(false, 'non-boolean value rejected'); } catch (StorageException $e) { check(true, 'non-boolean value rejected'); }
+McpDrafts::delete($eid, $sid);
+
 // ---- 5. HTTP: auth, no session cookie, no student data ----
 echo "http\n";
 $tok = McpToken::create('test');

@@ -459,7 +459,17 @@ function AccountTab() {
   );
 }
 
+interface McpPolicy {
+  id: string;
+  type: 'bool';
+  value: boolean;
+  group: string;
+  label: string;
+  description: string;
+}
+
 interface McpData {
+  policies: McpPolicy[];
   url: string;
   connections: { id: string; type: 'token' | 'oauth'; name: string; createdAt: number; lastUsedAt: number | null }[];
 }
@@ -486,8 +496,32 @@ function ClaudeConnections() {
     }
   };
 
+  const setPolicy = async (id: string, value: boolean) => {
+    const r = await run(() => api.put('mcp/policies', { policies: { [id]: value } }), t('Saved.'));
+    if (r.ok) reload();
+  };
+  // Policies are grouped by the group named in McpPolicies::DEFINITIONS; new ones appear here without UI changes.
+  const groups = (data?.policies ?? []).reduce<Record<string, McpPolicy[]>>((acc, p) => ((acc[p.group] ??= []).push(p), acc), {});
+
   return (
     <>
+      <Card title={t('MCP Policies')} style={{ maxWidth: 720, marginBottom: 16 }} loading={!data}>
+        <Typography.Paragraph type="secondary">{t('Choose what Claude is allowed to do through the MCP server. Everything it suggests stays a draft until you save it.')}</Typography.Paragraph>
+        {Object.entries(groups).map(([group, items]) => (
+          <div key={group} style={{ marginBottom: 8 }}>
+            <Typography.Text strong>{t(group)}</Typography.Text>
+            {items.map((p) => (
+              <div key={p.id} style={{ display: 'flex', gap: 16, alignItems: 'flex-start', justifyContent: 'space-between', padding: '12px 0' }}>
+                <div>
+                  <div>{t(p.label)}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t(p.description)}</Typography.Text>
+                </div>
+                {p.type === 'bool' && <Switch checked={p.value} onChange={(v) => setPolicy(p.id, v)} aria-label={t(p.label)} />}
+              </div>
+            ))}
+          </div>
+        ))}
+      </Card>
       <Card title={t('Claude connections')} style={{ maxWidth: 720 }}>
         <Typography.Paragraph type="secondary">
           {t('Claude can read assignments and anonymous submissions and save draft marks. It cannot record marks or see student records. To connect, add this address as a custom connector in Claude and approve it with your password.')}

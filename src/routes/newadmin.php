@@ -698,7 +698,13 @@ try {
                 $rows[] = ['id' => $g['id'], 'type' => 'oauth', 'name' => $g['client'], 'createdAt' => $g['createdAt'], 'lastUsedAt' => $g['lastUsedAt']];
             }
             usort($rows, fn($a, $b) => $b['createdAt'] <=> $a['createdAt']);
-            na_out(['url' => McpOAuth::baseUrl() . '/mcp', 'connections' => $rows]);
+            na_out(['url' => McpOAuth::baseUrl() . '/mcp', 'connections' => $rows, 'policies' => McpPolicies::describe()]);
+        }
+        if ($n === 2 && $api[1] === 'policies' && $method === 'PUT') {
+            na_out(['policies' => (function () use ($in) {
+                McpPolicies::update(is_array($in['policies'] ?? null) ? $in['policies'] : []);
+                return McpPolicies::describe();
+            })()]);
         }
         if ($n === 2 && $api[1] === 'tokens' && $method === 'POST') {
             $label = trim(na_str($in, 'label'));
@@ -1530,7 +1536,7 @@ try {
                     'lostContact' => in_array('heartbeat_lost', array_column((array)($sub['events'] ?? []), 'type'), true),
                     'assigned' => na_assigned_name($assignment, $sub),
                     'markedBy' => na_marker($sub),
-                    'hasDraft' => ($sub['status'] ?? '') === 'submitted' && McpDrafts::get($assignmentId, $sub['id']) !== null,
+                    'hasDraft' => in_array($sub['status'] ?? '', ['submitted', 'marked'], true) && McpDrafts::get($assignmentId, $sub['id']) !== null,
                 ];
             }
             na_out(['assignment' => na_assignment_summary($assignment) + ['variantKeys' => $assignment['variantKeys']], 'rows' => $rows, 'now' => time(), 'rosterOptions' => $rosterOptions(), 'questionStats' => Assignments::questionStats($assignmentId), 'notSubmitted' => na_not_submitted($assignment)]);

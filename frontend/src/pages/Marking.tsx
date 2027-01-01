@@ -41,7 +41,7 @@ interface MarkData {
   };
   liveDraft: Record<string, { code: string; at: number }>;
   queue: { id: string; name: string; variant: string | null; submittedAt: number | null; flagged: boolean; hasDraft?: boolean }[];
-  claudeDraft: { scores: Record<string, number>; comment: string; rationale: Record<string, string>; createdAt: number } | null;
+  claudeDraft: { scores: Record<string, number>; comment: string; rationale: Record<string, string>; createdAt: number; onMarked?: boolean } | null;
   queuePosition: number | null;
   rosterOptions: RosterOption[] | null;
   filesBase: string;
@@ -241,8 +241,8 @@ export function MarkingPage() {
             <Alert
               type="warning"
               showIcon
-              message={t('Claude suggested marks for this student')}
-              description={t('Nothing is recorded yet. Load the suggestion into the form, check it, and save it yourself.')}
+              message={data.claudeDraft.onMarked ? t('Claude suggested changes to the marks you already recorded') : t('Claude suggested marks for this student')}
+              description={data.claudeDraft.onMarked ? t('The recorded marks stay as they are until you load the suggestion into the form, check it, and save it yourself.') : t('Nothing is recorded yet. Load the suggestion into the form, check it, and save it yourself.')}
               action={
                 <Space>
                   <Button size="small" type="primary" onClick={loadDraft}>{t('Load into marks')}</Button>

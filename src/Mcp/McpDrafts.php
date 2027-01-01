@@ -27,7 +27,7 @@ final class McpDrafts
     }
 
     /** @param array<string,float|int> $scores @param array<string,string> $rationale */
-    public static function put(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
+    public static function put(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $onMarked = false): array
     {
         $path = self::path($assignmentId, $sid);
         if ($path === null) {
@@ -37,7 +37,7 @@ final class McpDrafts
         if (!is_dir($dir)) {
             mkdir($dir, 0770, true);
         }
-        $draft = ['scores' => $scores, 'comment' => $comment, 'rationale' => $rationale, 'createdAt' => time(), 'tokenId' => $tokenId];
+        $draft = ['scores' => $scores, 'comment' => $comment, 'rationale' => $rationale, 'createdAt' => time(), 'tokenId' => $tokenId, 'onMarked' => $onMarked];
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (file_put_contents($tmp, json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX) === false || !rename($tmp, $path)) {
             @unlink($tmp);

@@ -598,7 +598,8 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
   const markedRows = rows.filter((r) => r.status === 'marked' && r.score != null && r.max);
   const avg = markedRows.length ? markedRows.reduce((s, r) => s + (r.score as number), 0) / markedRows.length : null;
   const avgMax = markedRows.length ? markedRows.reduce((s, r) => s + (r.max as number), 0) / markedRows.length : null;
-  const draftCount = rows.filter((r) => r.hasDraft).length;
+  // Bulk accept only covers submissions waiting to be marked; drafts on already-marked ones are reviewed one by one.
+  const draftCount = rows.filter((r) => r.hasDraft && r.status === 'submitted').length;
   const selectedDone = rows.filter((r) => selected.includes(r.id) && r.status !== 'working');
   const selectedWorking = rows.filter((r) => selected.includes(r.id) && r.status === 'working');
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);

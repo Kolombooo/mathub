@@ -183,13 +183,23 @@ final class McpGateway
      * @param array<string,mixed> $scores qid => points
      * @param array<string,mixed> $rationale qid => short reason
      */
-    public static function stage(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId): array
+    public static function stage(string $assignmentId, string $sid, array $scores, string $comment, array $rationale, string $tokenId, bool $teacherConfirmed = false): array
     {
         $sub = Assignments::getSubmission($assignmentId, $sid);
         if ($sub === null) {
             throw new InvalidArgumentException('Unknown submission.');
         }
-        if (($sub['status'] ?? '') !== 'submitted') {
+        $status = (string)($sub['status'] ?? '');
+        $onMarked = $status === 'marked';
+        if ($onMarked) {
+            // Policy "stageOnMarked": off by default. Even when on, the agent must say the teacher agreed in chat.
+            if (!McpPolicies::enabled('stageOnMarked')) {
+                throw new InvalidArgumentException('This submission is already marked. The teacher has not allowed changes to marked submissions (MCP Policies in MatHub settings).');
+            }
+            if (!$teacherConfirmed) {
+                throw new InvalidArgumentException('This submission is already marked. Tell the teacher what you would change and why, and only after they agree call stage_marks again with teacherConfirmed: true.');
+            }
+        } elseif ($status !== 'submitted') {
             throw new InvalidArgumentException('Only submissions that are waiting to be marked (status "submitted") can receive staged marks.');
         }
         $assignment = Assignments::getAssignment($assignmentId, $sub['variant'] ?? null);
@@ -221,6 +231,6 @@ final class McpGateway
                 $why[(string)$qid] = mb_substr($text, 0, 1000);
             }
         }
-        return McpDrafts::put($assignmentId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId);
+        return McpDrafts::put($assignmentId, $sid, $clean, mb_substr($comment, 0, 5000), $why, $tokenId, $onMarked);
     }
 }
