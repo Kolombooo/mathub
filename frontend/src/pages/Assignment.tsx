@@ -538,6 +538,8 @@ interface ResultRow {
   overtimeSec: number | null;
   extraMinutes: number;
   unlocked: boolean;
+  outdated: boolean;
+  previousScore: number | null;
   deadlineAt: number | null;
   assigned: { id: string; name: string; class: string | null } | null;
   markedBy: { username: string; name: string } | null;
@@ -601,6 +603,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
   // Bulk accept only covers submissions waiting to be marked; drafts on already-marked ones are reviewed one by one.
   const draftCount = rows.filter((r) => r.hasDraft && r.status === 'submitted').length;
   const selectedDone = rows.filter((r) => selected.includes(r.id) && r.status !== 'working');
+  const selectedMarked = rows.filter((r) => selected.includes(r.id) && r.status === 'marked');
   const selectedWorking = rows.filter((r) => selected.includes(r.id) && r.status === 'working');
   const shown = rows.filter((r) => filter === 'all' || r.status === filter);
   const order = { submitted: 0, working: 1, marked: 2 } as const;
@@ -637,6 +640,7 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
         {r.status === 'marked' && r.markedBy && <div style={{ color: 'var(--ant-color-text-tertiary)', fontSize: 12 }}>{t('by {name}', { name: r.markedBy.name })}</div>}
         {r.late && <Tag color="orange" style={{ marginTop: 4 }}>{assignment.type === 'homework' ? t('Late') : t('Over time')}</Tag>}
         {r.unlocked && r.status === 'working' && <Tag style={{ marginTop: 4 }}>{t('Reopened')}</Tag>}
+        {r.outdated && <Tag color="gold" style={{ marginTop: 4 }}>{t('Marks outdated')}</Tag>}
       </div>
     ) },
     {
@@ -808,13 +812,13 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
       />
       <Modal
         open={!!unlocking || bulkUnlocking}
-        title={bulkUnlocking ? t('Let {n} students work on it again?', { n: selectedDone.length }) : t('Let {name} work on it again?', { name: unlocking?.name ?? '' })}
+        title={bulkUnlocking ? t('Additional work for {n} students?', { n: selectedDone.length }) : t('Let {name} work on it again?', { name: unlocking?.name ?? '' })}
         okText={t('Unlock')}
         cancelText={t('Cancel')}
         onCancel={() => { setUnlocking(null); setBulkUnlocking(false); }}
         onOk={async () => {
           if (bulkUnlocking) {
-            const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/bulk-unlock`, { sids: selectedDone.map((x) => x.id), minutes: unlockMin }), t('Unlocked: it shows as being worked on again.'));
+            const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/bulk-unlock`, { sids: selectedDone.map((x) => x.id), minutes: unlockMin, outdate: true }), t('Unlocked: it shows as being worked on again.'));
             setBulkUnlocking(false);
             if (r.ok) {
               setSelected([]);
@@ -898,30 +902,55 @@ function ResultsTab({ assignmentId, assignment, exportOpen, onExportClose, extra
         >
           <span style={{ marginRight: 'auto' }}>{t('{n} selected', { n: selected.length })}</span>
           <Button onClick={() => setSelected([])}>{t('Clear selection')}</Button>
-          <Button disabled={selectedDone.length === 0} onClick={() => { setUnlockMin(10); setBulkUnlocking(true); }}>{t('Let them work on it again…')}</Button>
-          <Button
-            danger
-            disabled={selectedWorking.length === 0}
-            onClick={() =>
-              Modal.confirm({
-                title: t('Force submit {n} working students?', { n: selectedWorking.length }),
-                content: t('Their autosaved work is submitted now. They cannot continue the assignment.'),
-                okText: t('Force submit'),
-                cancelText: t('Cancel'),
-                okButtonProps: { danger: true },
-                onOk: async () => {
-                  const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/force-submit`, { sids: selectedWorking.map((x) => x.id) }), t('Submitted.'));
-                  if (r.ok) {
-                    setSelected([]);
-                    reload();
-                    refreshNav();
-                  }
-                },
-              })
-            }
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'force', label: t('Force submit'), disabled: selectedWorking.length === 0 },
+                { key: 'additional', label: t('Additional work'), disabled: selectedDone.length === 0 },
+                { key: 'unmark', label: t('Remove marked status'), disabled: selectedMarked.length === 0 },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'additional') {
+                  setUnlockMin(10);
+                  setBulkUnlocking(true);
+                } else if (key === 'unmark') {
+                  Modal.confirm({
+                    title: t('Remove the marked status of {n} submissions?', { n: selectedMarked.length }),
+                    content: t('The marks are kept. The submissions go back to the marking queue.'),
+                    okText: t('Remove marked status'),
+                    cancelText: t('Cancel'),
+                    onOk: async () => {
+                      const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/bulk-unmark`, { sids: selectedMarked.map((x) => x.id) }), t('Marked status removed.'));
+                      if (r.ok) {
+                        setSelected([]);
+                        reload();
+                        refreshNav();
+                      }
+                    },
+                  });
+                } else if (key === 'force') {
+                  Modal.confirm({
+                    title: t('Force submit {n} working students?', { n: selectedWorking.length }),
+                    content: t('Their autosaved work is submitted now. They cannot continue the assignment.'),
+                    okText: t('Force submit'),
+                    cancelText: t('Cancel'),
+                    okButtonProps: { danger: true },
+                    onOk: async () => {
+                      const r = await run(() => api.post(`assignments/${enc(assignmentId)}/submissions/force-submit`, { sids: selectedWorking.map((x) => x.id) }), t('Submitted.'));
+                      if (r.ok) {
+                        setSelected([]);
+                        reload();
+                        refreshNav();
+                      }
+                    },
+                  });
+                }
+              },
+            }}
           >
-            {t('Force submit')}
-          </Button>
+            <Button>{t('Change status')} <DownOutlined /></Button>
+          </Dropdown>
           <Button
             danger
             onClick={() =>

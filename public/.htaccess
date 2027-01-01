@@ -11,6 +11,12 @@ RewriteRule ^ index.php [QSA,L]
     php_value upload_max_filesize 12M
     php_value post_max_size 64M
     php_value max_file_uploads 30
+    # A migration file holds the whole site (uploads included), so that one upload may be large.
+    <If "%{REQUEST_URI} == '/newadmin/api/migration/analyze'">
+        php_value upload_max_filesize 4G
+        php_value post_max_size 4G
+        php_value max_input_time 3600
+    </If>
 </IfModule>
 
 # Compress text assets and let browsers keep static files. Asset URLs carry

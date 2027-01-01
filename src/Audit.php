@@ -88,6 +88,12 @@ final class Audit
         if ($a0 === 'storage' && $a1 === 'backup-reminder' && $method === 'PUT') {
             return $made('setting', 'update', 'backupReminder', 'Backup reminder', (string)(int)($in['days'] ?? 0) . ' days');
         }
+        if ($a0 === 'migration' && $a1 === 'export' && $method === 'POST') {
+            return $made('setting', 'update', 'migration', 'Migration', 'exported');
+        }
+        if ($a0 === 'migration' && $a1 === 'import' && $n === 3 && $method === 'POST') {
+            return $made('setting', 'update', 'migration', 'Migration', 'imported: ' . (int)($outArr['imported'] ?? 0) . ' new, ' . (int)($outArr['replaced'] ?? 0) . ' replaced, ' . (int)($outArr['kept'] ?? 0) . ' kept');
+        }
         if ($a0 === 'mcp' && $a1 === 'tokens' && $method === 'POST') {
             return $made('setting', 'update', 'mcp', 'Claude connection', 'token created');
         }

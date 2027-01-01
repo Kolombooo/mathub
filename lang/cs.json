@@ -673,5 +673,16 @@
     "This work was already handed in. Ask your teacher if you need to see or change it.": "Tato práce už byla odevzdána. Pokud ji potřebujete vidět nebo změnit, zeptejte se učitele.",
     "Too many attempts were started. Wait a moment and try again, or tell your teacher.": "Bylo zahájeno příliš mnoho pokusů. Chvíli počkejte a zkuste to znovu, nebo to řekněte učiteli.",
     "Too many accounts were created from this network. Try again later.": "Z této sítě bylo vytvořeno příliš mnoho účtů. Zkuste to později.",
-    "The file content does not match its type (.{ext}).": "Obsah souboru neodpovídá jeho typu (.{ext})."
+    "The file content does not match its type (.{ext}).": "Obsah souboru neodpovídá jeho typu (.{ext}).",
+    "The migration key must be at least {n} characters.": "Migrační klíč musí mít alespoň {n} znaků.",
+    "Too many attempts. Try again later.": "Příliš mnoho pokusů. Zkuste to později.",
+    "Wrong password.": "Nesprávné heslo.",
+    "Choose the migration file. It may be larger than the server allows uploading.": "Vyberte migrační soubor. Může být větší, než server povoluje nahrát.",
+    "The file could not be read.": "Soubor nelze přečíst.",
+    "This is not a MatHub migration file.": "Toto není migrační soubor MatHubu.",
+    "The migration file is damaged.": "Migrační soubor je poškozen.",
+    "Wrong migration key, or not a MatHub migration file.": "Nesprávný migrační klíč, nebo to není migrační soubor MatHubu.",
+    "This import has expired. Upload the migration file again.": "Tento import vypršel. Nahrajte migrační soubor znovu.",
+    "Another import is running.": "Právě běží jiný import.",
+    "Could not write {file}.": "Soubor {file} se nepodařilo zapsat."
 }

@@ -1987,7 +1987,7 @@ final class Assignments
      * stay; it shows as "working" until they submit again. For timed exams `$minutes` is the time they
      * get from now on. Marks are recalculated when it is submitted again.
      */
-    public static function unlockSubmission(string $assignmentId, string $sid, int $minutes = 10): void
+    public static function unlockSubmission(string $assignmentId, string $sid, int $minutes = 10, bool $outdate = false): void
     {
         $assignment = self::getAssignmentForSubmission($assignmentId, $sid);
         if ($assignment === null) {
@@ -1996,9 +1996,18 @@ final class Assignments
         $now = time();
         $timed = (int)self::settingsOf($assignment)['timeLimitMin'] > 0;
         $minutes = max(1, min(self::MAX_EXTRA_MIN, $minutes));
-        $saved = self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $now, $timed, $minutes): ?array {
+        $saved = self::mutateSubmission($assignmentId, $sid, function (array $sub) use ($assignment, $now, $timed, $minutes, $outdate): ?array {
             if (($sub['status'] ?? '') === 'working') {
                 return null;
+            }
+            if ($outdate) {
+                // Additional work: the recorded marks stay, but are flagged as belonging to the earlier version of the answers.
+                if (($sub['status'] ?? '') === 'marked' || array_filter((array)($sub['scores'] ?? []), fn($v) => $v !== null) !== []) {
+                    $sub['outdated'] = true;
+                    $sub['outdatedAt'] = $now;
+                    $sub['previousScores'] = (array)($sub['scores'] ?? []);
+                    $sub['previousComment'] = (string)($sub['comment'] ?? '');
+                }
             }
             $sub['status'] = 'working';
             $sub['submittedAt'] = null;
@@ -2037,6 +2046,25 @@ final class Assignments
             }
             self::writeJson($path, $draft);
         }
+    }
+
+    /**
+     * Takes the "marked" status off a submission (it goes back to the marking queue) and keeps the marks,
+     * exactly like "Save and reopen" in the marking screen. Returns false when it was not marked.
+     */
+    public static function unmarkSubmission(string $assignmentId, string $sid): bool
+    {
+        $done = false;
+        self::mutateSubmission($assignmentId, $sid, function (array $sub) use (&$done): ?array {
+            if (($sub['status'] ?? '') !== 'marked') {
+                return null;
+            }
+            $sub['status'] = 'submitted';
+            unset($sub['markedBy'], $sub['markedByName'], $sub['markedAt']);
+            $done = true;
+            return $sub;
+        });
+        return $done;
     }
 
     /** Marks the draft closed after the final submit so a late autosave cannot revive it. */
